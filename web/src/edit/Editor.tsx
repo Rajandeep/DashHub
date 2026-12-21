@@ -19,7 +19,9 @@ import {
 	machineFor,
 	pageIndex,
 	plugins,
+	readings,
 	say,
+	scoped,
 	type Field,
 	type LinkInfo,
 	type Page,
@@ -27,6 +29,7 @@ import {
 } from "../core/store";
 import { isShown, Missing, place, tileStyle, useTheme } from "../deck/Deck";
 import { editedChild } from "../widgets/Stack";
+import { cpuTemperatureSetup } from "../widgets/cpuTemperature";
 import { AccessAsks } from "./Access";
 import { AutomationStudio, studioStart } from "./Automations";
 import { actionLabels } from "./catalog";
@@ -34,6 +37,7 @@ import { PagesFromCatalogue } from "./Catalogue";
 import { openPalette, paletteKeys } from "./CommandPalette";
 import { Extensions, QuickSettings } from "./Extensions";
 import { ExtensionUpdates } from "./ExtensionUpdates";
+import { FeedbackBadge } from "./FeedbackInbox";
 import { Fields } from "./Fields";
 import { Library } from "./Library";
 import { condsText, Gestures, States } from "./Logic";
@@ -677,6 +681,7 @@ function WidgetPanel({ page, w }: { page: Page; w: Widget }) {
 		</Section>
 	);
 	const needsSetup = owner && (!owner.enabled || (!extKeys.length && missingFields(owner, w.type).length > 0));
+	const cpuSetup = cpuTemperatureSetup(w, scoped(readings(), w.machine || page.machine).system?.platform);
 	const actionId = w.actions?.[0]?.do;
 	const groups: [string, Field[]][] = [
 		[t("editor.content"), fields.filter((f) => !APPEARANCE.has(f.key) && !BEHAVIOUR.has(f.key))],
@@ -733,6 +738,15 @@ function WidgetPanel({ page, w }: { page: Page; w: Widget }) {
 				</p>
 			)}
 			<SharedNotice w={w} onChange={(patch) => patchWidget(w.id, patch)} />
+			{cpuSetup && (
+				<div class="sd-note insp-cpu-source">
+					<Icon name="info" size={16} />
+					<div>
+						<strong>{t("hub.cpu_temperature_source")}</strong>
+						<p>{cpuSetup.hint}</p>
+					</div>
+				</div>
+			)}
 			{needsSetup && owner && (
 				<Section title={t("editor.widget_setup_required")}>
 					<button type="button" class="btn" onClick={() => setSetup(true)}>
@@ -1482,6 +1496,7 @@ export function Editor() {
 				<ThemeButton />
 				<button type="button" class="btn ed-icon" aria-label={t("editor.settings")} title={t("editor.settings")} onClick={() => openDialog("settings")}>
 					<Icon name="settings" size={18} />
+					<FeedbackBadge />
 				</button>
 				<button
 					type="button"

@@ -658,6 +658,14 @@
   "core.pc_mqtt_closed": "la conexión se cerró",
   "core.pc_app": "App",
   "core.pc_app_help": "Una app que suena ahora, o su nombre.",
+  "core.pc_app_target": "Ajusta el volumen de",
+  "core.pc_one_app": "Una app",
+  "core.pc_app_group": "Un grupo de apps",
+  "core.pc_other_apps": "Otras apps",
+  "core.pc_app_target_help": "Otras apps son las que suenan y que ningún otro control deslizante de esta página ajusta en este PC. Un grupo u otras apps se mueven todas el mismo paso, así su mezcla no cambia.",
+  "core.pc_apps": "Apps",
+  "core.pc_apps_help": "Apps que suenan ahora, o sus nombres.",
+  "core.pc_no_app_to_set": "ninguna app que ajustar: ninguna está sonando",
   "core.pc_wake_screen": "Volver a encender las pantallas",
   "core.pc_wake_screen_short": "Pantallas encendidas",
   "core.pc_radio": "Activar o desactivar Wi-Fi o Bluetooth",
@@ -710,5 +718,6 @@
   "core.widget_code_too_large": "Este código de widget es demasiado grande. El límite es de 256 KB.",
   "core.widget_code_newer": "Este widget se hizo para una versión más reciente de DashHub. Actualiza DashHub para añadirlo.",
   "core.widget_code_needs_extension": "Este widget necesita la extensión {name}. Instálala desde la tienda y vuelve a pegar el código.",
-  "core.widget_code_unknown_type": "Esta versión de DashHub no conoce el tipo de widget «{type}». Actualiza DashHub para añadirlo."
+  "core.widget_code_unknown_type": "Esta versión de DashHub no conoce el tipo de widget «{type}». Actualiza DashHub para añadirlo.",
+  "core.invalid_display_failover": "Introduce una IPv4 local con HTTP(S) y puerto opcionales, sin ruta."
 }

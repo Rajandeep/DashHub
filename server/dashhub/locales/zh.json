@@ -658,6 +658,14 @@
   "core.pc_mqtt_closed": "连接已关闭",
   "core.pc_app": "应用",
   "core.pc_app_help": "正在播放声音的应用，或它的名称。",
+  "core.pc_app_target": "调节音量的对象",
+  "core.pc_one_app": "一个应用",
+  "core.pc_app_group": "一组应用",
+  "core.pc_other_apps": "其他应用",
+  "core.pc_app_target_help": "其他应用是指正在播放声音、且本页面上没有其他滑块在这台电脑上调节的应用。一组应用或其他应用会按相同幅度一起变化，所以它们之间的音量比例保持不变。",
+  "core.pc_apps": "应用",
+  "core.pc_apps_help": "正在播放声音的应用，或它们的名称。",
+  "core.pc_no_app_to_set": "没有可调节的应用：它们都没有在播放声音",
   "core.pc_wake_screen": "重新打开屏幕",
   "core.pc_wake_screen_short": "屏幕打开",
   "core.pc_radio": "切换 Wi-Fi 或蓝牙",
@@ -710,5 +718,6 @@
   "core.widget_code_too_large": "此小组件代码太大。上限为 256 KB。",
   "core.widget_code_newer": "此小组件是为更新版本的 DashHub 制作的。请更新 DashHub 后再添加。",
   "core.widget_code_needs_extension": "此小组件需要扩展 {name}。请先从商店安装，再重新粘贴代码。",
-  "core.widget_code_unknown_type": "此版本的 DashHub 不认识小组件类型“{type}”。请更新 DashHub 后再添加。"
+  "core.widget_code_unknown_type": "此版本的 DashHub 不认识小组件类型“{type}”。请更新 DashHub 后再添加。",
+  "core.invalid_display_failover": "请输入本地 IPv4 地址，可包含 HTTP(S) 和端口，但不要包含路径。"
 }

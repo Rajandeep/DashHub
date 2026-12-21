@@ -658,6 +658,14 @@
   "core.pc_mqtt_closed": "接続が閉じられました",
   "core.pc_app": "アプリ",
   "core.pc_app_help": "いま音を出しているアプリ、またはその名前。",
+  "core.pc_app_target": "音量を調整する対象",
+  "core.pc_one_app": "1つのアプリ",
+  "core.pc_app_group": "アプリのグループ",
+  "core.pc_other_apps": "その他のアプリ",
+  "core.pc_app_target_help": "その他のアプリとは、音を出していて、このページのほかのスライダーがこのPCで調整していないアプリです。グループやその他のアプリは同じ幅だけ動くので、音量のバランスは変わりません。",
+  "core.pc_apps": "アプリ",
+  "core.pc_apps_help": "いま音を出しているアプリ、またはその名前。",
+  "core.pc_no_app_to_set": "調整するアプリがありません: どれも音を出していません",
   "core.pc_wake_screen": "画面を再びオンにする",
   "core.pc_wake_screen_short": "画面オン",
   "core.pc_radio": "Wi-Fi または Bluetooth を切り替える",
@@ -710,5 +718,6 @@
   "core.widget_code_too_large": "このウィジェットコードは大きすぎます。上限は 256 KB です。",
   "core.widget_code_newer": "このウィジェットは新しい DashHub 用に作られています。追加するには DashHub を更新してください。",
   "core.widget_code_needs_extension": "このウィジェットには拡張機能 {name} が必要です。ストアからインストールしてから、もう一度コードを貼り付けてください。",
-  "core.widget_code_unknown_type": "この DashHub はウィジェットの種類「{type}」に対応していません。追加するには DashHub を更新してください。"
+  "core.widget_code_unknown_type": "この DashHub はウィジェットの種類「{type}」に対応していません。追加するには DashHub を更新してください。",
+  "core.invalid_display_failover": "ローカル IPv4 アドレスを入力してください。HTTP(S) とポートは任意です。パスは含めないでください。"
 }

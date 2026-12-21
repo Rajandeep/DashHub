@@ -4,6 +4,7 @@ import { t } from "../core/i18n";
 import { Icon } from "../core/icons";
 import { Logo } from "../core/logo";
 import { api } from "../core/store";
+import { FeedbackInbox, refreshFeedback } from "./FeedbackInbox";
 import { Modal } from "./ui";
 
 const ENDPOINT = "/api/admin/whatsnew";
@@ -26,10 +27,13 @@ export function Suggest({ plain }: { plain?: boolean }) {
 
 	if (sent)
 		return (
+			<div>
 			<p class={`wn-sent${plain ? " plain" : ""}`} role="status">
 				<Icon name="check" size={16} />
 				{t("updates.suggest_sent")}
 			</p>
+			<FeedbackInbox />
+			</div>
 		);
 
 	const send = async (e: Event) => {
@@ -39,6 +43,7 @@ export function Suggest({ plain }: { plain?: boolean }) {
 		try {
 			await api("POST", "/api/admin/feedback", { text, web: engine() });
 			setSent(true);
+			void refreshFeedback().catch(() => {});
 		} catch (err) {
 			setError((err as Error).message);
 		} finally {
@@ -52,7 +57,7 @@ export function Suggest({ plain }: { plain?: boolean }) {
 				<span class="label">{t("updates.suggest_label")}</span>
 				<textarea rows={4} maxLength={MAX} value={text} placeholder={t("updates.suggest_placeholder")} onInput={(e) => setText(e.currentTarget.value)} />
 			</label>
-			<p class="hint">{t("updates.suggest_hint")}</p>
+			<p class="hint">{t("updates.suggest_hint")} {t("updates.feedback_privacy")}</p>
 			{error && (
 				<p class="hint warn" role="alert">
 					{error}
@@ -63,6 +68,7 @@ export function Suggest({ plain }: { plain?: boolean }) {
 					<Icon name="send" size={16} />
 					{t("updates.suggest_send")}
 				</button>
+				<FeedbackInbox />
 				{error && (
 					<a class="btn" href={DISCORD} target="_blank" rel="noreferrer">
 						<Icon name="discord" size={16} />
