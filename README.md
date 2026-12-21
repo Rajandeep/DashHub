@@ -13,9 +13,9 @@ This project is a fork of [alexistb2904/DashHub](https://github.com/alexistb2904
 - **Market Studio** — company logos, bold price changes, and green/red charts. Shares the original Markets renderer and data.
 - **Markets** — Alpaca stock quotes, extended trading sessions, feed labels, and quote timestamps.
 - **ESPN Matchday** — soccer fixtures, live matches, standings, lineups, and match events.
-- **Weather Studio** — weather overview, forecasts, air quality, US alerts, and radar. Supports Home Assistant weather entities.
+- **[Weather Studio](docs/INTEGRATIONS.md#weather-studio)** — local weather, forecasts, air quality, US alerts, radar, and optional Home Assistant current conditions.
 - **GIF Studio** — GIPHY search, animated GIF uploads, and local animation playback.
-- **Home Lab Studio** — Proxmox host, guest and storage metrics, plus selectable Synology sensors through Home Assistant.
+- **[Home Lab Studio](docs/INTEGRATIONS.md#home-lab-studio)** — monitor Proxmox nodes, Docker containers, storage, NAS devices and drives. Select resources or map Home Assistant sensors in the widget settings.
 - **Home Assistant player** — wider playback controls.
 - **Server media** — online lyrics for the headless server.
 

@@ -16,4 +16,5 @@
 - [ ] New logic comes with a test.
 - [ ] New text is in every language, or I said below which ones are missing.
 - [ ] A breaking plugin API change is logged in `docs/plugin-api-breaks.json`.
+- [ ] Widgets and integrations follow the [portability rules](../AGENTS.md#design-for-every-installation), where applicable.
 - [ ] I tested it on: <!-- Windows, macOS, Linux, Android, a browser, a Cast screen, other -->

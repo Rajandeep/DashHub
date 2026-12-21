@@ -53,6 +53,7 @@ New logic comes with a test. A server test is a plain Python script with asserts
 
 ## Conventions
 
+- **Portability.** Follow [the project development rules](AGENTS.md#design-for-every-installation) for all widgets and integrations.
 - **Code.** Keep the change small and follow the code around it. No comments or docstrings, except a line that explains a reason the code can't show.
 - **Text people read** (the interface, the docs, the site) is plain and short. Say what to do: "Enter a city to turn on the weather", not "No city".
 - **Settings with known values** are a select that also accepts a custom value, never a bare text field.

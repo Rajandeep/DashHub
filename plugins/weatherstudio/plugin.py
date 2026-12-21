@@ -5,6 +5,7 @@ import re
 import time
 
 import aiohttp
+from aiohttp import web
 from dashhub.api import Plugin, field
 
 RADAR_URL = "https://api.rainviewer.com/public/weather-maps.json"
@@ -24,14 +25,32 @@ class WeatherStudio(Plugin):
     scope = "network"
     reads = ("weather", "homeassistant")
     interval = 180
-    settings = [field("weather_entity", "weatherstudio.weather_entity", default="", help="weatherstudio.weather_entity_help")]
+    on_demand = True
+    setup_help = "weatherstudio.setup_help"
+    settings = [
+        field("weather_entity", "weatherstudio.weather_entity", kind="remote",
+              url="/p/weatherstudio/weather_entities", default="", quick=True, help="weatherstudio.weather_entity_help"),
+        field("air_index", "weatherstudio.air_index", kind="select", default="auto", quick=True,
+              choices=[["auto", "weatherstudio.auto"], ["us", "US AQI"], ["eu", "European AQI"]]),
+    ]
     widgets = [
-        widget("overview", "cloud-sun", 8, 6, [field("source", "weatherstudio.source", kind="select", default="openmeteo", choices=[["openmeteo", "Open-Meteo"], ["ha", "Home Assistant"]]), field("clock", "weatherstudio.clock", kind="bool", default=True)]),
+        widget("overview", "cloud-sun", 8, 6, [field("source", "weatherstudio.source", kind="select", default="openmeteo", choices=[["openmeteo", "Open-Meteo"], ["ha", "Home Assistant"]], help="weatherstudio.source_help"), field("clock", "weatherstudio.clock", kind="bool", default=True)]),
         widget("hourly", "clock", 9, 6),
         widget("weekly", "calendar", 9, 6),
         widget("air", "leaf", 8, 6),
         widget("radar", "map-pin", 7, 12),
     ]
+
+    def routes(self):
+        return [("GET", "weather_entities", self._weather_entities)]
+
+    async def _weather_entities(self, _):
+        ha = self.host.plugins.get("homeassistant")
+        entities = getattr(ha, "raw", {}) if ha and self.host.enabled(ha) else {}
+        return web.json_response([{"value": "", "label": "First available weather entity"}] + [
+            {"value": key, "label": (value.get("attributes") or {}).get("friendly_name") or key}
+            for key, value in sorted(entities.items()) if key.startswith("weather.")
+        ])
 
     async def start(self):
         self.last = {"radar": [], "alerts": [], "radar_status": "loading", "alert_status": "loading"}
@@ -73,7 +92,7 @@ class WeatherStudio(Plugin):
     def ha_current(self):
         # Read the existing Home Assistant connection. No separate HTTP request is needed.
         ha = self.host.plugins.get("homeassistant")
-        if not ha or not (self.host.state.get("homeassistant") or {}).get("connected"):
+        if not ha or not self.host.enabled(ha) or not (self.host.state.get("homeassistant") or {}).get("connected"):
             return None
         entities = getattr(ha, "raw", {})
         selected = str(self.config.get("weather_entity") or "").strip()
@@ -82,11 +101,12 @@ class WeatherStudio(Plugin):
                              if key.startswith("weather.") and value.get("state") not in (None, "unknown", "unavailable")), "")
         entity = entities.get(selected) or {}
         state = entity.get("state")
-        if not state or state in ("unknown", "unavailable"):
+        if not selected.startswith("weather.") or not state or state in ("unknown", "unavailable"):
             return None
         attributes = entity.get("attributes") or {}
         return {
             "state": state,
+            "entity": selected,
             "temperature": attributes.get("temperature"),
             "unit": attributes.get("temperature_unit"),
             "humidity": attributes.get("humidity"),
@@ -104,17 +124,20 @@ class WeatherStudio(Plugin):
             place = (self.host.state.get("weather") or {}).get("place") or {}
         location = (place.get("lat"), place.get("lon"))
         radar, alerts = await asyncio.gather(self.radar(), self.alerts(place), return_exceptions=True)
-        value = {**self.last, "ha_current": self.ha_current()}
+        value = {**self.last, "ha_current": self.ha_current(),
+                 "air_index": self.config.get("air_index") or "auto",
+                 "alert_location": list(location)}
         if isinstance(radar, BaseException):
             value["radar_status"] = "stale" if value.get("radar") else "unavailable"
         else:
             value.update(radar=radar, radar_status="ok")
+        if location != self.last_location:
+            value["alerts"] = []
+            value.pop("alert_updated", None)
         if isinstance(alerts, BaseException):
-            if location != self.last_location:
-                value["alerts"] = []
             value["alert_status"] = "stale" if value.get("alert_updated") and location == self.last_location else "unavailable"
         elif alerts is None:
-            value.update(alerts=[], alert_status="unavailable" if place else "loading")
+            value.update(alerts=[], alert_status="unsupported" if place and place.get("code") != "US" else "loading")
         else:
             value.update(alerts=alerts, alert_status="ok", alert_updated=int(time.time()))
         self.last_location = location

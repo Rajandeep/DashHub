@@ -34,6 +34,47 @@ What the pages can show, and how to connect each app or device. Discord has [its
 
 Each one is an extension you turn on in **Editor → Extensions**. Its card says what's missing until it's connected. Many services name their buttons only in English, so the button names below stay in English.
 
+## Home Lab Studio
+
+Home Lab Studio combines read-only monitoring data from Proxmox VE, Docker, Home Assistant and the DashHub machine. Each widget has its own source and resource selections.
+
+1. Open **Editor → Extensions**. Enable and configure the integrations you use. See [Proxmox VE](#proxmox-ve), [Docker](#docker) and [Home Assistant](#home-assistant).
+2. Add a Home Lab Studio widget to a page.
+3. Open the widget settings. Select the data source, node, resources or sensors.
+4. Save the page. The widget displays setup instructions if it cannot get data.
+
+| Widget | Setup |
+| --- | --- |
+| Server resources | Select a Proxmox node, the DashHub machine or Home Assistant sensors for CPU, RAM and disk usage. |
+| Server storage | Select Proxmox storage pools, mounted disks on the DashHub machine or Home Assistant storage usage sensors. |
+| VM and container resources | Choose Proxmox or Docker. Show all resources or select the ones to display. |
+| NAS resources and volumes | Select Home Assistant sensors. Synology sensors group automatically. For other devices, use Custom sensor mapping. |
+| Drive health | Select Home Assistant drive sensors. Use Custom sensor mapping for devices with different sensor names. |
+
+The DashHub machine source uses the built-in system metrics. It requires no external integration. When DashHub runs in a container, the metrics depend on the resources and mounts visible to that container.
+
+For Proxmox, use a monitoring token with the `PVEAuditor` role on `/`. Storage choices include the node name. A virtual machine can report disk usage if its guest agent supplies filesystem information. Otherwise the widget can show its allocated capacity.
+
+For a NAS or server from another vendor, add its integration in Home Assistant first. For custom mapping, select the sensors for each metric. Usage sensors must report a percentage from 0 to 100. The warning sensor must be a binary sensor that is on when there is a warning. Add a separate NAS or drive widget for each volume or drive that needs its own mapping. The automatic mode can also show a list of selected sensors with their names and units.
+
+To share a page, export its profile and let each recipient import it into their own DashHub installation. Each recipient connects their own integrations and selects local resources. DashHub stores integration secrets separately from exported profiles.
+
+## Weather Studio
+
+Weather Studio uses the built-in Weather extension for the location, hourly and weekly forecast, air quality and daylight. RainViewer supplies recent radar observations. Home Assistant can also supply current conditions.
+
+1. Open **Editor → Extensions → Weather**.
+2. Select your city and temperature unit. Search for the full city name and check the country or region.
+3. Add the Weather Studio widgets you want.
+4. For Home Assistant current conditions, connect Home Assistant and select the weather entity in **Editor → Extensions → Weather Studio**. In the overview widget settings, choose Home Assistant as the current conditions source.
+5. In Weather Studio settings, select the air quality index. Automatic uses the US index for US locations and the European index elsewhere.
+
+The radar centers on the configured city. The clock and radar timestamps use the city's time zone. If the selected Home Assistant entity cannot report the temperature, the overview uses Open-Meteo and shows a message. Forecasts and current conditions use the selected temperature unit.
+
+Official weather alerts come from the US National Weather Service for US locations. Other locations display a message about alert coverage. Radar, forecasts and air quality can still work when alerts are unavailable.
+
+If a widget cannot find the city, check the Weather extension and select the city again. If radar or air quality data is missing, check the network connection. Availability also depends on the data provider.
+
 ## OBS Studio and Streamlabs Desktop
 
 **OBS Studio** (version 28 or later):

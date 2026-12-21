@@ -9,5 +9,9 @@
   "weatherstudio.source": "Current conditions source",
   "weatherstudio.clock": "Show the local clock",
   "weatherstudio.weather_entity": "Home Assistant weather entity",
-  "weatherstudio.weather_entity_help": "Leave empty to use the first available weather entity."
+  "weatherstudio.weather_entity_help": "Connect Home Assistant in Editor → Extensions to select a weather entity. Leave empty to use the first available entity.",
+  "weatherstudio.air_index": "Air quality index",
+  "weatherstudio.auto": "Automatic (US or European)",
+  "weatherstudio.setup_help": "Set your city and temperature unit in Editor → Extensions → Weather. Home Assistant is optional.",
+  "weatherstudio.source_help": "Set the city and units in Editor → Extensions → Weather. For Home Assistant, select its weather entity in Weather Studio settings."
 }
