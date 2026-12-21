@@ -1,0 +1,6 @@
+{
+  "marketstudio.name": "Market Studio",
+  "marketstudio.description": "Market Prices widgets with shared Markets settings and data.",
+  "marketstudio.setup_help": "Configure the stock data provider in Extensions → Markets.",
+  "marketstudio.turn_it_on": "Turn on the Markets extension to follow prices."
+}

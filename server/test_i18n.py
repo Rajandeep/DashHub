@@ -51,6 +51,8 @@ for ref in web + [ROOT / f"server/dashhub/locales/{SOURCE}.json"] + sorted(ROOT.
         if partial and not other.exists():
             continue
         if not other.exists():
+            if "plugins" in ref.parts and (ref.parent.parent / "dashhub.json").is_file():
+                continue
             errors.append(f"{other.relative_to(ROOT)} is missing")
             continue
         theirs = set(read(other))

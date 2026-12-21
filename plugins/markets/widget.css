@@ -124,3 +124,16 @@
     display: none;
   }
 }
+
+/* Show actual quote time and the change during extended trading hours. */
+.mkt-extended>.value-head{margin-top:0}
+.mkt-extended .stat-line{margin-bottom:0}
+.mkt-extended .stat-value{font-size:calc(clamp(17px,min(28cqh,22cqw),49px) * var(--ts,1))}
+.mkt-session-lines,.mkt-price-block{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mkt-session,.mkt-extended-change{font-size:calc(10px * var(--ts,1));color:var(--text-2);line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mkt-extended-change b{color:var(--text);font-weight:650}
+.mkt-extended .stat-spark{height:min(22%,26px);flex-shrink:1;margin-top:0}
+.mkt-price-block{text-align:right}
+.mkt-row-extended{min-height:50px}
+@container(max-height:110px){.mkt-extended .stat-spark{display:none}.mkt-extended{justify-content:center}}
+@container(max-width:200px){.mkt-price-block{text-align:left}.mkt-session,.mkt-extended-change{white-space:normal}}

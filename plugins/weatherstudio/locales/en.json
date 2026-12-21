@@ -1,0 +1,13 @@
+{
+  "weatherstudio.name": "Weather Studio",
+  "weatherstudio.description": "Native weather overview, hourly and weekly forecasts, air quality, weather alerts, and RainViewer radar. Uses DashHub's weather feed.",
+  "weatherstudio.overview": "Weather Studio overview",
+  "weatherstudio.hourly": "Weather Studio hourly forecast",
+  "weatherstudio.weekly": "Weather Studio weekly forecast",
+  "weatherstudio.air": "Weather Studio air quality",
+  "weatherstudio.radar": "Weather Studio radar",
+  "weatherstudio.source": "Current conditions source",
+  "weatherstudio.clock": "Show the local clock",
+  "weatherstudio.weather_entity": "Home Assistant weather entity",
+  "weatherstudio.weather_entity_help": "Leave empty to use the first available weather entity."
+}

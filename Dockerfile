@@ -20,7 +20,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DASHHUB_TLS_PORT=8771
 WORKDIR /app
 COPY server/requirements.txt server/requirements.txt
-RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev \
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev ffmpeg \
     && pip install -r server/requirements.txt \
     && apt-get purge -y --auto-remove gcc libc6-dev && rm -rf /var/lib/apt/lists/*
 COPY server/ server/

@@ -1,0 +1,12 @@
+{
+  "espn.name": "ESPN Football",
+  "espn.description": "Football scores, match details, fixtures and league standings from ESPN.",
+  "espn.leagues": "Competitions",
+  "espn.timezone": "Time zone",
+  "espn.zone_help": "Enter an IANA time zone, such as America/New_York.",
+  "espn.filters": "ESPN match filters",
+  "espn.match": "ESPN featured match",
+  "espn.rotate": "Rotate featured matches",
+  "espn.fixtures": "ESPN fixtures and results",
+  "espn.standings": "ESPN league standings"
+}

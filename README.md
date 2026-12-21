@@ -4,6 +4,58 @@
 
 <h1 align="center">DashHub</h1>
 
+## About this fork
+
+This project is a fork of [alexistb2904/DashHub](https://github.com/alexistb2904/DashHub), the original open-source DashHub project. It retains the MIT license and upstream features.
+
+### Additions in this fork
+
+- **Market Studio** — company logos, bold price changes, and green/red charts. Shares the original Markets renderer and data.
+- **Markets** — Alpaca stock quotes, extended trading sessions, feed labels, and quote timestamps.
+- **ESPN Matchday** — soccer fixtures, live matches, standings, lineups, and match events.
+- **Weather Studio** — weather overview, forecasts, air quality, US alerts, and radar. Supports Home Assistant weather entities.
+- **GIF Studio** — GIPHY search, animated GIF uploads, and local animation playback.
+- **Home Lab Studio** — Proxmox host, guest and storage metrics, plus selectable Synology sensors through Home Assistant.
+- **Home Assistant player** — wider playback controls.
+- **Server media** — online lyrics for the headless server.
+
+### Run the fork
+
+On a Linux Docker host with Docker Compose installed:
+
+```sh
+git clone https://github.com/Rajandeep/DashHub.git
+cd DashHub
+docker compose up -d --build
+```
+
+Open the server address on port 8770 and complete setup. Add widgets in the editor. Configure your own service credentials in Extensions. Select NAS sensors in the widget settings. The Docker image includes FFmpeg for local GIF uploads. Install FFmpeg separately for native installations.
+
+For macOS, Windows, or a native Linux installation, see [Build from source](docs/BUILD.md). Use the fork's source build for these additions. The original download links below open upstream releases.
+
+To update an existing Docker installation of this fork:
+
+```sh
+git pull --ff-only origin main
+docker compose up -d --build
+```
+
+### Sync with upstream
+
+Maintainers can merge new upstream changes into the fork.
+
+```sh
+git remote add upstream https://github.com/alexistb2904/DashHub.git
+git fetch upstream
+git switch main
+git merge upstream/main
+git push origin main
+```
+
+Add the upstream remote only once. Resolve merge conflicts and run the relevant tests before pushing.
+
+The repository contains source code. Your credentials, dashboards, device settings, uploaded media, and local runtime data stay in your own DashHub data directory.
+
 <p align="center">
   <strong>Turn an old Android phone, a tablet or a Google Nest Hub into a touch dashboard and remote for your PC.</strong><br>
   A free, open source control deck for the screens you already own: an Android app, any browser, or a cast to a smart display.<br>

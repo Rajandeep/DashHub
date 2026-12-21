@@ -32,21 +32,34 @@ function Spark({ a, h, cls }) {
 function Change({ a }) {
   if (a.change == null) return null;
   const up = a.change >= 0;
-  return html`<span class=${`stat-delta mkt-delta ${up ? "mkt-up" : "mkt-down"}`} title=${t("markets.over_24_hours")}>
+  return html`<span class=${`stat-delta mkt-delta ${up ? "mkt-up" : "mkt-down"}`} title=${t(a.session ? "markets.previous_close_change" : "markets.over_24_hours")}>
     <${Icon} name=${up ? "arrow-up" : "arrow-down"} size=${14} />${percent(a.change)}</span>`;
 }
 
 function Missing({ pick, s }) {
-  if (pick.value.startsWith("stock:") && s.stocks_need_key) return t("markets.needs_a_key");
+  if (pick.value.startsWith("stock:") && s.stocks_need_key) return t(s.stock_provider === "alpaca" ? "markets.alpaca_needs_key" : "markets.needs_a_key");
   return s.problem ?? "…";
+}
+
+function sessionLabel(a) {
+  if (!a.session) return "";
+  const stamp = new Date(a.quote_time * 1000).toLocaleString(locale(), { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+  return `${t(`markets.session_${a.session}`)} · ${t(a.feed === "iex" ? "markets.iex" : a.delayed ? (a.quote_exact ? "markets.sip_delayed" : "markets.delayed") : (a.quote_exact ? "markets.sip_live" : "markets.realtime"))} · ${stamp} ET`;
+}
+
+function ExtendedChange({ a }) {
+  if (a.extended_change == null || a.regular_price == null) return null;
+  const delta = `${a.extended_change >= 0 ? "+" : "−"}${percent(a.extended_change)}`;
+  return html`<span class="mkt-extended-change">${t("markets.regular_close")} ${money(a.regular_price, a.currency)} · <b>${delta}</b></span>`;
 }
 
 function One({ pick, a, s }) {
   return html`
-    <div class="stat mkt-one">
+    <div class=${`stat mkt-one${a?.session ? " mkt-extended" : ""}`}>
       <span class="value-head"><${Icon} name=${pick.value.startsWith("stock:") ? "chart" : "coin"} size=${18} />
-        <span>${a ? `${a.name} · ${a.symbol}` : pick.label}</span></span>
+        <span>${a ? a.name === a.symbol ? pick.label || a.symbol : `${a.name} · ${a.symbol}` : pick.label}</span></span>
       ${a ? html`<span class="stat-line"><span class="stat-value" data-fit>${money(a.price, a.currency)}</span><${Change} a=${a} /></span>
+          ${a.session && html`<div class="mkt-session-lines"><span class="mkt-session">${sessionLabel(a)}</span><${ExtendedChange} a=${a} /></div>`}
           <${Spark} a=${a} h=${24} cls="stat-spark" />`
         : html`<span class="mkt-wait">${Missing({ pick, s })}</span>`}
     </div>`;
@@ -65,10 +78,10 @@ function Watch({ w }) {
       ${picks.map((p) => {
         const a = find(p);
         return html`
-          <li key=${p.value} class="mkt-row">
-            <span class="mkt-name"><b data-fit="0.8">${a?.symbol ?? p.label}</b><span>${a?.name ?? ""}</span></span>
+          <li key=${p.value} class=${`mkt-row${a?.session ? " mkt-row-extended" : ""}`}>
+            <span class="mkt-name"><b data-fit="0.8">${a?.symbol ?? p.label}</b><span>${a?.name ?? ""}</span>${a?.session && html`<span class="mkt-session">${sessionLabel(a)}</span>`}</span>
             ${a ? html`<${Spark} a=${a} h=${20} cls="mkt-spark" />
-                <span class="mkt-price" data-fit>${money(a.price, a.currency)}</span>
+                <span class="mkt-price-block"><span class="mkt-price" data-fit>${money(a.price, a.currency)}</span>${a.session && html`<${ExtendedChange} a=${a}/>`}</span>
                 <${Change} a=${a} />`
               : html`<span class="mkt-wait">${Missing({ pick: p, s })}</span>`}
           </li>`;

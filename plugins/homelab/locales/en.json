@@ -1,0 +1,19 @@
+{
+ "homelab.name": "Home Lab Studio",
+ "homelab.description": "Proxmox host and guest resources, storage and Synology health using existing extensions.",
+ "homelab.host": "Server resources",
+ "homelab.storage": "Server storage",
+ "homelab.guests": "VM and container resources",
+ "homelab.nas": "Synology volumes",
+ "homelab.drives": "Synology drive health",
+ "homelab.sensors": "Home Assistant sensors",
+ "homelab.show_cpu": "Show CPU",
+ "homelab.show_ram": "Show RAM",
+ "homelab.show_root_disk": "Show root disk",
+ "homelab.all_guests": "Show all VMs and containers",
+ "homelab.select_guests": "VMs and containers to show",
+ "homelab.all_storage": "Show all storage",
+ "homelab.select_storage": "Storage to show",
+ "homelab.all_volumes": "Show all volumes",
+ "homelab.select_volumes": "Volumes to show"
+}

@@ -34,3 +34,8 @@ promo/
 .claude/
 DESIGN.md
 PRODUCT.md
+
+# Local environment settings may contain credentials.
+.env
+.env.*
+!.env.example

@@ -1,0 +1,53 @@
+/* Use DashHub's tile background, text, icon, and text-size variables. */
+.hl-tile {
+  display:flex; flex-direction:column; width:100%; height:100%; min-width:0; min-height:0;
+  box-sizing:border-box; padding:12px; gap:8px; overflow:hidden; container-type:size;
+  color:var(--text); background:transparent; font-variant-numeric:tabular-nums;
+  --hl-line:color-mix(in srgb,var(--text) 18%,transparent);
+  --hl-surface:color-mix(in srgb,var(--text) 6%,transparent);
+}
+.hl-header{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0;min-width:0}
+.hl-header>strong{display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap;font-size:calc(clamp(15px,3.2cqw,22px) * var(--ts,1));font-weight:700}
+.hl-header>div{display:flex;align-items:center;justify-content:flex-end;gap:5px;white-space:nowrap;font-size:calc(11px * var(--ts,1));color:var(--text-2)}
+.hl-header svg,.hl-metric svg,.hl-nas-mini svg{color:var(--icon,currentcolor);flex-shrink:0}
+.hl-status{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:calc(12px * var(--ts,1));line-height:1.2}
+.hl-dot{display:inline-block;width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.hl-good{background:#7cdbb1}.hl-warn{background:#ffc66d}.hl-bad{background:#f48689}.hl-neutral{background:#99a9ba}
+.hl-stale{color:#ffc66d}.hl-update{color:var(--text-2)}
+.hl-bar{height:6px;min-width:0;background:var(--hl-line);border-radius:8px;overflow:hidden;flex-shrink:0}
+.hl-bar>i{height:100%;display:block;border-radius:inherit;transition:width .25s ease}
+.hl-host-state{display:flex;align-items:center;justify-content:space-between;color:var(--text-2);font-size:calc(12px * var(--ts,1));white-space:nowrap}
+.hl-host-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:1;min-height:0}
+.hl-metric{display:flex;flex-direction:column;justify-content:center;gap:5px;min-width:0;padding:10px;border-radius:10px;background:var(--hl-surface)}
+.hl-metric>span{display:flex;gap:5px;align-items:center;color:var(--text-2);font-size:calc(13px * var(--ts,1))}
+.hl-metric>strong{font-size:calc(clamp(25px,17cqh,43px) * var(--ts,1));line-height:1;letter-spacing:-.05em}
+.hl-metric>small{font-size:calc(12px * var(--ts,1));color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hl-disk-line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;font-size:calc(12px * var(--ts,1));white-space:nowrap}
+.hl-storage-list,.hl-guests,.hl-nas-volumes,.hl-drives{flex:1;min-height:0;overflow:auto;touch-action:pan-y;scrollbar-width:thin}
+.hl-storage-list,.hl-guests,.hl-nas-volumes{display:flex;flex-direction:column;gap:6px}
+.hl-storage-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) auto;align-items:center;gap:8px;padding:9px 8px;background:var(--hl-surface);border-radius:9px;flex:1;min-height:44px}
+.hl-storage-row>div{display:grid;gap:4px;min-width:0}.hl-storage-row strong{font-size:calc(13px * var(--ts,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hl-storage-row span,.hl-storage-row small{color:var(--text-2);font-size:calc(11px * var(--ts,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hl-storage-row>b{font-size:calc(19px * var(--ts,1));white-space:nowrap;line-height:1}
+.hl-guest-head,.hl-guest-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.65fr) minmax(0,1fr) minmax(0,1.05fr);gap:8px;align-items:center}
+.hl-guest-head{font-size:calc(11px * var(--ts,1));color:var(--text-2);padding:0 8px}
+.hl-guest-row{background:var(--hl-surface);border-radius:8px;padding:7px 8px;flex:1;min-height:40px}
+.hl-guest-name,.hl-guest-metric{min-width:0;display:grid;gap:5px}.hl-guest-name>strong{font-size:calc(14px * var(--ts,1));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl-guest-name>small{font-size:calc(10px * var(--ts,1));color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hl-guest-name .hl-dot{margin-right:4px;width:6px;height:6px}
+.hl-guest-metric>span{font-size:calc(12px * var(--ts,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.hl-guest-metric .hl-bar{height:5px}
+.hl-nas-mini{display:flex;align-items:center;gap:10px;flex-shrink:0;font-size:calc(12px * var(--ts,1));color:var(--text-2)}
+.hl-nas-mini>span{display:flex;align-items:center;gap:5px}.hl-nas-mini b{font-size:calc(16px * var(--ts,1));color:var(--text)}
+.hl-volume{display:flex;flex-direction:column;justify-content:center;gap:6px;border-radius:9px;padding:9px;background:var(--hl-surface);flex:1;min-height:55px}
+.hl-volume>div{display:flex;align-items:center;justify-content:space-between;gap:7px;white-space:nowrap;min-width:0}.hl-volume strong{font-size:calc(14px * var(--ts,1))}.hl-volume span{font-size:calc(11px * var(--ts,1));color:var(--text-2);overflow:hidden;text-overflow:ellipsis}.hl-volume b{font-size:calc(19px * var(--ts,1));line-height:1}
+.hl-drives{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6px}
+.hl-drive{background:var(--hl-surface);border-radius:8px;padding:7px;display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0;min-height:45px}
+.hl-drive>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:4px;white-space:nowrap}.hl-drive strong{font-size:calc(13px * var(--ts,1))}.hl-drive>div:first-child>span{font-size:calc(12px * var(--ts,1));color:var(--text-2)}
+.hl-drive>.hl-status,.hl-drive .hl-status{font-size:calc(11px * var(--ts,1));max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.hl-drive>small{font-size:calc(10px * var(--ts,1));color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hl-empty{flex:1;display:grid;place-content:center;justify-items:center;gap:8px;text-align:center;color:var(--text-2);font-size:calc(14px * var(--ts,1))}
+@container(max-height:210px){.hl-tile{gap:5px;padding:8px}.hl-header>strong{font-size:calc(16px * var(--ts,1))}.hl-storage-row,.hl-volume{padding:6px;min-height:35px;gap:4px}.hl-metric{padding:6px}.hl-drive{padding:5px;gap:3px}.hl-drives{gap:4px}}
+@container(max-width:430px){.hl-update{display:none}.hl-guest-head,.hl-guest-row{gap:4px}.hl-guest-metric>span,.hl-storage-row span{font-size:calc(10px * var(--ts,1))}.hl-header>div{font-size:calc(10px * var(--ts,1))}}
+@media(prefers-reduced-motion:reduce){.hl-bar>i{transition:none}}
+
+.hl-host-metrics>.hl-metric:only-child{grid-column:1/-1}

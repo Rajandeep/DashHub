@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from aiohttp import web
 
 from dashhub.api import LYRICS_STYLE, Plugin, action, field, player
+from dashhub.paths import SERVER
 
 def make_backend(http):
     if sys.platform == "win32":
@@ -249,7 +250,9 @@ class Media(Plugin):
     name = "media.now_playing"
     icon = "music"
     description = "media.title_cover_art_and_playback_controls"
-    interval = 1
+    # Server players need online lyrics without access to the desktop session.
+    scope = "network" if SERVER else "local"
+    interval = None if SERVER else 1
     on_demand = True
     credits = [
         ("LRCLIB", "https://lrclib.net"),
@@ -300,6 +303,13 @@ class Media(Plugin):
                keywords=["musique", "music", "lecture", "titre", "morceau", "song", "player", "média", "media", "spotify"]),
         dict(type="media.lyrics", may=[], label="media.lyrics_text", icon="type", w=6, h=4, fields=[LYRICS_STYLE]),
     ]
+
+    if SERVER:
+        widgets = []
+        settings = [item for item in settings if item["key"] in {"lyrics", "words", "whole", "offset"}]
+
+    def declared(self, kind):
+        return {} if SERVER else super().declared(kind)
 
     def wanted(self):
         return bool(self.config.get("ambient"))
@@ -499,6 +509,8 @@ class Media(Plugin):
         return _lyrics(lines, True, credit)
 
     def routes(self):
+        if SERVER:
+            return [("GET", "lyrics", self.lyrics)]
         return [("GET", "art", self.art), ("GET", "lyrics", self.lyrics)]
 
     @action("toggle", "shared.player_play_or_pause", icon="play", icon_on="pause", short="shared.player_play_or_pause", active="media.playing")

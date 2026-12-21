@@ -1,0 +1,82 @@
+// The DashHub widget registry loads this module directly.
+const {html,hooks,state,registerWidget,openSheet,Icon,Empty} = window.DashHub;
+const {useState,useEffect} = hooks;
+const leagues = [['eng.1','Premier League'],['esp.1','La Liga'],['uefa.champions','Champions League']];
+const modes = [['all','All'],['in','Live'],['pre','Upcoming'],['post','Results']];
+const lang = 'en-US';
+const getFeed = () => state.value.espn || {games:[],leagues:[],failures:[]};
+const formatDate = (value, options, zone) => {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(lang,{timeZone:zone||'America/New_York',...options}).format(date) : 'TBD';
+};
+function readFavorites(){try{return JSON.parse(localStorage.getItem('dashhub.espn.favorites')||'[]')}catch{return []}}
+let view={league:'all',mode:'all',selected:null,pinned:false,paused:matchMedia('(prefers-reduced-motion: reduce)').matches,favorites:readFavorites(),favoritesOnly:false,lastRotate:Date.now()};
+const listeners=new Set();
+function setView(patch){view={...view,...patch};listeners.forEach(fn=>fn(view));}
+function useView(){const [v,set]=useState(view);useEffect(()=>{listeners.add(set);set(view);return()=>listeners.delete(set)},[]);return v}
+function favorite(team){const favorites=view.favorites.includes(team.id)?view.favorites.filter(id=>id!==team.id):[...view.favorites,team.id];try{localStorage.setItem('dashhub.espn.favorites',JSON.stringify(favorites))}catch{}setView({favorites});}
+function filtered(feed,v){return (feed.games||[]).filter(g=>(v.league==='all'||g.league===v.league)&&(v.mode==='all'||g.state===v.mode)&&(!v.favoritesOnly||v.favorites.includes(g.home.id)||v.favorites.includes(g.away.id)));}
+function selectMatch(game,pin=true){setView({selected:game.id,pinned:pin,lastRotate:Date.now()});}
+function step(list,delta){if(!list.length)return;const index=list.findIndex(g=>g.id===view.selected);selectMatch(list[(Math.max(0,index)+delta+list.length)%list.length],view.pinned);}
+function validColor(color){return /^#[0-9a-f]{6}$/i.test(color||'')?color:'#8196b0'}
+function pale(color){return '#'+validColor(color).slice(1).match(/../g).map(x=>Math.round(parseInt(x,16)*.5+255*.5).toString(16).padStart(2,'0')).join('')}
+function info(g){if(g.postponed)return{label:g.status||'Postponed',tone:'delayed',pre:true};if(g.state==='pre')return{label:'Upcoming',tone:'upcoming',pre:true};if(g.state==='in')return{label:g.stale?'Cached score':`Live · ${g.status||''}`,tone:g.stale?'delayed':'live',pre:false};return{label:g.status==='FT'?'Full time':g.status||'Full time',tone:'result',pre:false}}
+function details(game){openSheet(MatchSheet,{game});}
+
+function Btn({children,onClick,active,disabled=false,label,className=''}){
+  return html`<button type="button" class=${`espn-btn ${className}${active?' espn-active':''}`} aria-label=${label} aria-pressed=${active===undefined?undefined:active} disabled=${disabled} onPointerDown=${e=>e.stopPropagation()} onClick=${e=>{e.stopPropagation();onClick?.()}}>${children}</button>`;
+}
+function Crest({team}){
+  const [error,setError]=useState(false);useEffect(()=>setError(false),[team.logo]);
+  return html`<span class="espn-crest">${team.logo&&!error?html`<img src=${team.logo} alt=${`${team.name} crest`} referrerPolicy="no-referrer" onError=${()=>setError(true)} />`:html`<span>${team.abbr}</span>`}</span>`;
+}
+function Score({game}){const s=info(game);return s.pre?html`<span class="espn-versus">VS</span>`:html`<span style=${{color:`var(--espn-text, ${pale(game.home.color)})`}}>${game.home.score??'–'}</span><span class="espn-divider">:</span><span style=${{color:`var(--espn-text, ${pale(game.away.color)})`}}>${game.away.score??'–'}</span>`}
+function NoGames({feed}){return html`<div class="espn-empty"><${Icon} name="trophy" size=${30} /><strong>${feed.updated?'No matches in this view':'Loading ESPN fixtures'}</strong><span>${feed.updated?'Choose another competition or status.':'Waiting for the sports feed.'}</span></div>`}
+function tileClass(w, name){
+  const background=Boolean(w.bg||w.bgImage);
+  return [name,background?'espn-custom-bg':'',background||w.textColor?'espn-custom-ink':''].filter(Boolean).join(' ');
+}
+function Filters({w}){
+  const feed=getFeed(),v=useView(), competitions=[['all','All football'],...(feed.leagues?.length?feed.leagues.map(l=>[l.id,l.name]):leagues)];
+  return html`<div class=${tileClass(w,'espn-filters')} data-noswipe><strong class="espn-brand">MATCHDAY<span>.</span></strong><nav class="espn-leagues" aria-label="Competition">${competitions.map(([id,name])=>html`<${Btn} key=${id} active=${v.league===id} onClick=${()=>setView({league:id,selected:null,pinned:false,lastRotate:Date.now()})}>${name}<//>`)}</nav><nav class="espn-modes" aria-label="Match status">${modes.map(([id,name])=>html`<${Btn} key=${id} active=${v.mode===id} onClick=${()=>setView({mode:id,selected:null,pinned:false,lastRotate:Date.now()})}>${name}<//>`)}<${Btn} label="Filter favorite teams" active=${v.favoritesOnly} onClick=${()=>setView({favoritesOnly:!v.favoritesOnly,selected:null,pinned:false,lastRotate:Date.now()})}><${Icon} name="star" size=${19}/><//></nav></div>`;
+}
+function Match({w}){
+  const feed=getFeed(),v=useView(),list=filtered(feed,v),game=list.find(g=>g.id===v.selected)||list[0];
+  useEffect(()=>{if(game&&v.selected!==game.id)selectMatch(game,false)},[game?.id,v.selected]);
+  useEffect(()=>{const timer=setInterval(()=>{if(!document.hidden&&!view.paused&&!view.pinned&&w.rotate!==false&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&Date.now()-view.lastRotate>16000){const current=filtered(getFeed(),view);if(current.length>1)step(current,1)}},1000);return()=>clearInterval(timer)},[w.rotate]);
+  if(!game)return html`<div class=${tileClass(w,'espn-match')}><${NoGames} feed=${feed}/></div>`;
+  const s=info(game),index=list.indexOf(game),zone=feed.zone;
+  const club=(team)=>html`<div class="espn-club" style=${{'--club':validColor(team.color)}}><${Crest} team=${team}/><strong>${team.name}</strong></div>`;
+  return html`<div class=${tileClass(w,'espn-match')} style=${{'--home':validColor(game.home.color),'--away':validColor(game.away.color)}}>
+    <div class="espn-match-head"><strong>${game.leagueName}</strong><span class=${`espn-badge ${s.tone}`}>${s.tone==='live'&&html`<i class="espn-dot"/>`}${s.label}</span></div>
+    <button class="espn-board" type="button" aria-label=${`Open match details: ${game.home.name} versus ${game.away.name}`} onPointerDown=${e=>e.stopPropagation()} onClick=${e=>{e.stopPropagation();details(game)}}>${club(game.home)}<div class="espn-scorebox"><div class="espn-score"><${Score} game=${game}/></div>${s.pre?html`<span class="espn-kick">${formatDate(game.date,{hour:'numeric',minute:'2-digit'},zone)}</span>`:game.home.penalties!=null&&game.away.penalties!=null?html`<span class="espn-kick">Penalties ${game.home.penalties} : ${game.away.penalties}</span>`:''}</div>${club(game.away)}</button>
+    <div class="espn-venue">${[formatDate(game.date,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'},zone),game.venue].filter(Boolean).join(' · ')}</div>
+    <div class="espn-controls"><div class="espn-control-group"><${Btn} label="Previous match" disabled=${list.length<2} onClick=${()=>step(list,-1)}>‹<//><${Btn} disabled=${list.length<2||w.rotate===false} onClick=${()=>setView({paused:v.pinned?false:!v.paused,pinned:false,lastRotate:Date.now()})}>${v.pinned?'Resume rotation':v.paused?'Start rotation':'Pause rotation'}<//><${Btn} label="Next match" disabled=${list.length<2} onClick=${()=>step(list,1)}>›<//><${Btn} onClick=${()=>details(game)}><${Icon} name="chart" size=${18}/> Match details<//></div><div class="espn-position"><strong>${v.pinned?'Pinned match':list.length===1?'Single match':v.paused||w.rotate===false?'Rotation paused':'Auto-rotate'}</strong><span>${index+1} of ${list.length}</span></div></div>
+  </div>`;
+}
+function FixtureRow({game,selected,zone}){
+  const s=info(game),date=s.pre&&!game.postponed?formatDate(game.date,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'},zone):s.label;
+  return html`<div class=${`espn-fixture${selected?' selected':''}`}>
+      <button type="button" class="espn-fixture-select" aria-label=${`Pin ${game.home.name} versus ${game.away.name}`} aria-pressed=${selected} onPointerDown=${e=>e.stopPropagation()} onClick=${e=>{e.stopPropagation();selectMatch(game)}}>
+        <div class="espn-fixture-clubs"><small>${game.leagueName}</small>${[game.home,game.away].map(t=>html`<div key=${t.id} class="espn-fixture-team"><${Crest} team=${t}/><span title=${t.name}>${t.name}</span></div>`)}</div><div class="espn-fixture-score"><b>${s.pre?'VS':`${game.home.score??'–'} : ${game.away.score??'–'}`}</b><small class=${s.tone}>${date}</small></div>
+      </button><button type="button" class="espn-row-detail" title="Match details" aria-label=${`Details for ${game.home.name} versus ${game.away.name}`} onPointerDown=${e=>e.stopPropagation()} onClick=${e=>{e.stopPropagation();details(game)}}><${Icon} name="chevron-right" size=${20}/></button>
+  </div>`;
+}
+function Fixtures({w}){const feed=getFeed(),v=useView(),list=filtered(feed,v);return html`<div class=${tileClass(w,'espn-fixtures')}><div class="espn-list-head"><h2>Fixtures & results</h2><span>${list.length} ${list.length===1?'match':'matches'}</span></div>${list.length?html`<div class="espn-list" role="list" data-noswipe>${list.map(g=>html`<${FixtureRow} key=${g.id} game=${g} selected=${v.selected===g.id} zone=${feed.zone}/>`)} </div>`:html`<${NoGames} feed=${feed}/>`}<footer class="espn-feed"><i class=${`espn-dot${feed.failures?.length?' delayed':''}`}/> ${feed.failures?.length?'Some feeds delayed':'ESPN · Updates every minute'} </footer></div>`}
+function Standings({w}){const v=useView(),feed=getFeed();const league=v.league==='all'?(feed.leagues?.[0]?.id||leagues[0][0]):v.league;const name=leagues.find(([id])=>id===league)?.[1]||'Football';return html`<button type="button" class=${tileClass(w,'espn-standings-button')} aria-label="Open league standings" onPointerDown=${e=>e.stopPropagation()} onClick=${e=>{e.stopPropagation();openSheet(StandingsSheet,{initialLeague:league})}}><${Icon} name="chart" size=${26}/><span><strong>Standings</strong><small>${name}</small></span><${Icon} name="chevron-right" size=${18}/></button>`}
+
+function useRequest(url,refresh){const [value,setValue]=useState(null),[error,setError]=useState(false);useEffect(()=>{const controller=new AbortController();setValue(null);setError(false);fetch(url,{signal:controller.signal}).then(r=>{if(!r.ok)throw new Error('Unavailable');return r.json()}).then(setValue).catch(e=>{if(e.name!=='AbortError')setError(true)});return()=>controller.abort()},[url,refresh]);return {value,error};}
+function EmptyDetails({text}){return html`<div class="espn-empty"><${Icon} name="info" size=${25}/><strong>${text}</strong></div>`}
+function Stats({data,game}){if(!data.stats?.length)return html`<${EmptyDetails} text="Statistics are not available yet."/>`;return html`<div class="espn-stats">${data.stats.map(s=>{const a=parseFloat(s.home),b=parseFloat(s.away),percent=Number.isFinite(a)&&Number.isFinite(b)&&a+b>0?Math.round(100*a/(a+b)):50;const fmt=x=>x==null?'–':`${x}${s.percent?'%':''}`;return html`<div class="espn-stat" key=${s.label}><div><strong>${fmt(s.home)}</strong><span>${s.label}</span><strong>${fmt(s.away)}</strong></div><div class="espn-stat-bar" aria-hidden="true"><i style=${{width:`${percent}%`,background:pale(game.home.color)}}/><i style=${{width:`${100-percent}%`,background:pale(game.away.color)}}/></div></div>`})}</div>`}
+function Timeline({data}){return data.timeline?.length?html`<div class="espn-timeline">${data.timeline.map((e,i)=>html`<article key=${i} class=${`espn-event ${e.kind==='Goal'?'espn-goal':''}`}><strong>${e.minute||'—'}</strong><span><b>${e.kind}</b><p>${e.text}</p></span></article>`)}</div>`:html`<${EmptyDetails} text="No match events are available yet."/>`}
+function Lineups({data}){return data.rosters?.length?html`<div class="espn-lineups">${data.rosters.map(r=>html`<section key=${r.team.id}><header><${Crest} team=${r.team}/><div><h3>${r.team.name}</h3><small>${r.formation||'Lineup'}</small></div></header>${r.players.filter(p=>p.starter).map((p,i)=>html`<div class="espn-player" key=${i}><strong>${p.number||'–'}</strong><span>${p.name}</span><small>${p.position}</small></div>`)}${r.players.some(p=>!p.starter)&&html`<h4>Substitutes</h4>`}${r.players.filter(p=>!p.starter).map((p,i)=>html`<div class="espn-player substitute" key=${i}><strong>${p.number||'–'}</strong><span>${p.name}</span><small>${p.position}</small></div>`)}</section>`)}</div>`:html`<${EmptyDetails} text="Lineups are not available yet."/>`}
+function MatchSheet({game}){
+  const feed=getFeed(),v=useView();const current=feed.games?.find(g=>g.id===game.id)||game;const [tab,setTab]=useState(current.state==='pre'?'lineups':'timeline'),[refresh,setRefresh]=useState(0);const {value,error}=useRequest(`/p/espn/match?${new URLSearchParams({league:game.league,event:game.id})}`,refresh);
+  return html`<div class="sheet-body espn-sheet"><div class="espn-sheet-top"><div><h2 class="sheet-title">${current.home.name} vs ${current.away.name}</h2><p class="sheet-sub">${current.leagueName} · ${current.venue||formatDate(current.date,{dateStyle:'medium'},feed.zone)}</p></div><span class=${`espn-badge ${info(current).tone}`}>${info(current).label}</span><${Btn} onClick=${()=>setRefresh(n=>n+1)} label="Refresh match details"><${Icon} name="refresh" size=${19}/><//></div><div class="espn-sheet-score"><span><${Crest} team=${current.home}/><${Btn} active=${v.favorites.includes(current.home.id)} label=${`Favorite ${current.home.name}`} onClick=${()=>favorite(current.home)}><${Icon} name="star" size=${18}/><//></span><div class="espn-score"><${Score} game=${current}/></div><span><${Crest} team=${current.away}/><${Btn} active=${v.favorites.includes(current.away.id)} label=${`Favorite ${current.away.name}`} onClick=${()=>favorite(current.away)}><${Icon} name="star" size=${18}/><//></span></div><nav class="espn-sheet-tabs" aria-label="Match details">${[['timeline','Timeline'],['stats','Statistics'],['lineups','Lineups']].map(([id,label])=>html`<${Btn} key=${id} active=${tab===id} onClick=${()=>setTab(id)}>${label}<//>`)}</nav>${error?html`<${EmptyDetails} text="ESPN match details are temporarily unavailable."/>`:!value?html`<${EmptyDetails} text="Loading match details…"/>`:html`<div class="espn-sheet-content" data-noswipe>${value.stale&&html`<p class="espn-warn">Displaying cached match details.</p>`}${tab==='stats'?html`<${Stats} data=${value} game=${current}/>`:tab==='lineups'?html`<${Lineups} data=${value}/>`:html`<${Timeline} data=${value}/>`}</div>`}</div>`;
+}
+function StandingsSheet({initialLeague}){const [league,setLeague]=useState(initialLeague),[refresh,setRefresh]=useState(0);const {value,error}=useRequest(`/p/espn/standings?${new URLSearchParams({league})}`,refresh);return html`<div class="sheet-body espn-sheet"><div class="espn-sheet-top"><div><h2 class="sheet-title">League standings</h2><p class="sheet-sub">${leagues.find(([id])=>id===league)?.[1]}</p></div><${Btn} label="Refresh standings" onClick=${()=>setRefresh(n=>n+1)}><${Icon} name="refresh" size=${19}/><//></div><nav class="espn-sheet-tabs">${leagues.map(([id,name])=>html`<${Btn} key=${id} active=${league===id} onClick=${()=>setLeague(id)}>${name}<//>`)}</nav>${error?html`<${EmptyDetails} text="Standings are temporarily unavailable."/>`:!value?html`<${EmptyDetails} text="Loading standings…"/>`:html`<div class="espn-sheet-content" data-noswipe>${value.stale&&html`<p class="espn-warn">Displaying cached standings.</p>`}${value.groups?.length?value.groups.map((group,i)=>html`<section key=${i}><h3>${group.name}</h3><table class="espn-table"><thead><tr>${['#','Club','P','W','D','L','GD','Pts'].map(s=>html`<th key=${s}>${s}</th>`)}</tr></thead><tbody>${group.entries.map(e=>html`<tr key=${e.team.id}><td>${e.rank}</td><td><${Crest} team=${e.team}/><span>${e.team.name}</span></td><td>${e.played}</td><td>${e.wins}</td><td>${e.draws}</td><td>${e.losses}</td><td>${e.gd}</td><td><strong>${e.points}</strong></td></tr>`)}</tbody></table></section>`):html`<${EmptyDetails} text="No table is available."/>`}</div>`}</div>`}
+
+registerWidget('espn.filters',Filters);
+registerWidget('espn.match',Match);
+registerWidget('espn.fixtures',Fixtures);
+registerWidget('espn.standings',Standings);

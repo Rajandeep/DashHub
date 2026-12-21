@@ -356,6 +356,7 @@ registerWidget("homeassistant.todo", Todo);
 registerWidget("homeassistant.activity", Activity);
 
 window.DashHub.player.register("homeassistant.player", {
+  id: "homeassistant",
   read: (w) => {
     const m = state.value.homeassistant_media?.[w.entity];
     return m && { ...m, has: !!m.title, app: "homeassistant" };
