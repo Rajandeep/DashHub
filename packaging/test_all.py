@@ -12,8 +12,9 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 SECONDS = 180
 BROWSER_SECONDS = 900
-WORKERS = min(4, os.cpu_count() or 1)
 tests = [ROOT / name for name in sys.argv[1:]] or sorted((ROOT / "server").glob("test_*.py")) + sorted((ROOT / "plugins").glob("*/test_*.py"))
+# A browser suite keeps several cores busy: more than two at once miss their delays on a CI runner.
+WORKERS = min(2 if any(t.parent.name == "web" for t in tests) else 4, os.cpu_count() or 1)
 
 
 def run(test):
