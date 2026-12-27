@@ -484,6 +484,8 @@ async def examples():
     ready = catalogue.Context(host, [])
     ready.ready = ready.ready | set(host.plugins)
     for template in catalogue.TEMPLATES:
+        if template.primary and template.primary not in host.plugins:
+            continue  # SteelSeries Sonar does not load on a Mac
         page = catalogue.build(template, ready)[0]
         for widget in page["widgets"]:
             tools._checked({k: v for k, v in widget.items() if k != "id"}, {w["type"]: (1, 1) for w in tiles.of(page)}, {})
