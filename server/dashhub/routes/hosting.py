@@ -446,7 +446,7 @@ async def hosting_pair(req):
     host = host if host and host not in ("localhost",) and not host.startswith("127.") else settings["pc_ip"]
     shown = f"[{host}]" if ":" in host else host
     link = f"https://{shown}:{req.app['tls_port']}/link#ca={hub.authority.ca_fingerprint()}&code={quote(code)}"
-    return web.json_response({"code": code, "link": link, "expires": expires, "fingerprint": hub.authority.ca_fingerprint(),
+    return web.json_response({"code": code, "link": link, "expires": expires, "left": round(expires - time.time()), "fingerprint": hub.authority.ca_fingerprint(),
                               "grants": permissions.clean_grants(grants)})
 
 

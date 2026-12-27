@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { locale, t } from "../core/i18n";
 import { Icon } from "../core/icons";
 import { api, hosting, say } from "../core/store";
@@ -24,7 +24,8 @@ type LinkedPC = {
 	grants: Grants;
 	version?: string | null;
 };
-type Code = { code: string; link: string; expires: number };
+type Code = { code: string; link: string; left: number };
+const AGAIN_MS = 5_000;
 type ServerView = {
 	mode: "server";
 	name: string;
@@ -331,13 +332,22 @@ function Roles({
 }
 
 function PairCode({ pair, steps, onAgain, onClose }: { pair: Code; steps: string; onAgain: () => void; onClose: () => void }) {
-	const [now, setNow] = useState(Date.now() / 1000);
+	const [left, setLeft] = useState(pair.left);
+	const again = useRef(onAgain);
+	again.current = onAgain;
 	useEffect(() => {
-		setNow(Date.now() / 1000);
-		const id = setInterval(() => setNow(Date.now() / 1000), 1000);
+		const until = Date.now() + pair.left * 1000;
+		let next = 0;
+		const tick = () => {
+			setLeft(Math.max(0, Math.round((until - Date.now()) / 1000)));
+			if (Date.now() < until || Date.now() < next || document.hidden) return;
+			next = Date.now() + AGAIN_MS;
+			again.current();
+		};
+		tick();
+		const id = setInterval(tick, 1000);
 		return () => clearInterval(id);
 	}, [pair]);
-	const left = Math.max(0, Math.round(pair.expires - now));
 	return left ? (
 		<>
 			<p>{steps}</p>
@@ -357,9 +367,6 @@ function PairCode({ pair, steps, onAgain, onClose }: { pair: Code; steps: string
 				{t("hosting.pair_expired")}
 			</p>
 			<div class="row">
-				<button type="button" class="btn primary" onClick={onAgain}>
-					{t("hosting.pair_again")}
-				</button>
 				<button type="button" class="btn ghost" onClick={onClose}>
 					{t("hosting.cancel")}
 				</button>
@@ -372,12 +379,12 @@ function PairPC({ order, roles, first, onDone }: { order: string[]; roles: Recor
 	const [step, setStep] = useState<"idle" | "rights" | "link">("idle");
 	const [grants, setGrants] = useState<Grants>(first ? roles.editor : roles.screens);
 	const [pair, setPair] = useState<Code | null>(null);
-	const create = async () => {
+	const create = async (byItself = false) => {
 		try {
 			setPair(await api("POST", "/api/admin/hosting/pair", { grants }));
 			setStep("link");
 		} catch (e) {
-			say(reason(e));
+			if (!byItself) say(reason(e));
 		}
 	};
 	const close = () => {
@@ -428,7 +435,7 @@ function PairPC({ order, roles, first, onDone }: { order: string[]; roles: Recor
 					</div>
 				</>
 			) : (
-				pair && <PairCode pair={pair} steps={t("hosting.pair_steps")} onAgain={() => void create()} onClose={close} />
+				pair && <PairCode pair={pair} steps={t("hosting.pair_steps")} onAgain={() => void create(true)} onClose={close} />
 			)}
 		</div>
 	);
@@ -437,11 +444,11 @@ function PairPC({ order, roles, first, onDone }: { order: string[]; roles: Recor
 function PCRow({ pc, order, roles, version, onChange }: { pc: LinkedPC; order: string[]; roles: Record<string, Grants>; version: string; onChange: () => void }) {
 	const [renaming, setRenaming] = useState(false);
 	const [again, setAgain] = useState<Code | null>(null);
-	const relink = async () => {
+	const relink = async (byItself = false) => {
 		try {
 			setAgain(await api("POST", "/api/admin/hosting/pair", { pc: pc.id }));
 		} catch (e) {
-			say(reason(e));
+			if (!byItself) say(reason(e));
 		}
 	};
 	const [grants, setGrants] = useState(false);
@@ -549,7 +556,7 @@ function PCRow({ pc, order, roles, version, onChange }: { pc: LinkedPC; order: s
 					<PairCode
 						pair={again}
 						steps={t("hosting.relink_steps", { name: pc.name })}
-						onAgain={() => void relink()}
+						onAgain={() => void relink(true)}
 						onClose={() => {
 							setAgain(null);
 							onChange();
