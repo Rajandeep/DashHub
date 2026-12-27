@@ -459,6 +459,55 @@ export function Info({ text }: { text: string }) {
 	);
 }
 
+/** Opens under the mouse, and with a click or a key like any other. A click under the mouse keeps it open. */
+export function HoverInfo({ label, children }: { label: string; children: ComponentChildren }) {
+	const uid = useId().replace(/[^a-z0-9]/gi, "");
+	const pop = useRef<HTMLDivElement>(null);
+	const shown = useRef(false);
+	const hovered = useRef(false);
+	const leaving = useRef(0);
+	useEffect(() => () => clearTimeout(leaving.current), []);
+	return (
+		<span
+			class="hover-info"
+			onPointerEnter={(e) => {
+				clearTimeout(leaving.current);
+				if (e.pointerType !== "mouse" || shown.current) return;
+				hovered.current = true;
+				pop.current?.showPopover();
+			}}
+			onPointerLeave={() => {
+				// Time to cross the gap between the button and the text.
+				if (hovered.current) leaving.current = window.setTimeout(() => shown.current && pop.current?.hidePopover(), 150);
+			}}>
+			<button
+				type="button"
+				class="mini"
+				aria-label={label}
+				popovertarget={`info-${uid}`}
+				style={{ anchorName: `--info-${uid}` }}
+				onClick={(e) => {
+					if (hovered.current && shown.current) e.preventDefault();
+					hovered.current = false;
+				}}>
+				<Icon name="info" size={16} />
+			</button>
+			<div
+				ref={pop}
+				id={`info-${uid}`}
+				popover="auto"
+				class="select-pop info-pop"
+				style={{ positionAnchor: `--info-${uid}` }}
+				onToggle={(e) => {
+					shown.current = e.newState === "open";
+					if (!shown.current) hovered.current = false;
+				}}>
+				{children}
+			</div>
+		</span>
+	);
+}
+
 type SettingProps = { id?: string; label: string; hint?: ComponentChildren; info?: string; for?: string; stack?: boolean; children: ComponentChildren };
 
 export function Setting({ id, label, hint, info, for: target, stack, children }: SettingProps) {

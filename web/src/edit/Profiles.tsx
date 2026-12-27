@@ -7,7 +7,7 @@ import { appName, STATE_HOLD, type Profile, type Trigger } from "../core/profile
 import { allWidgets } from "../core/registry";
 import { actionMeta, api, deck, deckRev, editingServer, hosting, pageIndex, plugins, say, state, type Action, type Deck, type Page, type Widget } from "../core/store";
 import { DayChips, Fields, IconField, TimeSelect } from "./Fields";
-import { CondList } from "./Logic";
+import { CondList, condsText } from "./Logic";
 import { addFromCatalogue, Catalogue, CatalogueGhost, CatalogueState, PagePreview, useAdding, useCatalogue } from "./Catalogue";
 import { autoLine } from "./machines";
 import { dialog, machineOptions, mutate, tilesOf, uid } from "./model";
@@ -67,7 +67,7 @@ function pending(d: Deck, p: Profile) {
 		}
 	}
 	const read = JSON.stringify([widgets, autos, actions]);
-	const apis = (d.apis ?? []).filter((x) => x.review && read.includes(`api.${x.name}`));
+	const apis = (d.apis ?? []).filter((x) => x.review && (read.includes(`api.${x.name}`) || actions.some((a) => a.do?.startsWith("api.") && a.source === x.name)));
 	return { widgets: widgets.filter((w) => w.review), actions: actions.filter((a) => a.review), apis, autos: autos.filter((a) => a.review) };
 }
 
@@ -216,6 +216,15 @@ function AppList({ apps, onChange }: { apps: string[]; onChange: (apps: string[]
 function appsLine(apps: string[]) {
 	const names = [...new Set(apps.map(appName))];
 	return names.slice(0, 2).join(", ") + (names.length > 2 ? ` +${names.length - 2}` : "");
+}
+
+/** What makes a profile open, in one line. */
+export function opensWhen(p: Profile) {
+	const mode = modeOf(p);
+	if (mode === "hours") return hoursLine(p);
+	if (mode === "manual") return t("profiles.when_manual");
+	if (mode === "state") return condsText(p.when?.conds ?? [], p.when?.join) || t("profiles.when_state");
+	return [t(`profiles.trigger_${mode}`), mode !== "any" && appsLine(p.apps ?? [])].filter(Boolean).join(" · ");
 }
 
 const pagesLine = (p: Profile) => t(p.pages.length === 1 ? "profiles.one_page" : "profiles.n_pages", { n: p.pages.length });

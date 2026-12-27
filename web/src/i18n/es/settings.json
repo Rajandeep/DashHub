@@ -301,5 +301,9 @@
   "settings.theme_exact_hint": "DashHub ajusta un color solo si oculta texto o confunde dos zonas. Desactívalo para conservar tus colores exactos.",
   "settings.theme_exact_helped": "DashHub ajustó algunos colores para que este tema siga siendo legible.",
   "settings.theme_colors_screens": "En las pantallas",
-  "settings.theme_colors_editor": "En el editor"
+  "settings.theme_colors_editor": "En el editor",
+  "settings.about_assistant": "Una IA que crea y cambia tus páginas, automatizaciones y perfiles cuando se lo pides. Ábrela con el botón IA del editor.",
+  "settings.kw_assistant_provider": "ia inteligencia artificial chatgpt openai openrouter ollama lm studio modelo local llm clave",
+  "settings.kw_assistant_may": "ia permiso permisos acceso seguridad",
+  "settings.kw_assistant_dictation": "voz dictar dictado micrófono micro nemotron whisper hablar"
 }

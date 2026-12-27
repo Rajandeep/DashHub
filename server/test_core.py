@@ -244,6 +244,9 @@ assert target["profiles"][-1]["trigger"] == "fullscreen"
 assert target["profiles"][-1]["anyFullscreen"] is True and target["profiles"][-1]["exclude"] == ["chrome.exe"]
 assert target["profiles"][-1]["defaultPage"] == new_page["id"] and target["profiles"][-1]["bar"] == "swipe" and target["profiles"][-1]["side"] == "top"
 assert target["profiles"][-1]["only"]["conds"][0]["path"] == "flightsim.kind", "the profile condition travels with it"
+private = copy.deepcopy(source)
+private["profiles"][0]["only"]["conds"][0]["value"] = "http://192.168.1.9/x"
+assert "192.168" not in json.dumps(profiles.export(private, host, "pr")) and profiles.export(private, host, "pr")["profile"]["only"]["join"] == "and"
 assert button["actions"][0]["off"] and button["actions"][0]["review"]
 call = button["actions"][1]
 assert not call.get("off") and call["sequence"] == target["sequences"][-1]["id"] != "s1"
@@ -373,6 +376,13 @@ out = profiles.export(packed, host, "pr")
 blob = json.dumps(out)
 assert [a["name"] for a in out["automations"]] == ["Quiet", "Risky"] and {s["name"] for s in out["sequences"]} == {"Deep", "Kept"}
 assert "DHCANARY" not in blob and "192.168" not in blob and out["profile"]["automations"] == ["quiet", "risky"]
+started = copy.deepcopy(packed)
+started["profiles"][0]["automations"], started["automations"][0]["enabled"] = [], False
+started = profiles.export(started, host, "pr")
+assert started["profile"]["automations"] == ["quiet"] and {s["name"] for s in started["sequences"]} == {"Deep", "Kept"}, "what a button starts travels too"
+target = deck.clean(copy.deepcopy(OLD))
+profiles.apply(target, started, host, True)
+assert target["automations"][-1]["enabled"] is False and not target["automations"][-1].get("onApproval"), "one its author turned off stays off"
 assert len(profiles.export(packed, host)["automations"]) == 3, "every page takes every automation that does not read the screen"
 said = [{"do": "flow.notify", "title": "Break", "body": "Back at {system.time}"}, {"do": "flow.desktop_message", "title": "Key", "body": "DHCANARY9f3kX77aQ"}, {"do": "flow.pc_notify", "body": "Open http://DHCANARY"}]
 told = copy.deepcopy(packed)
@@ -409,6 +419,7 @@ for name, actions, more in (
         ("a click at a chosen spot", [{"do": "mouse.click", "spot": {"x": 1, "y": 1}}], []),
         ("an action nobody listed", [{"do": "flow.if", "branches": [{"conds": [], "then": [{"do": "flow.new_thing"}]}]}], []),
         ("an automation that starts a held one", [{"do": "flow.automation", "automation": "b"}], [{"id": "b", "trigger": start, "actions": [{"do": "api.run", "source": "deploy"}]}]),
+        ("a sound fetched from an address", [{"do": "sound.play", "sound": "url", "url": "http://192.168.1.1/reboot"}], []),
         ("stopping every automation", [{"do": "flow.stop_automation", "automation": ""}], [])):
     target = deck.clean(copy.deepcopy(OLD))
     profiles.apply(target, {**out, "automations": [{"id": "a", "trigger": start, "actions": actions}, *more]}, host, True)

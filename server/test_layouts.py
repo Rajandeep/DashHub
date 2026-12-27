@@ -40,6 +40,8 @@ def test_clean():
     assert kept["1280x800"]["at"] == {}, "a place outside the grid is no place"
     assert kept["a:phone@p"]["scroll"] is True and kept["a:phone@p"]["at"] == {"a": [0, 90, 4, 4]}
     assert deck.clean(cfg)["pages"][0]["layouts"] == kept
+    del kept["a:phone@p"]["scroll"]
+    assert deck.clean(cfg)["pages"][0]["layouts"]["a:phone@p"]["at"] == {"a": [0, 90, 4, 4]}, "a page that no longer scrolls keeps its widgets"
     assert "layouts" not in deck.clean(config("no"))["pages"][0]
     assert "layouts" not in deck.clean(config({"1280x800": layout()}, "streamdeck"))["pages"][0]
 

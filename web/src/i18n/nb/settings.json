@@ -301,5 +301,9 @@
   "settings.theme_exact_hint": "DashHub justerer en farge bare når den skjuler tekst eller får to deler til å gli sammen. Slå av for å beholde fargene dine nøyaktig.",
   "settings.theme_exact_helped": "DashHub justerte noen farger for å holde dette temaet lesbart.",
   "settings.theme_colors_screens": "På skjermene",
-  "settings.theme_colors_editor": "I redigeringen"
+  "settings.theme_colors_editor": "I redigeringen",
+  "settings.about_assistant": "En AI som lager og endrer sidene, automatiseringene og profilene dine når du ber om det. Åpne den med AI-knappen i editoren.",
+  "settings.kw_assistant_provider": "ai ki chatgpt openai openrouter ollama lm studio lokal modell llm nøkkel",
+  "settings.kw_assistant_may": "ai ki tillatelse tilgang sikkerhet",
+  "settings.kw_assistant_dictation": "stemme tale diktere mikrofon nemotron whisper snakke"
 }

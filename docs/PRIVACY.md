@@ -16,6 +16,7 @@
 - The server checks the `Host` header and the origin of each request, so a web page open on your PC can't drive it.
 - DashHub has no analytics, no advertising and no account. Your layouts, keys, activity history and sign-ins stay on your PC. The next section lists what leaves it.
 - Activity is off until you turn it on. It saves times and the names of apps, games, projects and languages (file names only if you turn that on), never window titles, file contents, prompts or the keys you press. To count the lines an AI agent changed, DashHub compares the file before and after in memory and keeps only the two numbers. What you put in **Don't count** leaves no name in the history. [Activity](ACTIVITY.md) has the details.
+- The AI assistant sends nothing until you connect an AI and write to it. Your key or your ChatGPT sign-in stays in a file on your PC that only your account can read. It reads without asking, and shows you each change before it makes it, unless you choose **Allow everything**. If Codex on this PC uses the same ChatGPT account, DashHub asks it for your 5-hour and weekly limits. Dictation runs on your PC: your voice is turned into text there and is never saved or sent.
 - Clips is off until you turn it on. It then keeps the last seconds of your screen, and the sounds you added, in the memory of your PC, and writes them to your clips folder only when a key or an automation asks. Your microphone is left out unless you turn it on. Nothing is sent anywhere.
 
 ## What leaves your PC
@@ -30,6 +31,8 @@ The website and its store have their own [privacy policy](https://dashhub.alexis
 | At startup and every 15 minutes, if you installed something from the store | dashhub.alexistb.com | The names and versions of those extensions, themes and widgets, and your DashHub version |
 | When you open the store or install from it | dashhub.alexistb.com, then GitHub or GitLab for the files | What you open or install, and your DashHub version |
 | When you install the Companion app or a text recognition pack from DashHub | GitHub | A download request |
+| When you ask the editor's AI assistant something | The provider you chose: ChatGPT, OpenAI, OpenRouter or the address you typed. An AI on your PC keeps it there | Your message, the page you are on, and what the assistant looks up to answer: your pages, extensions and their settings without passwords or tokens, what the widgets show, and the names of your devices, apps and Home Assistant entities |
+| When you download a dictation model | Hugging Face | A download request |
 | When you send a suggestion or read the replies | dashhub.alexistb.com | Your text, the app version, your language and a short description of your setup: the system and its version (on Linux, the distribution and the desktop), the kind of package, the processor type and the web engine |
 
 **Extensions included with DashHub**, only while you use them

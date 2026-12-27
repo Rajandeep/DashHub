@@ -22,6 +22,7 @@
 	"docs-mcp.what_the_deck_shows_right_now": "What the deck shows right now: the song playing, whether the mic is muted, your variables.",
 	"docs-mcp.the_actions_a_button_can_run": "The actions a button can run and the controls a slider can drive, with their settings.",
 	"docs-mcp.the_widgets_a_page_can_hold": "The widgets a page can hold, and the ready-made ones each extension ships.",
+	"docs-mcp.ready_made_pages_to_learn_from": "The ready-made pages of DashHub, to learn from before building one.",
 	"docs-mcp.the_real_values_a_setting_accepts": "The real values a setting accepts on your PC: your OBS scenes, your sound devices, your apps.",
 	"docs-mcp.every_extension_whether_it_is_on": "Every extension, whether it is on, and its status line.",
 	"docs-mcp.one_extensions_settings_passwords_and_tokens": "One extension's settings. Passwords and tokens come back empty.",
@@ -76,7 +77,7 @@
 	"docs-mcp.the_ai_can": "The AI can",
 	"docs-mcp.read_your_deck_your_extensions_and": "Read your deck, your extensions and what your screens show. It changes nothing and runs nothing.",
 	"docs-mcp.all_of_the_above_plus_press": "All of the above, plus press the buttons you placed, move your sliders, set variables and show banners.",
-	"docs-mcp.all_of_the_above_plus_add": "All of the above, plus add, edit and remove widgets and pages, run any action, and turn extensions on or change their settings.",
+	"docs-mcp.all_of_the_above_plus_add": "All of the above, plus add, edit and remove widgets, pages, profiles, automations and sequences, run any action, and turn extensions on or change their settings.",
 	"docs-mcp.at_the_last_level_the_ai": "At the last level the AI can run any action DashHub has, and that includes opening apps and running commands on your PC. Pick it when you want the AI to build your deck, and go back to a lower level if you only want it to use what you built.",
 	"docs-mcp.each_level_can_do_everything_the": "Each level can do everything the levels above it can, plus what's listed under it.",
 	"docs-mcp.the_extension_is_off_until_you": "The extension is off until you turn it on, and you choose the level.",
@@ -87,7 +88,6 @@
 	"docs-mcp.every_change_the_ai_makes_to": "Every change the AI makes to the deck can be undone: ask it to undo, up to 20 changes back. Once you edit the deck yourself, its older changes can no longer be undone that way.",
 	"docs-mcp.nothing_goes_through_this_site_the": "Nothing goes through this site. The AI app talks to DashHub directly, on your PC.",
 	"docs-mcp.it_cant_change_which_page_a": "It can't change which page a screen is showing. It can show a banner that opens a page when you tap it.",
-	"docs-mcp.it_doesnt_create_or_edit_automations": "It doesn't create or edit automations and sequences. It can see their names.",
 	"docs-mcp.it_cant_sign_in_to_an": "It can't sign in to an extension for you. Extensions such as Discord or Twitch still need you for that step.",
 	"docs-mcp.live_values_such_as_the_song": "Live values such as the song playing only refresh while a screen is showing the deck.",
 	"docs-mcp.the_ai_app_says_dashhub_refused": "The AI app says DashHub refused it",
@@ -101,5 +101,10 @@
 	"docs-mcp.my_changes_in_the_editor_disappeared": "My changes in the editor disappeared",
 	"docs-mcp.the_editor_and_the_ai_both": "The editor and the AI both save the whole deck. If the editor was open while the AI worked, reload it before you edit, so you start from the AI's version.",
 	"docs-mcp.still_stuck": "Still stuck?",
-	"docs-mcp.look_at_the_other_questions_and": "Look at the other <0>questions and answers</0>, or <1>open an issue on GitHub</1>. Leave the key out of anything you post."
+	"docs-mcp.look_at_the_other_questions_and": "Look at the other <0>questions and answers</0>, or <1>open an issue on GitHub</1>. Leave the key out of anything you post.",
+	"docs-mcp.the_sequences_automations_and_profiles_in": "Your sequences, automations and profiles, in full.",
+	"docs-mcp.create_or_change_a_sequence": "Create a sequence or change one.",
+	"docs-mcp.create_or_change_an_automation": "Create an automation or change one.",
+	"docs-mcp.create_or_change_a_profile": "Create a profile or change one.",
+	"docs-mcp.remove_a_sequence_an_automation_or": "Remove a sequence, an automation or a profile. The pages of a profile stay."
 }

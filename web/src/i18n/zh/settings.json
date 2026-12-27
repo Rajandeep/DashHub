@@ -301,5 +301,9 @@
   "settings.theme_exact_hint": "只有当颜色遮住文字或让两个区域难以区分时，DashHub 才会调整它。关闭后将严格使用你的颜色。",
   "settings.theme_exact_helped": "DashHub 调整了部分颜色，让此主题保持清晰可读。",
   "settings.theme_colors_screens": "屏幕上",
-  "settings.theme_colors_editor": "编辑器中"
+  "settings.theme_colors_editor": "编辑器中",
+  "settings.about_assistant": "按你的要求创建和更改页面、自动化和配置文件的 AI。点击编辑器中的 AI 按钮即可打开。",
+  "settings.kw_assistant_provider": "ai 人工智能 chatgpt openai openrouter ollama lm studio 本地 模型 大模型 llm 密钥",
+  "settings.kw_assistant_may": "ai 权限 允许 访问 安全",
+  "settings.kw_assistant_dictation": "语音 说话 听写 语音输入 麦克风 nemotron whisper"
 }

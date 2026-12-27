@@ -187,8 +187,10 @@ def _dicts(value):
 
 
 def _automation(auto):
-    """Only what shapes an automation: whether it is on, whether it was checked and any key not listed are left out."""
+    """Only what shapes an automation: that its author turned it off stays, whether it was checked and any key not listed are left out."""
     out = {k: auto[k] for k in ("id", "name") if isinstance(auto.get(k), str) and auto[k]}
+    if auto.get("enabled") is False:
+        out["enabled"] = False
     out["trigger"] = _trigger(auto.get("trigger"))
     if also := [_trigger(t) for t in _dicts(auto.get("also"))]:
         out["also"] = also
@@ -225,8 +227,10 @@ def _reached(actions, sequences, automations):
 
 
 def _held(auto, sequences, automations, have):
-    """Whether an imported automation waits for approval instead of running by itself. One that stops every other waits too."""
+    """Whether an imported automation waits for approval instead of running by itself. One that stops every other, or that
+    fetches an address its author chose, waits too."""
     return any(_review(a, have) or a.get("do") not in UNATTENDED or a["do"] == "flow.stop_automation" and not a.get("automation")
+               or a["do"] == "sound.play" and a.get("sound") == "url"
                for a in _reached(auto["actions"], sequences, automations))
 
 
@@ -265,23 +269,25 @@ def export(cfg, host, profile_id=None):
     ids = set(profile["pages"]) if profile else {p["id"] for p in cfg["pages"]}
     pages = copy.deepcopy([p for p in cfg["pages"] if p["id"] in ids])
     fields = _action_fields(host)
-    sequences, wanted = {s["id"]: s for s in cfg.get("sequences", [])}, set()
+    sequences, automations = {s["id"]: s for s in cfg.get("sequences", [])}, {a["id"]: a for a in cfg.get("automations", []) if a.get("id") and not _sees(a)}
+    wanted, started = set(), set()
 
     def calls(actions):
         for a in walk(actions):
-            if a.get("do") == "flow.call" and a.get("sequence") in sequences and a["sequence"] not in wanted:
-                wanted.add(a["sequence"])
-                calls(sequences[a["sequence"]]["actions"])
+            key, known, found = ("sequence", sequences, wanted) if a.get("do") == "flow.call" else ("automation", automations, started)
+            if a.get("do") in ("flow.call", "flow.automation") and a.get(key) in known and a[key] not in found:
+                found.add(a[key])
+                calls(known[a[key]]["actions"])
 
     for page in pages:
         for widget in tiles.of(page):
             calls([a for key in GESTURES for a in widget.get(key) or []])
-    autos = [_automation(a) for a in cfg.get("automations", []) if (not profile or a.get("id") in profile.get("automations", [])) and not _sees(a)]
+    calls([{"do": "flow.automation", "automation": aid} for aid in (profile.get("automations", []) if profile else automations)])
+    calls([{"do": "flow.call", "sequence": sid} for sid in (profile.get("sequences", []) if profile else sequences)])
+    autos = [_automation(a) for aid, a in automations.items() if aid in started]
     for auto in autos:
         if not _shown(auto.get("tell", {}).get("text", "")):
             del auto["tell"]["text"]
-        calls(auto["actions"])
-    calls([{"do": "flow.call", "sequence": sid} for sid in (profile.get("sequences", []) if profile else sequences)])
     chosen = copy.deepcopy([s for s in cfg.get("sequences", []) if s["id"] in wanted])
     needs = set()
     for page in pages:
@@ -303,7 +309,8 @@ def export(cfg, host, profile_id=None):
     return {
         "format": FORMAT, "version": VERSION, "exported": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "profile": {**{k: profile[k] for k in ("id", "name", "icon", "apps", "exclude", "anyFullscreen")}, "trigger": profile_trigger(profile),
-                    **{k: profile[k] for k in ("from", "to", "days", "only", "when", "hold", *NAV) if k in profile},
+                    **{k: profile[k] for k in ("from", "to", "days", "hold", *NAV) if k in profile},
+                    **{k: {**profile[k], "conds": _conds(profile[k].get("conds"))} for k in ("only", "when") if isinstance(profile.get(k), dict)},
            "defaultPage": profile.get("defaultPage"), "automations": [a.get("id") for a in autos], "sequences": [s["id"] for s in chosen]}
         if profile else {"name": i18n.t("core.all_pages"), "icon": "layers", "apps": [], "trigger": "manual",
                          "automations": [a.get("id") for a in autos], "sequences": [s["id"] for s in chosen]},
@@ -475,10 +482,11 @@ def apply(cfg, data, host, automations=False):
     for seq in sequences:
         mark(seq["actions"])
     for auto, waits in zip(autos, held):
-        auto["enabled"] = automations and not waits
+        wanted = automations and auto.get("enabled") is not False
+        auto["enabled"] = wanted and not waits
         if not auto["enabled"]:
             auto["review"] = True
-        if automations and waits:
+        if wanted and waits:
             auto["onApproval"] = True
         for trigger in starts(auto):
             if trigger.get("timer"):

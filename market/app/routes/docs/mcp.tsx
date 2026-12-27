@@ -51,6 +51,8 @@ const TOOLS: [level: string, tool: string, does: string][] = [
 	["docs-mcp.look", "get_state", "docs-mcp.what_the_deck_shows_right_now"],
 	["docs-mcp.look", "list_actions", "docs-mcp.the_actions_a_button_can_run"],
 	["docs-mcp.look", "list_widget_types", "docs-mcp.the_widgets_a_page_can_hold"],
+	["docs-mcp.look", "get_examples", "docs-mcp.ready_made_pages_to_learn_from"],
+	["docs-mcp.look", "get_logic", "docs-mcp.the_sequences_automations_and_profiles_in"],
 	["docs-mcp.look", "get_options", "docs-mcp.the_real_values_a_setting_accepts"],
 	["docs-mcp.look", "list_extensions", "docs-mcp.every_extension_whether_it_is_on"],
 	["docs-mcp.look", "get_extension", "docs-mcp.one_extensions_settings_passwords_and_tokens"],
@@ -65,6 +67,10 @@ const TOOLS: [level: string, tool: string, does: string][] = [
 	["docs-mcp.change", "add_page", "docs-mcp.add_an_empty_page"],
 	["docs-mcp.change", "update_page", "docs-mcp.rename_a_page_change_its_icon"],
 	["docs-mcp.change", "remove_page", "docs-mcp.remove_a_page_and_what_is"],
+	["docs-mcp.change", "save_sequence", "docs-mcp.create_or_change_a_sequence"],
+	["docs-mcp.change", "save_automation", "docs-mcp.create_or_change_an_automation"],
+	["docs-mcp.change", "save_profile", "docs-mcp.create_or_change_a_profile"],
+	["docs-mcp.change", "remove_saved", "docs-mcp.remove_a_sequence_an_automation_or"],
 	["docs-mcp.change", "configure_extension", "docs-mcp.turn_an_extension_on_or_off"],
 	["docs-mcp.change", "undo", "docs-mcp.put_the_deck_back_as_it"],
 ];
@@ -209,7 +215,6 @@ export default function McpGuide() {
 			<h2 id="limits">{t("docs-mcp.what_it_cant_do")}</h2>
 			<ul>
 				<li>{t("docs-mcp.it_cant_change_which_page_a")}</li>
-				<li>{t("docs-mcp.it_doesnt_create_or_edit_automations")}</li>
 				<li>{t("docs-mcp.it_cant_sign_in_to_an")}</li>
 				<li>{t("docs-mcp.live_values_such_as_the_song")}</li>
 			</ul>

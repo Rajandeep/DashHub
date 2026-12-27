@@ -433,7 +433,7 @@ def _layouts(page):
             continue
         cols, scroll = _whole(layout.get("cols"), 2, 12, 8), layout.get("scroll") is True
         view = _view(layout)
-        rows = _whole(layout.get("rows"), 1, SCROLL_ROWS if scroll or view else 12, 5)
+        rows = _whole(layout.get("rows"), 1, SCROLL_ROWS, 5)
         at = {wid: box for wid, box in layout["at"].items()
               if wid in ids and isinstance(box, list) and len(box) == 4 and all(type(n) is int for n in box)
               and min(box[:2]) >= 0 and min(box[2:]) >= 1 and box[0] + box[2] <= cols * 2 and box[1] + box[3] <= rows * 2}

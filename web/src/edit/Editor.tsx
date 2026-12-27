@@ -33,6 +33,7 @@ import { isShown, Missing, place, tileStyle, useTheme } from "../deck/Deck";
 import { editedChild } from "../widgets/Stack";
 import { cpuTemperatureSetup } from "../widgets/cpuTemperature";
 import { AccessAsks } from "./Access";
+import { Assistant } from "./Assistant";
 import { AutomationStudio, studioStart } from "./Automations";
 import { actionLabels } from "./catalog";
 import { PagesFromCatalogue } from "./Catalogue";
@@ -1666,6 +1667,7 @@ export function Editor() {
 			{dialog.value === "profiles" && <Profiles onClose={() => (dialog.value = null)} />}
 			{dialog.value === "settings" && <Settings onClose={() => (dialog.value = null)} />}
 			<ThemeEditor />
+			{!practicing && !editingServer && !install && <Assistant />}
 			{!practicing && !dialog.value && !install && <ExtensionUpdates />}
 			{!practicing && !dialog.value && !install && <WhatsNew />}
 			{!practicing && !dialog.value && <AccessAsks />}

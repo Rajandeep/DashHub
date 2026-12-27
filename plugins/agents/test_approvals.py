@@ -588,7 +588,7 @@ async def answers():
     plugin.config.update(only_away=True, reply_on_stop=True)
     stop = {"hook_event_name": "Stop", "session_id": "q1", "cwd": "C:/work/app"}
     wrap = {"tool_name": "mcp__ccd_turn__wrap_up", "tool_input": {"ask": "What next?", "actions": [
-        {"label": "Decode the records", "line": "I download the tool."}, {"label": "Draft it"}, {"action": "archive"}]}}
+        {"label": "Decode, then sort", "line": "I download the tool."}, {"label": "Draft it"}, {"action": "archive"}]}}
 
     async def card(late=False):
         hook(plugin, "claude", "UserPromptSubmit", session_id="q1")
@@ -608,16 +608,16 @@ async def answers():
     for late in (False, True):
         task, rid = await card(late)
         shown, s = host.state["agents_approvals"][rid], host.state["agents"]["sessions"][0]
-        assert [o["label"] for o in shown["questions"][0]["options"]] == ["Decode the records", "Draft it"] and shown["other"]
+        assert [o["label"] for o in shown["questions"][0]["options"]] == ["Decode, then sort", "Draft it"] and shown["other"]
         assert s["status"] == "waiting" and s["approvals"] == [rid]
         try:
             await decide_with(plugin, rid, "answer", answers={"What next?": {"labels": ["Nope"]}})
             raise AssertionError("an unknown choice was sent")
         except web.HTTPBadRequest:
             pass
-        assert await decide_with(plugin, rid, "answer", answers={"What next?": {"labels": ["Decode the records"]}}) == "ok"
+        assert await decide_with(plugin, rid, "answer", answers={"What next?": {"labels": ["Decode, then sort"]}}) == "ok"
         told = json.loads((await task).body)["answer"]
-        assert "What next?" in told and "Decode the records (I download the tool.)" in told
+        assert "What next?" in told and '"Decode, then sort" (I download the tool.)' in told
         assert plugin.sessions[("claude", "q1")]["status"] == "working" and not plugin.pending
 
     task, rid = await card()

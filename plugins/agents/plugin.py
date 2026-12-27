@@ -17,13 +17,13 @@ from datetime import datetime
 
 from aiohttp import web
 
-from dashhub import i18n, keyart, tiles
+from dashhub import codex_app, i18n, keyart, tiles
 from dashhub.api import Plugin, action, field
 from dashhub.paths import read_json, write_json
 from collections import Counter, OrderedDict
 
 from dashhub.xdg import clean_env
-from . import accounts, approvals, chats, codex_app, conversation, edits, pace, pictures, ponytail, quotas, sources, tools, workflows
+from . import accounts, approvals, chats, conversation, edits, pace, pictures, ponytail, quotas, sources, tools, workflows
 from .approval_hook import APPROVERS, QUESTIONERS, TEST_COMMAND
 from .approval_hook import changes as relay_changes
 from .approval_hook import normalize as relay_normalize
@@ -1187,7 +1187,7 @@ class Agents(Plugin):
         if not decision or decision["behavior"] != "allow":
             return web.json_response({})
         text = decision["updatedInput"]["answers"][asked["text"]]
-        line = next((o["description"] for o in asked["options"] if o["label"] == text), "")
+        line = next((o["description"] for o in asked["options"] if approvals._quoted(o["label"]) == text), "")
         return web.json_response({"answer": (
             f"The user answered your question \"{asked['text']}\" from DashHub: {text}{f' ({line})' if line else ''}\n"
             "Take it as their next message and go on with it now.")})

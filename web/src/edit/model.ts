@@ -126,9 +126,14 @@ export function tourUrl(tour?: string) {
 	return url.toString();
 }
 
-export async function openTour(tour: string) {
+/** Waits for the changes on their way to be saved. False when they could not be. */
+export async function saved() {
 	while (saving.peek() === "saving") await new Promise((done) => setTimeout(done, 100));
-	if (saving.peek() === "error") return say(t("editor.not_saved"));
+	return saving.peek() !== "error";
+}
+
+export async function openTour(tour: string) {
+	if (!(await saved())) return say(t("editor.not_saved"));
 	location.assign(tourUrl(tour));
 }
 
@@ -155,7 +160,8 @@ export function mutate(change: (draft: Deck) => void, apart = false) {
 	change(draft);
 	seatDials(draft);
 	if (moving.item) Object.assign(draft, without(draft, moving.item));
-	known = deck.value = draft;
+	known = draft;
+	deck.value = draft;
 	count();
 	scheduleSave();
 }
@@ -164,13 +170,33 @@ function step(from: Deck[], to: Deck[]) {
 	if (deck.value !== known) past.length = future.length = 0;
 	if (!deck.value || !from.length) return (count(), false);
 	to.push(deck.value);
-	known = deck.value = from.pop()!;
+	known = from.pop()!;
+	deck.value = known;
 	stamp = 0;
 	if (!findWidget(known, selected.value)) selected.value = null;
 	pageIndex.value = Math.min(pageIndex.value, known.pages.length - 1);
 	count();
 	scheduleSave();
 	return true;
+}
+/** Makes an undo step of what the server changed by itself since `before`. With `same`, it joins the step before it. */
+export function adopt(before: Deck, same = false) {
+	const now = deck.value;
+	if (!now || now === before || now === known) return false;
+	if (before !== known) past.length = 0;
+	if (before !== known || !same) past.push(before);
+	if (past.length > STEPS) past.shift();
+	future.length = 0;
+	known = now;
+	stamp = 0;
+	pageIndex.value = Math.min(pageIndex.value, now.pages.length - 1);
+	if (!findWidget(now, selected.value)) selected.value = null;
+	count();
+	return true;
+}
+export function showAdded(before: Deck) {
+	const added = deck.value!.pages.findIndex((p) => onSurface(p) && !before.pages.some((x) => x.id === p.id));
+	if (added >= 0) pageIndex.value = added;
 }
 export const undo = () => step(past, future);
 export const redo = () => step(future, past);

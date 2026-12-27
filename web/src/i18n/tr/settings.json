@@ -301,5 +301,9 @@
   "settings.theme_exact_hint": "DashHub bir rengi yalnızca metni gizlediğinde veya iki bölümü birbirine karıştırdığında ayarlar. Renklerini olduğu gibi korumak için kapat.",
   "settings.theme_exact_helped": "DashHub bu temayı okunaklı tutmak için bazı renkleri ayarladı.",
   "settings.theme_colors_screens": "Ekranlarda",
-  "settings.theme_colors_editor": "Düzenleyicide"
+  "settings.theme_colors_editor": "Düzenleyicide",
+  "settings.about_assistant": "İstediğinde sayfalarını, otomasyonlarını ve profillerini oluşturan ve değiştiren bir yapay zekâ. Düzenleyicideki YZ düğmesiyle aç.",
+  "settings.kw_assistant_provider": "yz ai yapay zeka yapay zekâ chatgpt openai openrouter ollama lm studio yerel model llm anahtar",
+  "settings.kw_assistant_may": "yz ai yapay zeka izin erişim güvenlik",
+  "settings.kw_assistant_dictation": "ses konuşma dikte mikrofon nemotron whisper konuş"
 }

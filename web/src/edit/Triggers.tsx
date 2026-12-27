@@ -137,7 +137,7 @@ export function repeatText(r?: Repeat) {
 	return r.mode === "until" ? untilText(r.conds ?? [], r.join) : t(`automate.repeat_${r.mode}`);
 }
 
-const actionName = (a: Action) => (a.do === "flow.call" && summarize(a)) || actionLabels.value.get(a.do) || actionMeta.value.get(a.do)?.label || a.do;
+export const actionName = (a: Action) => (a.do === "flow.call" && summarize(a)) || actionLabels.value.get(a.do) || actionMeta.value.get(a.do)?.label || a.do;
 
 /** The name an automation has until its owner types one. */
 export function autoName(a: Automation) {

@@ -11,6 +11,7 @@ import { SLEEP_SHOWS, SleepFace, sleepShows } from "../deck/Link";
 import { SaverFace, saverLabel } from "../deck/Saver";
 import { useAccess } from "./Access";
 import { ApiLimits } from "./Apis";
+import { AssistantSettings } from "./AssistantSettings";
 import { CheckSpeed, Devices, General } from "./Connection";
 import { CompanionApps } from "./CompanionApps";
 import { Hosting, hostingTab } from "./Hosting";
@@ -36,6 +37,7 @@ const TABS = [
 	{ id: "companions", icon: "smartphone", label: "android.apps_title", part: "settings.nav_start" },
 	{ id: "appearance", icon: "palette", label: "editor.appearance", part: "settings.nav_look" },
 	{ id: "sounds", icon: "volume", label: "editor.sounds", part: "settings.nav_look" },
+	{ id: "assistant", icon: "sparkle", label: "assistant.title", part: "settings.nav_advanced" },
 	{ id: "hosting", icon: "cloud", label: "hosting.tab_linked", part: "settings.nav_advanced" },
 	{ id: "performance", icon: "speed", label: "settings.performance", part: "settings.nav_advanced" },
 	{ id: "vision", icon: "eye", label: "vision.title", part: "settings.nav_advanced" },
@@ -90,6 +92,9 @@ const INDEX: [tab: Tab, id: string, label: string][] = [
 	["companions", "android-debug", "android.wireless"],
 	["devices", "others", "access.every_other_device_on_the_network"],
 	["devices", "network", "settings.network"],
+	["assistant", "assistant-provider", "assistant.provider"],
+	["assistant", "assistant-may", "assistant.access_label"],
+	["assistant", "assistant-dictation", "assistant.dictation"],
 	["performance", "speed", "setup.check_speed"],
 	["performance", "limits", "settings.api_limits"],
 	["vision", "vision", "vision.title"],
@@ -932,6 +937,8 @@ function SettingsBody() {
 							<Devices live={live} refresh={refreshAccess} go={setTab} />
 						) : tab === "companions" ? (
 							<CompanionApps />
+						) : tab === "assistant" ? (
+							<AssistantSettings />
 						) : tab === "hosting" ? (
 							<Hosting onScreens={(to) => setTab(to ?? "devices")} />
 						) : tab === "performance" ? (

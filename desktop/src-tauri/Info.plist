@@ -7,7 +7,7 @@
   <key>NSAppleEventsUsageDescription</key>
   <string>DashHub can control compatible apps when you explicitly enable their actions.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>DashHub records your microphone in a clip when you add it to the Clips sources.</string>
+  <string>DashHub records your microphone in a clip when you add it to the Clips sources, and writes what you say when you dictate to the AI assistant.</string>
   <key>NSBluetoothAlwaysUsageDescription</key>
   <string>DashHub uses Bluetooth to reach your phone when you turn on the Bluetooth connection.</string>
   <key>NSBonjourServices</key>

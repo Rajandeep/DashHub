@@ -301,5 +301,9 @@
   "settings.theme_exact_hint": "文字が見えなくなる色や、2つの部分が見分けられなくなる色だけをDashHubが調整します。指定した色をそのまま使うにはオフにしてください。",
   "settings.theme_exact_helped": "このテーマを読みやすくするため、DashHubが一部の色を調整しました。",
   "settings.theme_colors_screens": "画面",
-  "settings.theme_colors_editor": "エディター"
+  "settings.theme_colors_editor": "エディター",
+  "settings.about_assistant": "頼むだけで、ページ、オートメーション、プロファイルを作成、変更する AI です。エディターの AI ボタンから開けます。",
+  "settings.kw_assistant_provider": "ai 人工知能 chatgpt openai openrouter ollama lm studio ローカル モデル llm キー local model key",
+  "settings.kw_assistant_may": "ai 権限 許可 アクセス 安全 permission access",
+  "settings.kw_assistant_dictation": "音声 声 音声入力 マイク 話す nemotron whisper voice speech microphone"
 }
