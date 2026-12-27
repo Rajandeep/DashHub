@@ -138,5 +138,17 @@
   "assistant.limit_week": "Hafta",
   "assistant.limit_used": "%{percent} kullanıldı",
   "assistant.limit_resets": "Sıfırlanma: {when}",
-  "assistant.limits_none": "5 saatlik ve haftalık sınırlarını burada görmek için bu PC'deki Codex uygulamasında aynı hesapla oturum aç. ChatGPT ile oturum açma bu bilgiyi vermez."
+  "assistant.limits_none": "5 saatlik ve haftalık sınırlarını burada görmek için bu PC'deki Codex uygulamasında aynı hesapla oturum aç. ChatGPT ile oturum açma bu bilgiyi vermez.",
+  "assistant.model_first": "Önce bir model seç. En büyükleri planını veya kredini daha hızlı tüketir.",
+  "assistant.effort": "Çaba",
+  "assistant.effort_hint": "Daha yüksek çaba daha uzun düşünür ve planından veya kredinden daha çok harcar.",
+  "assistant.effort_auto": "Otomatik çaba",
+  "assistant.effort_auto_is": "Otomatik ({effort})",
+  "assistant.effort_none": "Yok",
+  "assistant.effort_minimal": "En az",
+  "assistant.effort_low": "Düşük",
+  "assistant.effort_medium": "Orta",
+  "assistant.effort_high": "Yüksek",
+  "assistant.effort_xhigh": "Çok yüksek",
+  "assistant.effort_max": "En yüksek"
 }

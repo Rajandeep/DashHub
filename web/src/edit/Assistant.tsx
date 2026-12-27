@@ -4,11 +4,11 @@ import { Icon } from "../core/icons";
 import { deck, enabledPlugins, plugins, say } from "../core/store";
 import { Markdown } from "../widgets/Markdown";
 import { configure, entries, installDictation, loadStatus, open, restart, running, send, status, stop, type Access, type Entry, type Step } from "./assistantState";
-import { DictationProgress, PlanLimits, sizeText, USAGE } from "./AssistantSettings";
+import { DictationProgress, ModelPick, PlanLimits, sizeText, USAGE, useFresh } from "./AssistantSettings";
 import { currentPage, findWidget, selected, showPanel, undo } from "./model";
 import { isSaved, Proposal, Saved, widgetName } from "./Proposal";
 import { reopen, settingsJump } from "./Settings";
-import { Menu, Modal } from "./ui";
+import { Modal, Select } from "./ui";
 import { useDictation } from "./useDictation";
 
 const STEPS: Record<string, string> = {
@@ -112,8 +112,7 @@ function Composer() {
 	});
 	const now = status.value!;
 	const { dictation } = now;
-	const widget = deck.value && findWidget(deck.value, selected.value);
-	const about = [currentPage()?.name, widget && widgetName(widget)].filter(Boolean).join(" · ");
+	const picked = !!now.provider && !!now.providers[now.provider].model;
 	const model = dictation.models[0];
 	useEffect(() => box.current?.focus(), []);
 	useLayoutEffect(() => {
@@ -122,7 +121,7 @@ function Composer() {
 		el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`;
 	}, [text]);
 	const go = () => {
-		if (running.value || !text.trim()) return;
+		if (running.value || !text.trim() || !picked) return;
 		void send(text).then(() => loadStatus().catch(() => {}));
 		setText("");
 	};
@@ -184,27 +183,22 @@ function Composer() {
 						<Icon name="stop" size={18} />
 					</button>
 				) : (
-					<button type="submit" class="mini on" disabled={!text.trim()} aria-label={t("assistant.send")} title={t("assistant.send")}>
+					<button type="submit" class="mini on" disabled={!text.trim() || !picked} aria-label={t("assistant.send")} title={t(picked ? "assistant.send" : "assistant.model_pick")}>
 						<Icon name="send" size={18} />
 					</button>
 				)}
 			</div>
 			<div class="assist-about">
-				<Menu
-					class="ghost small"
+				{now.connected && <ModelPick key={now.provider} />}
+				<Select
 					label={t("assistant.access_label")}
-					icon={now.access === "auto" ? "lock-open" : "shield"}
-					text={t(`assistant.access_${now.access}`)}
-					items={MODES.map(([access, icon]) => ({
-						icon: access === now.access ? "check" : icon,
-						label: t(`assistant.access_${access}`),
-						run: () => void configure({ access }).catch((e: Error) => say(e.message)),
-					}))}
+					title={t("assistant.access_label")}
+					value={now.access}
+					options={MODES.map(([value, icon]) => ({ value, icon, label: t(`assistant.access_${value}`), sub: t(`assistant.access_${value}_sub`) }))}
+					onChange={(access) => configure({ access }).catch((e: Error) => say(e.message))}
 				/>
-				<span class="hint" title={about}>
-					{about}
-				</span>
 			</div>
+			{!picked && <p class="hint">{t("assistant.model_first")}</p>}
 			{now.provider === "chatgpt" && (
 				<p class="hint">
 					{t("assistant.using_plan")}{" "}
@@ -253,6 +247,9 @@ function Panel() {
 		loadStatus().catch(() => setFailed(true));
 	};
 	useEffect(load, []);
+	useFresh();
+	const widget = deck.value && findWidget(deck.value, selected.value);
+	const about = [currentPage()?.name, widget && widgetName(widget)].filter(Boolean).join(" · ");
 	useLayoutEffect(() => {
 		const card = log.current?.querySelector(".assist-card.asks");
 		// A question is read from its title. Its buttons stay in sight.
@@ -270,11 +267,14 @@ function Panel() {
 			onKeyDown={(e) => {
 				// The editor's own keys (Delete, arrows, copy) act on the selected widget. Undo stays the editor's.
 				if (!((e.ctrlKey || e.metaKey) && /^[zyk]$/i.test(e.key))) e.stopPropagation();
-				if (e.key === "Escape" && !e.defaultPrevented && !(e.target as Element).closest("dialog, [popover]")) close();
+				if (e.key === "Escape" && !e.defaultPrevented && !(e.target as Element).closest("dialog") && !e.currentTarget.querySelector(":popover-open")) close();
 			}}>
 			<header>
 				<Icon name="sparkle" size={18} />
-				<h2>{t("assistant.title")}</h2>
+				<h2>
+					{t("assistant.title")}
+					{about && <span class="hint">{about}</span>}
+				</h2>
 				<button type="button" class="mini" disabled={running.value || !entries.value.length} aria-label={t("assistant.restart")} title={t("assistant.restart")} onClick={restart}>
 					<Icon name="plus" size={16} />
 				</button>
@@ -307,8 +307,8 @@ function Panel() {
 					<p class="hint">{t("editor.loading")}</p>
 				) : !entries.value.length ? (
 					<div class="assist-start">
-						<p>{t(now.ready ? "assistant.intro" : "assistant.intro_setup")}</p>
-						{!now.ready && (
+						<p>{t(now.connected ? "assistant.intro" : "assistant.intro_setup")}</p>
+						{!now.connected && (
 							<button type="button" class="btn primary" onClick={openSettings}>
 								{t("assistant.choose")}
 							</button>
@@ -324,7 +324,7 @@ function Panel() {
 					</p>
 				)}
 			</div>
-			{now && (now.ready || entries.value.length > 0) && <Composer />}
+			{now && (now.connected || entries.value.length > 0) && <Composer />}
 		</aside>
 	);
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { locale, t } from "../core/i18n";
 import { Icon } from "../core/icons";
 import { say } from "../core/store";
-import { configure, installDictation, limits, loadLimits, loadModels, loadStatus, removeDictation, running, signIn, signOut, status, type Access, type ProviderId } from "./assistantState";
+import { configure, installDictation, limits, loadLimits, loadModels, loadStatus, models, removeDictation, running, signIn, signOut, status, type Access, type ProviderId } from "./assistantState";
 import { whenText } from "./Triggers";
 import { Group, Select, Setting } from "./ui";
 
@@ -24,6 +24,19 @@ function useFollow(active: boolean) {
 		const id = setInterval(() => void loadStatus().catch(() => {}), 1000);
 		return () => clearInterval(id);
 	}, [active]);
+}
+
+/** The sign-in ends in a browser and may leave this page asleep: coming back to it reads the state again. */
+export function useFresh() {
+	useEffect(() => {
+		const look = () => void (document.visibilityState === "visible" && loadStatus().catch(() => {}));
+		addEventListener("focus", look);
+		document.addEventListener("visibilitychange", look);
+		return () => {
+			removeEventListener("focus", look);
+			document.removeEventListener("visibilitychange", look);
+		};
+	}, []);
 }
 
 export function DictationProgress() {
@@ -74,7 +87,7 @@ export function PlanLimits({ compact }: { compact?: boolean }) {
 function ChatGPT() {
 	const { chatgpt } = status.value!;
 	const [link, setLink] = useState("");
-	useFollow(chatgpt.waiting);
+	useFollow(!chatgpt.signed_in);
 	if (!chatgpt.available) return <p class="hint">{t("assistant.chatgpt_server")}</p>;
 	const begin = async (other: boolean) => {
 		try {
@@ -162,46 +175,56 @@ function Typed({ id, value, placeholder, secret, save }: { id: string; value: st
 	);
 }
 
-function Model({ provider, ready }: { provider: ProviderId; ready: string }) {
-	const { model } = status.value!.providers[provider];
-	const [found, setFound] = useState<{ options: { value: string; label: string }[]; loading?: boolean; error?: string }>({ options: [], loading: true });
-	const load = () => {
-		let alive = true;
-		setFound({ options: [], loading: true });
-		loadModels().then(
-			(options) => {
-				if (!alive) return;
-				setFound({ options });
-				// The server picks a first model by itself when there is nothing to pay for by the token.
-				if (!model) void loadStatus().catch(() => {});
-			},
-			(e: Error) => alive && setFound({ options: [], error: e.message })
-		);
-		return () => void (alive = false);
+const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+const effortName = (id: string) => (EFFORTS.includes(id) ? t(`assistant.effort_${id}`) : id);
+
+/** Which model answers and how hard it thinks. Nothing is picked for the owner: the first of a list may be the one that empties a plan. */
+export function ModelPick({ id }: { id?: string }) {
+	const { provider, providers, connected } = status.value!;
+	const { url, key, model, effort } = providers[provider!];
+	const { list, loading, error } = models.value;
+	useEffect(() => loadModels(), [provider, url, key, connected]);
+	const known = list.find((m) => m.value === model);
+	// A name typed by hand is in no list: the usual levels are offered for it.
+	const efforts = known ? known.efforts : model ? ["low", "medium", "high"] : [];
+	const usual = known?.effort ? t("assistant.effort_auto_is", { effort: effortName(known.effort) }) : t("assistant.effort_auto");
+	const pick = (value: string) => {
+		const next = list.find((m) => m.value === value);
+		configure({ model: value, ...(next && !next.efforts.includes(effort) && { effort: "" }) }).catch(oops);
 	};
-	useEffect(load, [ready]);
 	return (
-		<Setting id="assistant-model" for="assistant-model-pick" label={t("assistant.model")} hint={t(provider === "ollama" || provider === "lmstudio" || provider === "custom" ? "assistant.model_hint_local" : "assistant.model_hint")}>
+		<>
 			<Select
-				id="assistant-model-pick"
+				id={id}
+				label={id ? undefined : t("assistant.model")}
 				value={model}
-				options={found.options}
-				loading={found.loading}
+				options={list.map((m) => ({ value: m.value, label: m.label, sub: m.about || undefined }))}
+				loading={loading}
 				custom
 				selected={model ? { value: model, label: model } : undefined}
 				placeholder={t("assistant.model_pick")}
-				onChange={(value) => configure({ model: value }).catch(oops)}
+				onChange={pick}
 			/>
-			{found.error && (
+			{efforts.length > 0 && (
+				<Select
+					label={t("assistant.effort")}
+					title={t("assistant.effort_hint")}
+					search={false}
+					value={effort}
+					options={["", ...efforts].map((value) => ({ value, label: value ? effortName(value) : usual, full: !value && !id && known?.effort ? effortName(known.effort) : undefined }))}
+					onChange={(value) => configure({ effort: value }).catch(oops)}
+				/>
+			)}
+			{error && (
 				<div class="assist-error" role="alert">
-					<p>{found.error}</p>
-					<button type="button" class="btn small" onClick={load}>
+					<p>{error}</p>
+					<button type="button" class="btn small" onClick={() => loadModels(true)}>
 						<Icon name="refresh" size={14} />
 						{t("editor.retry")}
 					</button>
 				</div>
 			)}
-		</Setting>
+		</>
 	);
 }
 
@@ -259,6 +282,7 @@ export function AssistantSettings() {
 		loadStatus().catch((e: Error) => setFailed(e.message));
 	};
 	useEffect(load, []);
+	useFresh();
 	if (!now)
 		return failed ? (
 			<div class="assist-error" role="alert">
@@ -273,7 +297,6 @@ export function AssistantSettings() {
 	const { provider } = now;
 	const saved = provider && now.providers[provider];
 	const local = provider === "ollama" || provider === "lmstudio" || provider === "custom";
-	const canList = saved && (provider === "chatgpt" ? now.chatgpt.signed_in : local ? !!saved.url : saved.key);
 	return (
 		<>
 			<Group id="assistant-ai" icon="sparkle" title={t("assistant.ai")}>
@@ -322,7 +345,11 @@ export function AssistantSettings() {
 						)}
 					</Setting>
 				)}
-				{canList && <Model key={provider} provider={provider} ready={`${saved.url}${saved.key}`} />}
+				{now.connected && (
+					<Setting id="assistant-model" for="assistant-model-pick" label={t("assistant.model")} hint={`${t(local ? "assistant.model_hint_local" : "assistant.model_hint")} ${t("assistant.effort_hint")}`}>
+						<ModelPick key={provider} id="assistant-model-pick" />
+					</Setting>
+				)}
 			</Group>
 			<Group id="assistant-access" icon="lock" title={t("assistant.access")}>
 				<Setting id="assistant-may" for="assistant-access-pick" label={t("assistant.access_label")} hint={t("assistant.access_hint")}>

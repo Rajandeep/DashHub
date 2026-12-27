@@ -75,12 +75,13 @@ class ChatGPT:
     def __init__(self, http, saved, save):
         self.http, self.saved, self.save = http, saved, save
         self.attempt = None
+        self.finishing = False
         self.error = None
         self.lock = asyncio.Lock()
         self.limits, self.limits_at = {}, 0
 
     def status(self):
-        waiting = bool(self.attempt and time.time() - self.attempt["at"] < ATTEMPT_TTL)
+        waiting = self.finishing or bool(self.attempt and time.time() - self.attempt["at"] < ATTEMPT_TTL)
         return {"signed_in": bool(self.saved.get("refresh_token")), "email": self.saved.get("email") or "", "waiting": waiting, "error": self.error,
                 "known": bool(self.saved.get("client_id"))}
 
@@ -126,12 +127,14 @@ class ChatGPT:
         attempt = self.attempt
         if not attempt or time.time() - attempt["at"] > ATTEMPT_TTL or not hmac.compare_digest(query.get("state", "").encode(), attempt["state"].encode()):
             raise SignInError(i18n.t("core.assistant_sign_in_failed"))
-        self.attempt = None
+        self.attempt, self.finishing = None, True
         try:
             await self._exchange(attempt, query)
         except (SignInError, aiohttp.ClientError, TimeoutError, ValueError, KeyError) as e:
             self.error = str(e) if isinstance(e, SignInError) else i18n.t("core.assistant_sign_in_failed")
             raise SignInError(self.error) from e
+        finally:
+            self.finishing = False
 
     async def _exchange(self, attempt, query):
         if query.get("error"):

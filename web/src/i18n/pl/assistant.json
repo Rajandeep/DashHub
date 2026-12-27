@@ -138,5 +138,17 @@
   "assistant.limit_week": "Tydzień",
   "assistant.limit_used": "Wykorzystano {percent}%",
   "assistant.limit_resets": "Odnowienie: {when}",
-  "assistant.limits_none": "Zaloguj się w aplikacji Codex na tym komputerze na to samo konto, aby zobaczyć tu limit 5-godzinny i tygodniowy. Logowanie przez ChatGPT ich nie podaje."
+  "assistant.limits_none": "Zaloguj się w aplikacji Codex na tym komputerze na to samo konto, aby zobaczyć tu limit 5-godzinny i tygodniowy. Logowanie przez ChatGPT ich nie podaje.",
+  "assistant.model_first": "Najpierw wybierz model. Największe szybciej zużywają plan lub środki.",
+  "assistant.effort": "Wysiłek",
+  "assistant.effort_hint": "Przy większym wysiłku model myśli dłużej i zużywa więcej planu lub środków.",
+  "assistant.effort_auto": "Wysiłek automatyczny",
+  "assistant.effort_auto_is": "Automatyczny ({effort})",
+  "assistant.effort_none": "Brak",
+  "assistant.effort_minimal": "Minimalny",
+  "assistant.effort_low": "Niski",
+  "assistant.effort_medium": "Średni",
+  "assistant.effort_high": "Wysoki",
+  "assistant.effort_xhigh": "Bardzo wysoki",
+  "assistant.effort_max": "Maksymalny"
 }

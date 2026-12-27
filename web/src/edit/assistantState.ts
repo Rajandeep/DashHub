@@ -10,9 +10,9 @@ export type Access = "manual" | "auto";
 export type Limits = Partial<Record<"five_hour" | "week", { percent: number; resets_at: number }>>;
 export type AssistantStatus = {
 	provider: ProviderId | null;
-	providers: Record<ProviderId, { url: string; model: string; key: boolean }>;
+	providers: Record<ProviderId, { url: string; model: string; effort: string; key: boolean }>;
 	access: Access;
-	ready: boolean;
+	connected: boolean;
 	chatgpt: { signed_in: boolean; email: string; waiting: boolean; error: string | null; known: boolean; available: boolean };
 	dictation: {
 		supported: boolean;
@@ -41,9 +41,30 @@ export const open = signal(false);
 
 const take = (next: AssistantStatus) => (status.value = next);
 export const loadStatus = () => api<AssistantStatus>("GET", BASE).then(take);
-export const configure = (changes: Partial<Record<"provider" | "access" | "url" | "key" | "model", string>>) => api<AssistantStatus>("PUT", BASE, changes).then(take);
+export const configure = (changes: Partial<Record<"provider" | "access" | "url" | "key" | "model" | "effort", string>>) =>
+	api<AssistantStatus>("PUT", BASE, changes).then((next) => {
+		take(next);
+		if ("url" in changes || "key" in changes) loadModels(true);
+	});
 export const loadLimits = () => api<Limits>("GET", `${BASE}/chatgpt/usage`).then((next) => (limits.value = next));
-export const loadModels = () => api<{ value: string; label: string }[]>("GET", `${BASE}/models`);
+
+export type Model = { value: string; label: string; about: string; efforts: string[]; effort: string };
+/** The models of the chosen service. `of` says which service, address and account they belong to. */
+export const models = signal<{ of: string; list: Model[]; loading?: boolean; error?: string }>({ of: "", list: [] });
+
+export function loadModels(again = false) {
+	const now = status.value;
+	if (!now?.provider || !now.connected) return;
+	const { url, key } = now.providers[now.provider];
+	const of = [now.provider, url, key, now.chatgpt.email].join(" ");
+	if (!again && models.value.of === of) return;
+	const asked = (models.value = { of, list: [], loading: true });
+	const got = (rest: { list: Model[]; error?: string }) => models.value === asked && (models.value = { of, ...rest });
+	api<Model[]>("GET", `${BASE}/models`).then(
+		(list) => got({ list }),
+		(e: Error) => got({ list: [], error: e.message })
+	);
+}
 export const signIn = (other: boolean) => api<{ url: string }>("POST", `${BASE}/chatgpt`, { other });
 export const signOut = () => api<AssistantStatus>("DELETE", `${BASE}/chatgpt`).then(take);
 export const installDictation = (model: string) => api<AssistantStatus>("POST", `${BASE}/dictation`, { model, confirmed: true }).then(take);

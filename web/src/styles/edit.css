@@ -15250,6 +15250,18 @@ button.sm-key:active {
 	font-weight: 600;
 }
 
+.assist > header h2 {
+	min-width: 0;
+}
+
+.assist > header .hint {
+	display: block;
+	overflow: hidden;
+	font-weight: 400;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .assist-log {
 	display: flex;
 	flex-direction: column;
@@ -15504,21 +15516,32 @@ button.sm-key:active {
 
 .assist-about {
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 2px 12px;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin: 0 -8px;
 }
 
-.assist-about > .btn {
-	margin-left: -8px;
+.assist-about .select {
+	flex: 0 1 auto;
+}
+
+.assist-about .select-btn {
+	gap: 6px;
+	min-height: 30px;
 	padding: 0 8px;
+	background: none;
+	color: var(--text-2);
+	font-size: 13px;
 }
 
-.assist-about > .hint {
-	overflow: hidden;
-	min-width: 0;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+.assist-about .select-btn:hover {
+	border-color: transparent;
+	background: var(--raise);
+	color: var(--text);
+}
+
+.assist-about .assist-error {
+	width: 100%;
 }
 
 .assist-limits {

@@ -23,7 +23,10 @@ PROVIDERS = {
     "lmstudio": {"url": "http://127.0.0.1:1234/v1", "own": True},
     "custom": {"url": "", "own": True},
 }
-USAGE_PAGE = "https://chatgpt.com/settings/usage"
+# Chat Completions refuses tools on the recent models of OpenAI.
+RESPONSES = {"chatgpt", "openai"}
+EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+USUAL_EFFORTS = ["low", "medium", "high"]
 MAX_ROUNDS = 40
 MAX_HISTORY = 160_000
 MAX_PAGE = 20_000
@@ -120,6 +123,19 @@ def _text_of(body):
         return body[:300], ""
 
 
+def described(model, name):
+    """A model for the picker, with the efforts it takes: every service tells them its own way, or not at all."""
+    if name == "chatgpt":
+        levels, usual = [level.get("effort") for level in model.get("supported_reasoning_levels") or []], model.get("default_reasoning_level")
+        out = {"value": model["slug"], "label": model.get("display_name") or model["slug"], "about": model.get("description") or ""}
+    else:
+        reasoning, takes = model.get("reasoning") or {}, model.get("supported_parameters")
+        levels = reasoning.get("supported_efforts") or (USUAL_EFFORTS if takes is None or "reasoning_effort" in takes else [])
+        usual = reasoning.get("default_effort")
+        out = {"value": model["id"], "label": model.get("name") or model["id"], "about": ""}
+    return {**out, "efforts": [e for e in EFFORTS if e in levels], "effort": usual if usual in EFFORTS else ""}
+
+
 class Assistant(DeckTools):
     max_options = 100
     max_text = 24_000
@@ -168,26 +184,26 @@ class Assistant(DeckTools):
         if name not in PROVIDERS:
             raise ProviderError(i18n.t("core.assistant_choose_provider"), "settings")
         saved = self.cfg["providers"].get(name) or {}
-        return name, {"url": PROVIDERS[name]["url"], "key": "", "model": "", **saved}
+        return name, {"url": PROVIDERS[name]["url"], "key": "", "model": "", "effort": "", **saved}
 
     def status(self):
         providers = {}
         for name, preset in PROVIDERS.items():
             saved = self.cfg["providers"].get(name) or {}
-            providers[name] = {"url": saved.get("url") or preset["url"], "model": saved.get("model") or "", "key": bool(saved.get("key"))}
+            providers[name] = {"url": saved.get("url") or preset["url"], "model": saved.get("model") or "", "effort": saved.get("effort") or "", "key": bool(saved.get("key"))}
         name = self.cfg.get("provider") if self.cfg.get("provider") in PROVIDERS else None
         chatgpt = {**self.chatgpt.status(), "available": not self.host.settings.get("_server")}
-        ready = bool(name and providers[name]["model"] and providers[name]["url"]) and (name != "chatgpt" or chatgpt["signed_in"])
-        return {"provider": name, "providers": providers, "access": self._access(), "chatgpt": chatgpt, "ready": ready,
+        connected = bool(name and providers[name]["url"]) and (chatgpt["signed_in"] if name == "chatgpt" else providers[name]["key"] or not PROVIDERS[name].get("key"))
+        return {"provider": name, "providers": providers, "access": self._access(), "chatgpt": chatgpt, "connected": connected,
                 "dictation": self.dictation.status()}
 
     def configure(self, changes):
-        if not isinstance(changes, dict) or set(changes) - {"provider", "access", "url", "key", "model"} or not all(isinstance(v, str) for v in changes.values()):
+        if not isinstance(changes, dict) or set(changes) - {"provider", "access", "url", "key", "model", "effort"} or not all(isinstance(v, str) for v in changes.values()):
             raise ValueError("Unknown setting")
-        if changes.get("provider", "chatgpt") not in PROVIDERS or changes.get("access", "auto") not in ("manual", "auto"):
+        if changes.get("provider", "chatgpt") not in PROVIDERS or changes.get("access", "auto") not in ("manual", "auto") or changes.get("effort", "") not in ("", *EFFORTS):
             raise ValueError("Unknown setting")
         name = changes.get("provider") or self.cfg.get("provider")
-        own = {k: changes[k].strip() for k in ("url", "key", "model") if k in changes}
+        own = {k: changes[k].strip() for k in ("url", "key", "model", "effort") if k in changes}
         if own and name not in PROVIDERS:
             raise ValueError("Unknown setting")
         if "url" in own:
@@ -230,16 +246,10 @@ class Assistant(DeckTools):
         except (aiohttp.ClientError, TimeoutError) as e:
             raise ProviderError(i18n.t("core.assistant_no_answer", url=provider["url"])) from e
         if name == "chatgpt":
-            out = [{"value": m["slug"], "label": m.get("display_name") or m["slug"]} for m in found["models"] if m.get("visibility") == "list"]
-        else:
-            rows = found.get("data") if isinstance(found, dict) else found
-            # OpenRouter says which models can call tools. The others can't change anything here.
-            out = [{"value": m["id"], "label": m.get("name") or m["id"]} for m in rows or []
-                   if "supported_parameters" not in m or "tools" in m["supported_parameters"]]
-        if out and not provider["model"] and not PROVIDERS[name].get("key"):
-            self.cfg["providers"][name] = {**(self.cfg["providers"].get(name) or {}), "model": out[0]["value"]}
-            self.save()
-        return out
+            return [described(m, name) for m in found["models"] if m.get("visibility") == "list"]
+        rows = found.get("data") if isinstance(found, dict) else found
+        # OpenRouter says which models can call tools. The others can't change anything here.
+        return [described(m, name) for m in rows or [] if "supported_parameters" not in m or "tools" in m["supported_parameters"]]
 
     # ---- A conversation ----
 
@@ -313,9 +323,10 @@ class Assistant(DeckTools):
         name, provider = self._provider()
         if not provider["model"] or not provider["url"]:
             raise ProviderError(i18n.t("core.assistant_choose_model"), "settings")
-        talk = self._responses if name == "chatgpt" else self._completions
-        if self.kind != (name == "chatgpt"):
-            self.history, self.kind = [], name == "chatgpt"
+        talk = self._responses if name in RESPONSES else self._completions
+        kind = name if name in RESPONSES else "completions"
+        if self.kind != kind:
+            self.history, self.kind = [], kind
         self.history.append({"role": "user", "content": text})
         self._trim()
         instructions = self._instructions(page, selected)
@@ -337,7 +348,7 @@ class Assistant(DeckTools):
         raise ProviderError(i18n.t("core.assistant_too_long"))
 
     def _answered(self, call, result):
-        self.history.append({"type": "function_call_output", "call_id": call, "output": result} if self.kind
+        self.history.append({"type": "function_call_output", "call_id": call, "output": result} if self.kind in RESPONSES
                             else {"role": "tool", "tool_call_id": call, "content": result})
 
     async def _use(self, call, name, raw, emit):
@@ -397,6 +408,8 @@ class Assistant(DeckTools):
     async def _completions(self, name, provider, instructions, specs, emit):
         body = {"model": provider["model"], "stream": True, "messages": [{"role": "system", "content": instructions}, *self.history],
                 "tools": [{"type": "function", "function": {"name": s["name"], "description": s["description"], "parameters": s["inputSchema"]}} for s in specs]}
+        if provider["effort"]:
+            body |= {"reasoning": {"effort": provider["effort"]}} if name == "openrouter" else {"reasoning_effort": provider["effort"]}
         said, calls = "", []
         async with self.http.post(f"{provider['url']}/chat/completions", json=body, headers=await self._headers(name, provider),
                                   timeout=TIMEOUT, allow_redirects=False) as res:
@@ -426,13 +439,16 @@ class Assistant(DeckTools):
         return [(c["id"], c["name"], c["arguments"]) for c in calls]
 
     async def _responses(self, name, provider, instructions, specs, emit):
-        body = {"model": provider["model"], "store": False, "stream": True, "instructions": instructions, "input": self.history,
-                "tools": [{"type": "namespace", "name": "dashhub", "description": "Read and change the owner's DashHub deck.", "tools": [
-                    {"type": "function", "name": s["name"], "description": s["description"], "parameters": s["inputSchema"], "strict": False} for s in specs]}]}
+        tools = [{"type": "function", "name": s["name"], "description": s["description"], "parameters": s["inputSchema"], "strict": False} for s in specs]
+        if name == "chatgpt":
+            tools = [{"type": "namespace", "name": "dashhub", "description": "Read and change the owner's DashHub deck.", "tools": tools}]
+        body = {"model": provider["model"], "store": False, "stream": True, "instructions": instructions, "input": self.history, "tools": tools,
+                **({"reasoning": {"effort": provider["effort"]}} if provider["effort"] else {})}
         items, finished = [], False
         async with self.http.post(f"{provider['url']}/responses", json=body, headers=await self._headers(name, provider),
                                   timeout=TIMEOUT, allow_redirects=False) as res:
-            self.chatgpt.heard(res.headers)
+            if name == "chatgpt":
+                self.chatgpt.heard(res.headers)
             if res.status != 200:
                 raise await self._refused(res, name)
             async for event in events(res):

@@ -138,5 +138,17 @@
   "assistant.limit_week": "Woche",
   "assistant.limit_used": "{percent} % genutzt",
   "assistant.limit_resets": "Nächster Reset: {when}",
-  "assistant.limits_none": "Melde dich in der Codex-App auf diesem PC mit demselben Konto an, um hier dein 5-Stunden-Limit und dein Wochenlimit zu sehen. Die ChatGPT-Anmeldung liefert sie nicht."
+  "assistant.limits_none": "Melde dich in der Codex-App auf diesem PC mit demselben Konto an, um hier dein 5-Stunden-Limit und dein Wochenlimit zu sehen. Die ChatGPT-Anmeldung liefert sie nicht.",
+  "assistant.model_first": "Wähle zuerst ein Modell. Die größten verbrauchen dein Abo oder Guthaben schneller.",
+  "assistant.effort": "Aufwand",
+  "assistant.effort_hint": "Mehr Aufwand heißt längeres Nachdenken und verbraucht mehr von deinem Abo oder Guthaben.",
+  "assistant.effort_auto": "Automatischer Aufwand",
+  "assistant.effort_auto_is": "Automatisch ({effort})",
+  "assistant.effort_none": "Keiner",
+  "assistant.effort_minimal": "Minimal",
+  "assistant.effort_low": "Niedrig",
+  "assistant.effort_medium": "Mittel",
+  "assistant.effort_high": "Hoch",
+  "assistant.effort_xhigh": "Sehr hoch",
+  "assistant.effort_max": "Maximal"
 }

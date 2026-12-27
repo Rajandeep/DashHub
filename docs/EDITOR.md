@@ -26,6 +26,8 @@ The **AI** button, at the bottom right of the editor, opens a conversation about
 
 Choose the AI in **Settings → AI assistant**: your ChatGPT subscription, OpenAI, OpenRouter, Ollama, LM Studio, or any address that speaks the OpenAI format. Pick a model that can call tools, or it can only talk.
 
+Choose the model and its effort under the message box, or in the settings. DashHub picks none for you: big models and a high effort answer better, but use up a plan or credit faster. Leave the effort on automatic to use the model's own.
+
 With **Manual**, each change comes as a card that shows the result: the page drawn small, or what starts an automation and what it does, step by step. You accept or refuse. **Allow everything** lets it work without asking, actions and extensions included. Switch between the two under the message box or in the settings.
 
 With a ChatGPT subscription, the panel shows how much of your 5-hour and weekly limits is used. The ChatGPT sign-in doesn't give these numbers, so they come from the Codex app on this PC when it uses the same account.

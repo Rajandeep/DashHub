@@ -138,5 +138,17 @@
   "assistant.limit_week": "Uke",
   "assistant.limit_used": "{percent} % brukt",
   "assistant.limit_resets": "Nullstilles {when}",
-  "assistant.limits_none": "Logg på Codex-appen på denne PC-en med samme konto for å se 5-timersgrensen og ukesgrensen din her. ChatGPT-påloggingen oppgir dem ikke."
+  "assistant.limits_none": "Logg på Codex-appen på denne PC-en med samme konto for å se 5-timersgrensen og ukesgrensen din her. ChatGPT-påloggingen oppgir dem ikke.",
+  "assistant.model_first": "Velg en modell først. De største bruker opp abonnementet eller kreditten raskere.",
+  "assistant.effort": "Innsats",
+  "assistant.effort_hint": "Høyere innsats tenker lenger og bruker mer av abonnementet eller kreditten.",
+  "assistant.effort_auto": "Automatisk innsats",
+  "assistant.effort_auto_is": "Automatisk ({effort})",
+  "assistant.effort_none": "Ingen",
+  "assistant.effort_minimal": "Minimal",
+  "assistant.effort_low": "Lav",
+  "assistant.effort_medium": "Middels",
+  "assistant.effort_high": "Høy",
+  "assistant.effort_xhigh": "Svært høy",
+  "assistant.effort_max": "Maksimal"
 }

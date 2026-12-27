@@ -138,5 +138,17 @@
   "assistant.limit_week": "周",
   "assistant.limit_used": "已用 {percent}%",
   "assistant.limit_resets": "{when} 重置",
-  "assistant.limits_none": "要在这里查看 5 小时和每周限额，请在这台电脑的 Codex 应用中登录同一账户。仅用 ChatGPT 登录无法获取这些信息。"
+  "assistant.limits_none": "要在这里查看 5 小时和每周限额，请在这台电脑的 Codex 应用中登录同一账户。仅用 ChatGPT 登录无法获取这些信息。",
+  "assistant.model_first": "请先选择模型。越大的模型消耗套餐或额度越快。",
+  "assistant.effort": "思考强度",
+  "assistant.effort_hint": "强度越高，思考时间越长，消耗的套餐或额度也越多。",
+  "assistant.effort_auto": "自动强度",
+  "assistant.effort_auto_is": "自动（{effort}）",
+  "assistant.effort_none": "无",
+  "assistant.effort_minimal": "极低",
+  "assistant.effort_low": "低",
+  "assistant.effort_medium": "中",
+  "assistant.effort_high": "高",
+  "assistant.effort_xhigh": "很高",
+  "assistant.effort_max": "最高"
 }

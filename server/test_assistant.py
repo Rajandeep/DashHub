@@ -65,8 +65,10 @@ class Provider:
 
     async def models(self, req):
         self.asked.append((req.headers.get("Authorization"), None))
-        return web.json_response({"data": [{"id": "small"}, {"id": "no-tools", "supported_parameters": ["temperature"]}, {"id": "big", "name": "Big", "supported_parameters": ["tools"]}],
-                                  "models": [{"slug": "gpt-a", "display_name": "GPT A", "visibility": "list"}, {"slug": "gpt-b", "visibility": "hide"}]})
+        return web.json_response({"data": [{"id": "small"}, {"id": "no-tools", "supported_parameters": ["temperature"]}, {"id": "big", "name": "Big", "supported_parameters": ["tools"], "reasoning": {"supported_efforts": ["high", "ultra", "low"], "default_effort": "low"}},
+                                           {"id": "plain", "supported_parameters": ["tools"]}],
+                                  "models": [{"slug": "gpt-a", "display_name": "GPT A", "description": "Fast", "visibility": "list", "default_reasoning_level": "medium",
+                                              "supported_reasoning_levels": [{"effort": "medium"}, {"effort": "ultra"}, {"effort": "low"}]}, {"slug": "gpt-b", "visibility": "hide"}]})
 
     async def answer(self, req):
         self.asked.append((req.headers.get("Authorization"), await req.json()))
@@ -107,16 +109,28 @@ async def ask(client, text, on_ask=None, **more):
 
 async def talk(host, assistant, client, provider, base):
     status = await (await client.get("/api/admin/assistant")).json()
-    assert status["provider"] is None and not status["ready"] and (await ask(client, "Hi"))[0]["action"] == "settings"
+    assert status["provider"] is None and not status["connected"] and (await ask(client, "Hi"))[0]["action"] == "settings"
     put = lambda **body: client.put("/api/admin/assistant", json=body)  # noqa: E731
     for bad in ({"provider": "nope"}, {"access": "full"}, {"url": "http://x"}, {"provider": "openrouter", "url": "http://evil.example"}, {"provider": "custom", "url": "file:///etc"},
-                {"provider": "custom", "url": "http://a:b@x"}, {"provider": 1}, {"secret": "x"}):
+                {"provider": "custom", "url": "http://a:b@x"}, {"provider": 1}, {"provider": "custom", "effort": "ultra"}, {"secret": "x"}):
         assert (await put(**bad)).status == 400, bad
     status = await (await put(provider="custom", url=f"{base}/v1/chat/completions/", key="sk-secret")).json()
-    assert status["providers"]["custom"] == {"url": f"{base}/v1", "model": "", "key": True} and "sk-secret" not in json.dumps(status)
+    assert status["providers"]["custom"] == {"url": f"{base}/v1", "model": "", "effort": "", "key": True} and status["connected"] and "sk-secret" not in json.dumps(status)
     assert "sk-secret" in assistant.file.read_text() and (os.name == "nt" or stat.S_IMODE(assistant.file.stat().st_mode) == 0o600)
-    assert await (await client.get("/api/admin/assistant/models")).json() == [{"value": "small", "label": "small"}, {"value": "big", "label": "Big"}]
-    assert assistant.status()["ready"] and assistant.status()["providers"]["custom"]["model"] == "small" and provider.asked[-1][0] == "Bearer sk-secret"
+    assert await (await client.get("/api/admin/assistant/models")).json() == [
+        {"value": "small", "label": "small", "about": "", "efforts": ["low", "medium", "high"], "effort": ""},
+        {"value": "big", "label": "Big", "about": "", "efforts": ["low", "high"], "effort": "low"}, {"value": "plain", "label": "plain", "about": "", "efforts": [], "effort": ""}]
+    assert provider.asked[-1][0] == "Bearer sk-secret" and not assistant.status()["providers"]["custom"]["model"], "the owner picks the model"
+    assert (await ask(client, "Hi"))[0]["action"] == "settings"
+    await put(model="small", effort="high")
+    provider.answers = [says("Hi")]
+    await ask(client, "Hi")
+    assert provider.asked[-1][1]["reasoning_effort"] == "high" and provider.asked[-1][1]["model"] == "small"
+    await put(effort="")
+    provider.answers = [says("Hi")]
+    await ask(client, "Hi")
+    assert "reasoning_effort" not in provider.asked[-1][1]
+    assistant.history.clear()
 
     assert status["access"] == "manual", "nothing changes without a yes until the owner says so"
     first = host.deck
@@ -188,10 +202,11 @@ async def talk(host, assistant, client, provider, base):
 
 
 async def plan(host, assistant, client, provider, base):
-    tokens, claims, form = [], {}, []
+    tokens, claims, form, waiting = [], {}, [], []
 
     async def token(req):
         form.append(dict(await req.post()))
+        waiting.append(assistant.status()["chatgpt"]["waiting"])
         answer = tokens.pop(0)
         return web.json_response(answer[1], status=answer[0])
 
@@ -232,6 +247,7 @@ async def plan(host, assistant, client, provider, base):
                 pass
 
         code, asked = await attempt()
+        assert waiting[-1] and not assistant.status()["chatgpt"]["waiting"], "the page keeps looking until the sign-in is over"
         assert code == 200 and asked["client_id"] == ["dynamic_agent_client"] and asked["agent_name_hint"] == ["DashHub"] and asked["redirect_uri"] == [f"http://127.0.0.1:4321{chatgpt.CALLBACK}"]
         assert b64(hashlib.sha256(form[-1]["code_verifier"].encode()).digest()) == asked["code_challenge"][0] and form[-1]["client_id"] == "oaiapp_1"
         assert (await client.get(chatgpt.CALLBACK, params={"code": "c", "state": asked["state"][0], "client_id": "oaiapp_1"})).status == 400, "a callback works once"
@@ -239,8 +255,8 @@ async def plan(host, assistant, client, provider, base):
         assert assistant.status()["chatgpt"]["signed_in"] and not any(secret in shown for secret in ("at1", "rt1", "oaiapp_1"))
 
         await client.put("/api/admin/assistant", json={"provider": "chatgpt"})
-        assert await (await client.get("/api/admin/assistant/models")).json() == [{"value": "gpt-a", "label": "GPT A"}] and provider.asked[-1][0] == "Bearer at1"
-        await client.put("/api/admin/assistant", json={"access": "auto"})
+        assert await (await client.get("/api/admin/assistant/models")).json() == [{"value": "gpt-a", "label": "GPT A", "about": "Fast", "efforts": ["low", "medium"], "effort": "medium"}] and provider.asked[-1][0] == "Bearer at1"
+        await client.put("/api/admin/assistant", json={"access": "auto", "model": "gpt-a", "effort": "low"})
         reasoning = {"type": "reasoning", "id": "r1", "encrypted_content": "zz"}
         call = {"type": "function_call", "name": "add_page", "namespace": "dashhub", "call_id": "k1", "arguments": '{"name": "Plan"}'}
         done = lambda *items: [*({"type": "response.output_item.done", "item": i} for i in items), {"type": "response.completed"}]  # noqa: E731
@@ -251,6 +267,7 @@ async def plan(host, assistant, client, provider, base):
         assert host.deck["pages"][-1]["name"] == "Plan" and seen[-1]["changed"] and form[-1]["refresh_token"] == "rt1" and assistant.chatgpt.saved["refresh_token"] == "rt2"
         auth, body = provider.asked[-1]
         assert auth == "Bearer at2" and body["store"] is False and body["input"][1:3] == [reasoning, call] and body["input"][3]["type"] == "function_call_output"
+        assert body["model"] == "gpt-a" and body["reasoning"] == {"effort": "low"}
         assert body["tools"][0]["type"] == "namespace" and all(t["strict"] is False for t in body["tools"][0]["tools"]) and not any(i.get("role") == "system" for i in body["input"])
 
         provider.answers = [(429, {"error": {"code": "subscription_sharing_usage_limit_exceeded", "message": "limit"}})]
@@ -289,6 +306,16 @@ async def plan(host, assistant, client, provider, base):
         assert not {"access_token", "refresh_token", "id_token", "email"} & set(json.loads(assistant.file.read_text())["chatgpt"]) and assistant.chatgpt.saved["host_id"] == asked["ext_agent_host_id"][0]
         code, asked = await attempt({"sub": "u2", "aud": "oaiapp_2"}, other=True, client_id="oaiapp_2")
         assert code == 200 and asked["client_id"] == ["dynamic_agent_client"] and assistant.chatgpt.saved["subject"] == "u2"
+
+        PROVIDERS["openai"]["url"] = f"{base}/v1"
+        await client.put("/api/admin/assistant", json={"provider": "openai", "key": "sk-o", "model": "gpt-a"})
+        provider.answers = [done({**call, "namespace": None, "arguments": '{"name": "Key"}'}), done({"type": "message", "role": "assistant", "content": []})]
+        await ask(client, "A page")
+        auth, body = provider.asked[-1]
+        assert auth == "Bearer sk-o" and host.deck["pages"][-1]["name"] == "Key" and body["input"][-1]["type"] == "function_call_output"
+        assert "reasoning" not in body and all(t["type"] == "function" for t in body["tools"])
+        await client.put("/api/admin/assistant", json={"provider": "chatgpt"})
+
         client.app["settings"]["_server"] = True
         assert (await client.post("/api/admin/assistant/chatgpt", json={})).status == 403
         del client.app["settings"]["_server"]

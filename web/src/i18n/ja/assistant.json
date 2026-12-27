@@ -138,5 +138,17 @@
   "assistant.limit_week": "週",
   "assistant.limit_used": "{percent}% 使用済み",
   "assistant.limit_resets": "{when} にリセット",
-  "assistant.limits_none": "5時間と週の上限をここに表示するには、この PC の Codex アプリに同じアカウントでサインインしてください。ChatGPT のサインインでは取得できません。"
+  "assistant.limits_none": "5時間と週の上限をここに表示するには、この PC の Codex アプリに同じアカウントでサインインしてください。ChatGPT のサインインでは取得できません。",
+  "assistant.model_first": "先にモデルを選んでください。大きいモデルほどプランやクレジットを早く消費します。",
+  "assistant.effort": "思考の深さ",
+  "assistant.effort_hint": "深くするほど長く考え、プランやクレジットを多く消費します。",
+  "assistant.effort_auto": "思考の深さ：自動",
+  "assistant.effort_auto_is": "自動（{effort}）",
+  "assistant.effort_none": "なし",
+  "assistant.effort_minimal": "最小",
+  "assistant.effort_low": "低",
+  "assistant.effort_medium": "中",
+  "assistant.effort_high": "高",
+  "assistant.effort_xhigh": "とても高い",
+  "assistant.effort_max": "最大"
 }

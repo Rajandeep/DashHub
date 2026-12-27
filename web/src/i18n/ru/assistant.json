@@ -138,5 +138,17 @@
   "assistant.limit_week": "Неделя",
   "assistant.limit_used": "Использовано {percent}%",
   "assistant.limit_resets": "Сброс: {when}",
-  "assistant.limits_none": "Чтобы видеть здесь лимиты на 5 часов и на неделю, войдите в приложение Codex на этом ПК с тем же аккаунтом. Вход через ChatGPT их не передаёт."
+  "assistant.limits_none": "Чтобы видеть здесь лимиты на 5 часов и на неделю, войдите в приложение Codex на этом ПК с тем же аккаунтом. Вход через ChatGPT их не передаёт.",
+  "assistant.model_first": "Сначала выберите модель. Самые большие быстрее расходуют подписку или баланс.",
+  "assistant.effort": "Усилие",
+  "assistant.effort_hint": "Чем больше усилие, тем дольше модель думает и тем больше расходует подписку или баланс.",
+  "assistant.effort_auto": "Усилие: авто",
+  "assistant.effort_auto_is": "Авто ({effort})",
+  "assistant.effort_none": "Нет",
+  "assistant.effort_minimal": "Минимальное",
+  "assistant.effort_low": "Низкое",
+  "assistant.effort_medium": "Среднее",
+  "assistant.effort_high": "Высокое",
+  "assistant.effort_xhigh": "Очень высокое",
+  "assistant.effort_max": "Максимальное"
 }

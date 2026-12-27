@@ -138,5 +138,17 @@
   "assistant.limit_week": "Mingguan",
   "assistant.limit_used": "{percent}% terpakai",
   "assistant.limit_resets": "Direset {when}",
-  "assistant.limits_none": "Masuk ke aplikasi Codex di PC ini dengan akun yang sama untuk melihat batas 5 jam dan mingguan Anda di sini. Info ini tidak tersedia lewat masuk dengan ChatGPT."
+  "assistant.limits_none": "Masuk ke aplikasi Codex di PC ini dengan akun yang sama untuk melihat batas 5 jam dan mingguan Anda di sini. Info ini tidak tersedia lewat masuk dengan ChatGPT.",
+  "assistant.model_first": "Pilih model dulu. Model terbesar lebih cepat menghabiskan paket atau kredit Anda.",
+  "assistant.effort": "Upaya",
+  "assistant.effort_hint": "Upaya lebih tinggi berpikir lebih lama dan memakai lebih banyak paket atau kredit Anda.",
+  "assistant.effort_auto": "Upaya otomatis",
+  "assistant.effort_auto_is": "Otomatis ({effort})",
+  "assistant.effort_none": "Tidak ada",
+  "assistant.effort_minimal": "Minimal",
+  "assistant.effort_low": "Rendah",
+  "assistant.effort_medium": "Sedang",
+  "assistant.effort_high": "Tinggi",
+  "assistant.effort_xhigh": "Sangat tinggi",
+  "assistant.effort_max": "Maksimum"
 }

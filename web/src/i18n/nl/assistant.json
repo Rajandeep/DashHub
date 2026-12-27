@@ -138,5 +138,17 @@
   "assistant.limit_week": "Week",
   "assistant.limit_used": "{percent}% gebruikt",
   "assistant.limit_resets": "Reset: {when}",
-  "assistant.limits_none": "Log in de Codex-app op deze pc in met hetzelfde account om hier je limieten voor 5 uur en per week te zien. Inloggen met ChatGPT geeft ze niet door."
+  "assistant.limits_none": "Log in de Codex-app op deze pc in met hetzelfde account om hier je limieten voor 5 uur en per week te zien. Inloggen met ChatGPT geeft ze niet door.",
+  "assistant.model_first": "Kies eerst een model. De grootste verbruiken je abonnement of tegoed sneller.",
+  "assistant.effort": "Inspanning",
+  "assistant.effort_hint": "Bij meer inspanning denkt het langer na en verbruikt het meer van je abonnement of tegoed.",
+  "assistant.effort_auto": "Automatische inspanning",
+  "assistant.effort_auto_is": "Automatisch ({effort})",
+  "assistant.effort_none": "Geen",
+  "assistant.effort_minimal": "Minimaal",
+  "assistant.effort_low": "Laag",
+  "assistant.effort_medium": "Gemiddeld",
+  "assistant.effort_high": "Hoog",
+  "assistant.effort_xhigh": "Zeer hoog",
+  "assistant.effort_max": "Maximaal"
 }

@@ -138,5 +138,17 @@
   "assistant.limit_week": "주",
   "assistant.limit_used": "{percent}% 사용함",
   "assistant.limit_resets": "{when}에 초기화",
-  "assistant.limits_none": "5시간 한도와 주간 한도를 여기서 보려면 이 PC의 Codex 앱에 같은 계정으로 로그인하세요. ChatGPT 로그인으로는 알 수 없어요."
+  "assistant.limits_none": "5시간 한도와 주간 한도를 여기서 보려면 이 PC의 Codex 앱에 같은 계정으로 로그인하세요. ChatGPT 로그인으로는 알 수 없어요.",
+  "assistant.model_first": "먼저 모델을 선택하세요. 큰 모델일수록 요금제나 크레딧을 더 빨리 써요.",
+  "assistant.effort": "추론 수준",
+  "assistant.effort_hint": "수준이 높을수록 더 오래 생각하고 요금제나 크레딧을 더 많이 써요.",
+  "assistant.effort_auto": "추론 수준 자동",
+  "assistant.effort_auto_is": "자동 ({effort})",
+  "assistant.effort_none": "없음",
+  "assistant.effort_minimal": "최소",
+  "assistant.effort_low": "낮음",
+  "assistant.effort_medium": "보통",
+  "assistant.effort_high": "높음",
+  "assistant.effort_xhigh": "매우 높음",
+  "assistant.effort_max": "최대"
 }
