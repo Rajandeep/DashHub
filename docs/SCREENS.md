@@ -47,7 +47,7 @@ You also choose its side (left, right, top or bottom), a full or a slim style, a
 
 Tapping the dots brings a hidden bar back too, which helps on a device that keeps edge swipes for itself, such as a Nest Hub or an Android phone.
 
-A theme can set all of this. A setting in **Appearance** goes before the theme, a profile's own setting goes before Appearance, and a screen's own setting goes before everything.
+A theme can set all of this. When you pick one that would change your navigation, DashHub asks first, and you can take its colors alone. A setting in **Appearance** goes before the theme, a profile's own setting goes before Appearance, and a screen's own setting goes before everything.
 
 ## Install as an app
 

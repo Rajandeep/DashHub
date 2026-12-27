@@ -2,7 +2,7 @@ import { signal } from "@preact/signals";
 import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { t } from "../core/i18n";
 import { Icon } from "../core/icons";
-import { accentOf, day, deck, DEFAULT_ACCENT, say, type Side } from "../core/store";
+import { accentOf, day, deck, DEFAULT_ACCENT, say, type Deck, type Side } from "../core/store";
 import { asLook, contrast, deskOf, fontFace, legible, fontOf, FONTS, LOOK_BYTES, NAV, readLook, slug, type Bar, type Look, type Nav, type Palette, type Theme } from "../core/theme";
 import { dotsSide, navOf } from "../core/profiles";
 import { NavField, putNav } from "./NavField";
@@ -13,8 +13,8 @@ import { CssField } from "./Code";
 import { ColorPop, Modal, PointMenu, Select, Switch, Track } from "./ui";
 
 const BASE: Record<"dark" | "light", Palette> = {
-	dark: { ground: "#0a0607", tile: "#1a1314", text: "#d8d0cd" },
-	light: { ground: "#dcd5d1", tile: "#ebe6e3", text: "#26211f" },
+	dark: { ground: "#0a0607", tile: "#1e1719", text: "#ebe5e2" },
+	light: { ground: "#e4ddd9", tile: "#f9f5f3", text: "#221d1b" },
 };
 
 export const builtinLooks = signal<Look[] | null>(null);
@@ -36,12 +36,29 @@ export function loadLooks() {
 }
 
 const builtinIds = () => new Set((builtinLooks.value ?? []).map((l) => l.id));
-export const savedLooks = () => (deck.value?.themes ?? []).map(asLook).filter((l): l is Look => !!l && !builtinIds().has(l.id));
 export const currentLook = () => asLook(deck.value?.theme.look);
+/** The owner's themes, and the one in use when an update took it out of the built-in ones. */
+export const savedLooks = () => {
+	const own = (deck.value?.themes ?? []).map(asLook).filter((l): l is Look => !!l && !builtinIds().has(l.id));
+	const worn = currentLook();
+	return worn && builtinLooks.value && !builtinIds().has(worn.id) && !own.some((l) => l.id === worn.id) ? [worn, ...own] : own;
+};
 const isSaved = (look?: Look) => !!look && (deck.value?.themes ?? []).some((l) => l?.id === look.id) && !builtinIds().has(look.id);
-const BUILTIN_NAMES: Record<string, string> = { ink: "Ink", moss: "Moss", paper: "Paper", terminal: "Terminal", glass: "Glass", minimal: "Minimal" };
+const BUILTIN_NAMES: Record<string, string> = {
+	minimal: "Minimal",
+	"dashhub-graphite": "Graphite",
+	"dashhub-midnight": "Midnight",
+	"dashhub-ocean": "Ocean",
+	"dashhub-forest": "Forest",
+	"dashhub-grape": "Grape",
+	"dashhub-candy": "Candy",
+	"dashhub-coral": "Coral",
+	"dashhub-cobalt": "Cobalt",
+	paper: "Paper",
+	terminal: "Terminal",
+};
 export const lookName = (look?: Look) =>
-	!look ? t("settings.theme_default") : BUILTIN_NAMES[look.id] === look.name && builtinIds().has(look.id) ? t(`settings.theme_name_${look.id}`) : look.name;
+	!look ? t("settings.theme_default") : BUILTIN_NAMES[look.id] === look.name && builtinIds().has(look.id) ? t(`settings.theme_name_${look.id.replace("dashhub-", "")}`) : look.name;
 
 const navIn = (from: Nav): Nav => Object.fromEntries(NAV.filter((key) => from[key] !== undefined).map((key) => [key, from[key]]));
 const snapshot = (theme: Theme) => ({ ...(theme.look ? { look: theme.look } : {}), accent: theme.accent, ...(theme.css ? { css: theme.css } : {}), ...navIn(theme) });
@@ -49,9 +66,23 @@ const snapshot = (theme: Theme) => ({ ...(theme.look ? { look: theme.look } : {}
 // The screens' CSS is the owner's own when it differs from what the current theme brought.
 const ownCss = (theme: Theme) => !!theme.css?.trim() && theme.css !== (theme.look?.css ?? "");
 
-function wear(x: { theme: Theme }, look: Look | undefined, css: "theirs" | "mine") {
+type Answers = { css?: "theirs" | "mine"; nav?: "theirs" | "mine" };
+/** The answers of a page that never asks. The setup fills it. */
+export const unasked: Answers = {};
+
+/** The navigation settings of a theme that would change what the screens show today. */
+const navChanges = (theme: Theme, look?: Look) => NAV.filter((key) => (look?.[key] ?? theme[key]) !== (theme[key] ?? theme.look?.[key]));
+
+// Taken out of the built-in ones: whoever still wears one keeps it as their own when they change.
+const RETIRED = new Set(["ink", "moss", "glass"]);
+
+function wear(x: { theme: Theme; themes?: Deck["themes"] }, look: Look | undefined, { css, nav }: Answers) {
 	const keep = ownCss(x.theme) && css === "mine";
+	const mine = nav === "mine" ? { ...navIn(x.theme.look ?? {}), ...navIn(x.theme) } : undefined;
+	if (look && mine) look = Object.fromEntries(Object.entries(look).filter(([key]) => !(NAV as readonly string[]).includes(key))) as Look;
 	x.theme.previous = snapshot(x.theme);
+	const old = asLook(x.theme.look);
+	if (old && RETIRED.has(old.id) && !x.themes?.some((l) => l?.id === old.id)) x.themes = [...(x.themes ?? []), old];
 	if (look) {
 		x.theme.look = look;
 		x.theme.accent = look.accent;
@@ -62,20 +93,22 @@ function wear(x: { theme: Theme }, look: Look | undefined, css: "theirs" | "mine
 		delete x.theme.look;
 		x.theme.accent = DEFAULT_ACCENT;
 	}
+	Object.assign(x.theme, mine);
 	if (keep) return;
 	if (look?.css) x.theme.css = look.css;
 	else if (!ownCss({ ...x.theme, look: x.theme.previous.look })) delete x.theme.css;
 }
 
-// A theme with CSS asks before it replaces CSS the owner wrote. Without an answer nothing changes.
-export const cssAsk = signal<Look | null>(null);
+// A theme asks before it replaces CSS the owner wrote or changes the navigation of the screens. Without an answer nothing changes.
+export const lookAsk = signal<{ look?: Look; about: "css" | "nav"; answers: Answers } | null>(null);
 
-export function applyLook(look?: Look, css?: "theirs" | "mine") {
+export function applyLook(look?: Look, answers: Answers = unasked) {
 	const theme = deck.value?.theme;
 	if (!theme) return;
 	if ((look?.id ?? "") === (theme.look?.id ?? "") && JSON.stringify(look) === JSON.stringify(theme.look)) return;
-	if (look?.css && !css && ownCss(theme) && theme.css !== look.css) return void (cssAsk.value = look);
-	mutate((x) => wear(x, look, css ?? "theirs"));
+	if (look?.css && !answers.css && ownCss(theme) && theme.css !== look.css) return void (lookAsk.value = { look, about: "css", answers });
+	if (!answers.nav && navChanges(theme, look).length) return void (lookAsk.value = { look, about: "nav", answers });
+	mutate((x) => wear(x, look, answers));
 }
 
 export function undoLook() {
@@ -235,29 +268,32 @@ function FontAsk() {
 	);
 }
 
-function CssAsk() {
-	const look = cssAsk.value;
-	if (!look) return null;
-	const pick = (e: Event, css: "theirs" | "mine") => {
-		applyLook(look, css);
-		(e.currentTarget as HTMLElement).closest("dialog")?.close();
+export function LookAsk() {
+	const ask = lookAsk.value;
+	if (!ask) return null;
+	const { look, about, answers } = ask;
+	const pick = (e: Event, answer: "theirs" | "mine") => {
+		const box = (e.currentTarget as HTMLElement).closest("dialog");
+		applyLook(look, { ...answers, [about]: answer });
+		if (lookAsk.value === ask) box?.close();
 	};
 	return (
 		<Modal
+			key={about}
 			class="look-font-ask"
-			title={t("settings.theme_css_ask_title")}
-			onClose={() => (cssAsk.value = null)}
+			title={t(`settings.theme_${about}_ask_title`)}
+			onClose={() => (lookAsk.value = null)}
 			footer={
 				<>
 					<button type="button" class="btn" onClick={(e) => pick(e, "mine")}>
-						{t("settings.theme_css_keep")}
+						{t(`settings.theme_${about}_keep`)}
 					</button>
 					<button type="button" class="btn primary" onClick={(e) => pick(e, "theirs")}>
-						{t("settings.theme_css_replace")}
+						{t(`settings.theme_${about}_replace`)}
 					</button>
 				</>
 			}>
-			<p class="look-font-ask-text">{t("settings.theme_css_ask_text", { name: look.name })}</p>
+			<p class="look-font-ask-text">{t(`settings.theme_${about}_ask_text`, { name: lookName(look) })}</p>
 		</Modal>
 	);
 }
@@ -922,14 +958,14 @@ export function ThemeEditor() {
 		<>
 			{look && <LookDialog key={look.id} look={look} />}
 			<FontAsk />
-			<CssAsk />
+			<LookAsk />
 		</>
 	);
 }
 
 const CORNERS = { square: 0, soft: 14, round: 28 };
 
-/** Every colour of a theme but its accent, for one mode. The text has no transparent: nothing could be read. */
+/** Every colour of a theme for one mode. `accent` adds its two accents, which the setup picks apart. The text has no transparent: nothing could be read. */
 function LookColors({ look, mode, change, accent }: { look?: Look; mode: "dark" | "light"; change: (edit: (look: Look) => Look) => void; accent?: boolean }) {
 	const p = look?.[mode] ?? BASE[mode];
 	const paint = (patch: Partial<Palette>, rest: Partial<Look> = {}) => change((l) => ({ ...l, ...rest, [mode]: { ...(l[mode] ?? BASE[mode]), ...patch } }));
@@ -961,14 +997,16 @@ function LookColors({ look, mode, change, accent }: { look?: Look; mode: "dark" 
 			</div>
 			<div class="look-color-set" role="group" aria-label={t("settings.theme_colors_editor")}>
 				<span class="look-label">{t("settings.theme_colors_editor")}</span>
-				<ColorPop
-					card
-					active
-					value={look?.editor ?? editorColor(accentOf(deck.value?.theme)) ?? DEFAULT_ACCENT}
-					label={t("settings.theme_color_editor")}
-					none={{ label: t("settings.theme_color_editor_clear"), icon: "monitor", on: !look?.editor, pick: () => look?.editor && change(({ editor: _, ...l }) => l) }}
-					onChange={(c) => c && change((l) => ({ ...l, editor: c }))}
-				/>
+				{accent && (
+					<ColorPop
+						card
+						active
+						value={look?.editor ?? editorColor(accentOf(deck.value?.theme)) ?? DEFAULT_ACCENT}
+						label={t("settings.theme_color_editor")}
+						none={{ label: t("settings.theme_color_editor_clear"), icon: "monitor", on: !look?.editor, pick: () => look?.editor && change(({ editor: _, ...l }) => l) }}
+						onChange={(c) => c && change((l) => ({ ...l, editor: c }))}
+					/>
+				)}
 				<ColorPop
 					key={`${mode}-desk`}
 					card

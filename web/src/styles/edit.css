@@ -1476,7 +1476,7 @@ kbd {
 }
 
 .mode-view.auto {
-	background: linear-gradient(115deg, #0b0909 50%, #dedad5 50%);
+	background: linear-gradient(115deg, #0b0909 50%, #e9e5e1 50%);
 }
 
 .mode-view.auto i,
@@ -1491,11 +1491,11 @@ kbd {
 }
 
 .mode-view.light {
-	background: #dedad5;
+	background: #e9e5e1;
 }
 
 .mode-view.light i {
-	background: #ebe8e4;
+	background: #fbf9f7;
 }
 
 .mode-view.light i:first-child {

@@ -574,22 +574,23 @@ export function Track({ value, min, max, step = (max - min) / 20, onChange, labe
 
 export const ACCENTS = ["#86393f", "#6b1a22", "#6b3413", "#5c4a12", "#1c5133", "#145055", "#1c3f6e", "#2f2f7a", "#4c2470", "#6b1d4d"];
 
-export function AccentPicker({ value, onChange, auto }: { value: string; onChange: (c: string) => void; auto?: { color: string; label: string; icon: string } }) {
-	const custom = !ACCENTS.includes(value) && !(auto && value === "system");
+export function AccentPicker({ value, onChange, autos = [] }: { value: string; onChange: (c: string) => void; autos?: { value: string; color: string; label: string; icon: string }[] }) {
+	const custom = !ACCENTS.includes(value) && !autos.some((a) => a.value === value);
 	return (
 		<span class="swatches accents">
-			{auto && (
+			{autos.map((a) => (
 				<button
 					type="button"
-					class={`swatch auto${value === "system" ? " on" : ""}`}
-					style={{ "--c": auto.color }}
-					aria-label={auto.label}
-					title={auto.label}
-					aria-pressed={value === "system"}
-					onClick={() => onChange("system")}>
-					<Icon name={auto.icon} size={16} />
+					key={a.value}
+					class={`swatch auto${value === a.value ? " on" : ""}`}
+					style={{ "--c": a.color }}
+					aria-label={a.label}
+					title={a.label}
+					aria-pressed={value === a.value}
+					onClick={() => onChange(a.value)}>
+					<Icon name={a.icon} size={16} />
 				</button>
-			)}
+			))}
 			{ACCENTS.map((c) => (
 				<button
 					type="button"

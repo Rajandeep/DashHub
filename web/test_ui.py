@@ -141,8 +141,8 @@ def check_themes(page, base):
     page.goto(f"{base}/edit")
     page.wait_for_selector(".ed-grid")
     looks = page.evaluate("fetch('/api/admin/themes').then((r) => r.json())")
-    paper, ink = (next(look for look in looks if look["id"] == want) for want in ("paper", "ink"))
-    page.evaluate(PUT_DECK, {"drop": THEME_KEYS, "themes": [{**ink, "id": "tide", "name": "Tide", "editor": "#12a5c8"}]})
+    paper, ocean = (next(look for look in looks if look["id"] == want) for want in ("paper", "dashhub-ocean"))
+    page.evaluate(PUT_DECK, {"drop": THEME_KEYS, "themes": [{**ocean, "id": "tide", "name": "Tide", "editor": "#12a5c8"}]})
     page.evaluate("localStorage.setItem('dashhub.editor_accent', '#ff00aa')")
     page.reload()
     page.wait_for_selector(".ed-grid")
@@ -167,7 +167,7 @@ def check_themes(page, base):
     for look in looks:
         page.evaluate(PUT_DECK, {"theme": {"look": look, "accent": look["accent"], "mode": "light"}})
         page.reload()
-        page.wait_for_selector("nav.rail")
+        page.wait_for_selector("nav.rail", state="attached")
         wait_token(page, "--ground", look["light"]["ground"], f"{look['id']} in light mode")
         check_contrast(page, f"theme {look['id']}")
 
@@ -175,8 +175,8 @@ def check_themes(page, base):
     page.reload()
     page.wait_for_selector("nav.rail")
     switch = lambda theme: page.request.post(f"{base}/api/admin/run", data={"actions": [{"do": "flow.theme", "theme": theme}]})
-    assert switch("ink").ok
-    wait_token(page, "--ground", ink["light"]["ground"], "an automation switches the screens to another theme")
+    assert switch("dashhub-ocean").ok
+    wait_token(page, "--ground", ocean["light"]["ground"], "an automation switches the screens to another theme")
     assert switch("usual").ok
     wait_token(page, "--ground", paper["light"]["ground"], "an automation puts the usual theme back")
     page.evaluate("() => { const { state } = window.DashHub; state.value = { ...state.value, flow_theme: { dashhub_theme: 1, name: 'x', accent: 'red' } }; }")

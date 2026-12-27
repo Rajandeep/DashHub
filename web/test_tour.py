@@ -135,7 +135,7 @@ STEPS = {
     ],
     "look": [
         ("Change the theme", lambda p: p.locator(".ed-theme").click()),
-        ("Pick one", lambda p: p.locator(".look-pop .look-opt").nth(2).click()),
+        ("Pick one", lambda p: (p.locator(".look-pop .look-opt").nth(1).click(), p.get_by_role("button", name="Keep mine").click())),
         ("When nobody touches the screen", pick_saver),
     ],
     "extensions": [

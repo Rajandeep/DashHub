@@ -62,11 +62,14 @@ export const settleMoved = (ip: string, same: boolean) => api<{ ok: boolean }>("
 export const getNetwork = () => api<Network>("GET", "/api/admin/network");
 export const discoverDevices = () => api<{ devices: CastDevice[]; error?: string }>("GET", "/api/admin/discover");
 export const checkPort = (port: number | "random") => api<{ port: number; free: boolean; current?: boolean }>("GET", `/api/admin/port?port=${port}`);
-// The editor's own accent: "system" takes the theme's editor accent, else the PC's, else the screens'.
+// The editor's own accent: "system" takes the theme's editor accent, else the PC's, else the screens'. "os" takes the PC's whatever the theme.
 // A color picked here belongs to this device only: the PC and the server never keep it.
 export const editorAccent = signal(localStorage.getItem("dashhub.editor_accent") ?? "system");
 
-export const editorColor = (screens?: string, themed?: string) => (editorAccent.value === "system" ? (themed ?? systemAccent.value ?? screens) : editorAccent.value);
+export const editorColor = (screens?: string, themed?: string) => {
+	const own = editorAccent.value;
+	return own === "os" ? (systemAccent.value ?? themed ?? screens) : own === "system" ? (themed ?? systemAccent.value ?? screens) : own;
+};
 
 export function setEditorAccent(value: string) {
 	editorAccent.value = value;

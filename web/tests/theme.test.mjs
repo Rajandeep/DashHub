@@ -162,4 +162,9 @@ const seeThrough = asLook({ dashhub_theme: 1, id: "clear", name: "Clear", accent
 for (const day of [false, true]) assert.match(lookSheet(seeThrough, day), /--page:transparent/);
 assert.doesNotMatch(lookSheet({ ...seeThrough, clear: undefined }, true), /--page/);
 
+const vivid = { dashhub_theme: 1, id: "v", name: "V", accent: "#ffd84d", dark: { ground: "#101030", tile: "#22226a", text: "#eeeeff" } };
+assert.equal(readLook({ ...vivid, vivid: true }).vivid, true);
+assert.equal(readLook({ ...vivid, vivid: "yes" }).vivid, undefined);
+assert.ok(!lookSheet(readLook({ ...vivid, vivid: true })).includes("--a-lo"), "a vivid accent stays the picked colour");
+
 console.log("theme ok");

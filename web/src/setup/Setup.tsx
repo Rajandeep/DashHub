@@ -1652,7 +1652,7 @@ function LookStep({ onReady }: { onReady: Ready }) {
 						{[undefined, ...(builtinLooks.value ?? []), ...savedLooks()].map((l) => {
 							const on = (l?.id ?? "") === (look?.id ?? "");
 							return (
-								<button type="button" key={l?.id ?? ""} class={`look-opt${on ? " on" : ""}`} aria-pressed={on} onClick={() => applyLook(l, "mine")}>
+								<button type="button" key={l?.id ?? ""} class={`look-opt${on ? " on" : ""}`} aria-pressed={on} onClick={() => applyLook(l, { css: "mine", nav: "theirs" })}>
 									<LookThumb look={l} />
 									<span class="look-name">{lookName(l)}</span>
 								</button>
