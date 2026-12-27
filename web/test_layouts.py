@@ -68,8 +68,8 @@ def main():
             browser = p.chromium.launch()
             errors = []
 
-            def opened(width, height, path, scale=1):
-                page = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=scale, locale="en-US").new_page()
+            def opened(width, height, path, scale=1, **device):
+                page = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=scale, locale="en-US", **device).new_page()
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.goto(base + path)
                 return page
@@ -151,11 +151,11 @@ def main():
             saved(edit)
             assert new["id"] not in deck(data)["layouts"]["pc@p"]["at"], "deleted everywhere"
 
-            phone = opened(360, 800, "/?screen", 3)
+            phone = opened(360, 800, "/?screen", 3, has_touch=True, is_mobile=True)
             phone.wait_for_selector('.grid.stack .tile[data-id="one"]')
             stacked = place(phone, "one")
             pick(edit, "1080 × 2400")
-            expect(edit.locator(".hub.phone .ed-grid.stack")).to_be_visible()
+            expect(edit.locator(".hub.phone .ed-grid")).to_be_visible()
             shot(edit, "phone")
             size = lambda pg, w, q: pg.locator(q.format(w)).evaluate(
                 "e => { const g = e.parentElement, own = e.offsetParent === g; return [e.offsetLeft - (own ? 0 : g.offsetLeft), e.offsetTop - (own ? 0 : g.offsetTop), e.offsetWidth, e.offsetHeight]; }")
@@ -163,18 +163,49 @@ def main():
                 here, there = size(edit, w, '[data-widget="{}"]'), size(phone, w, '.tile[data-id="{}"]')
                 assert here == there, f"the preview is what the phone draws: {w} {here} {there}"
             box = edit.locator('[data-widget="one"]').bounding_box()
-            drag(edit, "one", 0, box["height"] * 1.6)
+            for _ in range(3):
+                edit.get_by_role("button", name="Increase Rows", exact=True).click()
+            assert edit.locator('[data-widget="one"]').bounding_box()["height"] < box["height"], "more rows on the same screen"
+            drag(edit, "one", 0, edit.locator(".hub-frame").bounding_box()["height"] / 2)
             saved(edit)
-            assert deck(data)["layouts"]["360x800"]["scroll"] is True
+            assert deck(data)["layouts"]["360x800"]["view"] == 0, "a phone's page fits its screen"
             phone.wait_for_timeout(300)
             assert place(phone, "one") != stacked, "a layout kept by size reaches every screen of that size"
             shot(phone, "phone-screen")
+            taller = "e => e.scrollHeight - e.clientHeight"
+            assert phone.locator(".page").first.evaluate(taller) <= 1, "nothing to scroll by default"
+            edit.keyboard.press("Escape")
+            edit.get_by_role("checkbox", name="Let this page scroll").click(force=True)
+            saved(edit)
+            kept = deck(data)["layouts"]["360x800"]
+            assert 0 < kept["view"] < kept["rows"], kept
+            phone.wait_for_timeout(300)
+            assert phone.locator(".page").first.evaluate(taller) > 100, "the other rows are reached by scrolling"
+            shot(edit, "scrolls")
+            edit.get_by_role("checkbox", name="Let this page scroll").click(force=True)
+            saved(edit)
+            phone.wait_for_timeout(300)
+            assert phone.locator(".page").first.evaluate(taller) <= 1
 
             pick(edit, "Custom size")
             edit.get_by_label("Width in pixels").fill("1600")
             edit.get_by_label("Width in pixels").press("Enter")
             assert abs(ratio(edit) - 2) < 0.01
             shot(edit, "custom")
+
+            pick(edit, "All screens")
+            full = [{"id": "clock", "type": "clock", "x": 0, "y": 0, "w": 10, "h": 10}, {**WIDGETS[1], "x": 10, "y": 0, "w": 6, "h": 6}, {**WIDGETS[2], "x": 10, "y": 6, "w": 6, "h": 4}]
+            assert edit.request.put(f"{base}/api/admin/deck", data={"pages": [{"id": "home", "name": "Home", "icon": "home", "cols": 8, "rows": 5, "widgets": full}], "rev": None}).ok
+            edit.reload()
+            edit.wait_for_selector('[data-widget="two"]')
+            spots = lambda: {w["id"]: [w[k] for k in ("x", "y", "w", "h")] for w in deck(data)["widgets"]}
+            step = edit.locator(".ed-grid").bounding_box()["width"] / 16
+            drag(edit, "one", -9 * step, 0)
+            saved(edit)
+            assert spots() == {"clock": [10, 0, 6, 6], "one": [0, 0, 10, 10], "two": [10, 6, 6, 4]}, "dropped on another widget of a full page, the two trade places"
+            edit.keyboard.press("Control+z")
+            saved(edit)
+            assert spots()["one"] == [10, 0, 6, 6], "one Ctrl+Z undoes both"
             assert not errors, errors
             browser.close()
     finally:

@@ -167,6 +167,10 @@ def clean(cfg):
         page.setdefault("icon", "grid")
         page.setdefault("cols", 8)
         page.setdefault("rows", 5)
+        view = None if page.get("target") else _view(page)
+        page.pop("view", None)
+        if view:
+            page["view"] = view
         for widget in page.setdefault("widgets", []):
             _widget(widget)
             if widget.get("type") == tiles.STACK:
@@ -403,6 +407,12 @@ MAX_LAYOUTS = 256
 SCROLL_ROWS = 400
 
 
+def _view(page):
+    """How many rows show at once, the others scroll. 0 says they all fit, None that nobody chose."""
+    view = page.get("view")
+    return min(max(view, 0), 12) if type(view) is int else None
+
+
 def _layouts(page):
     """Where a page's widgets are on the screens that do not follow the page itself. Only places: the widgets are the page's."""
     raw = page.pop("layouts", None)
@@ -413,11 +423,12 @@ def _layouts(page):
         if not LAYOUT.fullmatch(key) or not isinstance(layout, dict) or not isinstance(layout.get("at"), dict):
             continue
         cols, scroll = _whole(layout.get("cols"), 2, 12, 8), layout.get("scroll") is True
-        rows = _whole(layout.get("rows"), 1, SCROLL_ROWS if scroll else 12, 5)
+        view = _view(layout)
+        rows = _whole(layout.get("rows"), 1, SCROLL_ROWS if scroll or view else 12, 5)
         at = {wid: box for wid, box in layout["at"].items()
               if wid in ids and isinstance(box, list) and len(box) == 4 and all(type(n) is int for n in box)
               and min(box[:2]) >= 0 and min(box[2:]) >= 1 and box[0] + box[2] <= cols * 2 and box[1] + box[3] <= rows * 2}
-        out[key] = {"cols": cols, "rows": rows, **({"scroll": True} if scroll else {}), "at": at}
+        out[key] = {"cols": cols, "rows": rows, **({"scroll": True} if scroll else {}), **({"view": view} if view is not None else {}), "at": at}
     if out:
         page["layouts"] = out
 

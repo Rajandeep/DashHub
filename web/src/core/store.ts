@@ -26,7 +26,7 @@ export type Rule = {
 	confirm?: "none" | "tap";
 };
 export type Widget = { id: string; type: string; x: number; y: number; w: number; h: number; machine?: string; [key: string]: any };
-export type Page = { id: string; name: string; icon: string; cols: number; rows: number; widgets: Widget[]; requires?: string; target?: "streamdeck"; machine?: string; layouts?: Record<string, Places> };
+export type Page = { id: string; name: string; icon: string; cols: number; rows: number; view?: number; widgets: Widget[]; requires?: string; target?: "streamdeck"; machine?: string; layouts?: Record<string, Places> };
 export type Sequence = { id: string; name: string; actions: Action[] };
 export type ApiSource = {
 	id: string;

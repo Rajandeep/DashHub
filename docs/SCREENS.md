@@ -43,7 +43,7 @@ The bar switches pages. In **Settings → Appearance** you choose when it shows,
 
 You also choose its side (left, right, top or bottom), a full or a slim style, and dots that show which page is open. The dots sit with the bar, or on the edge you pick under **Dots position**.
 
-**Change pages** sets the direction: swipe sideways, or up and down. When you choose one, dots without a position of their own move to the edge that matches it. On a phone, a long page or a list scrolls first, and the next swipe changes the page.
+**Change pages** sets the direction: swipe sideways, or up and down. When you choose one, dots without a position of their own move to the edge that matches it. A page that scrolls, or a list, scrolls first, and the next swipe changes the page.
 
 Tapping the dots brings a hidden bar back too, which helps on a device that keeps edge swipes for itself, such as a Nest Hub or an Android phone.
 

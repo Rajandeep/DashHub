@@ -334,7 +334,7 @@ button {
 	padding: max(12px, var(--safe-t)) max(12px, var(--safe-r)) max(12px, var(--safe-b)) max(12px, var(--safe-l));
 }
 
-.deck.immersive.phone .page {
+:is(.deck.immersive, .hub.bare).phone .page {
 	padding-bottom: calc(28px + var(--safe-b));
 }
 
@@ -592,24 +592,18 @@ span.nav-spot {
 	}
 }
 
-.deck.phone .pages {
+.deck.page-scrolls .pages {
 	touch-action: pan-y;
 }
 
-:is(.deck, .hub).phone .page {
+:is(.deck, .hub).page-scrolls .page {
 	overflow: hidden auto;
 	overscroll-behavior: contain;
 	scrollbar-width: none;
 }
 
-:is(.deck, .hub):is([data-side="left"], [data-side="right"]):not(.immersive) {
-	--rail-x: var(--rail);
-}
-
-.grid.stack {
-	height: auto;
-	grid-template-rows: none;
-	grid-auto-rows: calc((var(--page-w, 100vw) - var(--rail-x, 0px) - 24px - (var(--cols) - 1) * 8px) / var(--cols));
+.grid.scrolls {
+	height: calc((100% + 8px) * var(--rows) / var(--view) - 8px);
 }
 
 .grid.stack > .tile.gone {

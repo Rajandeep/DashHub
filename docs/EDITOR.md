@@ -6,7 +6,9 @@ The first time you open the editor, a short tutorial walks you through it on a p
 
 **Settings → Tutorials** plays it again, whole or by chapter: first steps, buttons that do more, profiles, themes and screensaver, extensions, automations, macros, sequences and API requests.
 
-Pages slide with a swipe. Widgets go anywhere on a free grid in half-button steps, from 0.5 × 2 up to 4 × 2 and beyond.
+Pages slide with a swipe. Widgets go anywhere on a free grid in half-button steps, from 0.5 × 2 up to 4 × 2 and beyond. Drop an item on another one and they trade places.
+
+A page always fits its screen, upright phones included: add rows and everything gets smaller. To scroll instead, click an empty spot of the page and turn on **Let this page scroll** under **Grid**, then choose how many rows show at once. With 10 rows and 5 on screen, a swipe reaches the other 5. Pick a phone in the screen list above the preview to set this for that phone alone.
 
 A button can run several actions in a row, branch on a condition, do something else on a long press or a double tap, and change its look when a variable changes. Automations run actions on their own at startup, at a set time, when a condition turns true, or when you press a keyboard shortcut or click a mouse button.
 

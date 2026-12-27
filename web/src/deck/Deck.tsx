@@ -59,8 +59,8 @@ import { Approval } from "../widgets/Approval";
 import { LinkLayer, useClock } from "./Link";
 import { SaverFace } from "./Saver";
 import { saverAt } from "./idle";
-import { laid, layoutKey, sideOf } from "./layout";
-import { stack, STACK_COLS } from "./stack";
+import { foldedView, laid, layoutKey, sideOf, viewOf } from "./layout";
+import { PHONE_ROWS, stack, STACK_COLS } from "./stack";
 
 const companionQuery = new URLSearchParams(location.search);
 const companionScreen = companionQuery.get("companion") === "1";
@@ -284,14 +284,21 @@ export function Missing({ type }: { type: string }) {
 	);
 }
 
-export function PageGrid({ page: given, live = true }: { page: Page; live?: boolean }) {
+/** The layout this screen has of its own for a page. */
+function ownLayout(page: Page) {
 	const [width, height] = viewport.value;
-	const key = editing.value ? undefined : layoutKey(given.layouts, `${deck.value?.layout_key}@${sideOf(width, height)}`, width, height);
-	const own = key ? given.layouts![key] : undefined;
+	const key = editing.value ? undefined : layoutKey(page.layouts, `${deck.value?.layout_key}@${sideOf(width, height)}`, width, height);
+	return key ? page.layouts![key] : undefined;
+}
+
+export function PageGrid({ page: given, live = true }: { page: Page; live?: boolean }) {
+	const own = ownLayout(given);
 	const page = useMemo(() => (own ? laid<Widget, Page>(given, own) : given), [given, own]);
-	const scrolls = phone.value && !editing.value;
-	const stacked = scrolls && !own;
-	const boxes = stacked ? stack(page.widgets.filter(isShown)) : arrange(page.widgets, isShown);
+	const stacked = phone.value && !editing.value && !own;
+	const arranged = arrange(page.widgets, isShown);
+	const boxes = stacked ? stack(page.widgets.filter(isShown).map((w) => ({ id: w.id, ...arranged.get(w.id)! }))) : arranged;
+	const rows = stacked ? Math.max(PHONE_ROWS / 2, ...[...boxes.values()].map((b) => Math.ceil((b.y + b.h) / 2))) : page.rows;
+	const view = stacked ? foldedView(page, rows) : viewOf(page);
 	const drawn =
 		(stacked ? "s" : "") +
 		page.widgets
@@ -319,7 +326,7 @@ export function PageGrid({ page: given, live = true }: { page: Page; live?: bool
 		sizes.current = next;
 	}, [drawn, live]);
 	return (
-		<div class={`grid${scrolls ? " stack" : ""}`} ref={grid} style={{ "--cols": stacked ? STACK_COLS : page.cols * 2, "--rows": page.rows * 2 }}>
+		<div class={`grid${stacked ? " stack" : ""}${view ? " scrolls" : ""}`} ref={grid} style={{ "--cols": stacked ? STACK_COLS : page.cols * 2, "--rows": rows * 2, ...(view && { "--view": view * 2 }) }}>
 			{page.widgets.map((w) => (
 				<Tile key={w.id} w={w} box={boxes.get(w.id)} machine={page.machine} />
 			))}
@@ -643,7 +650,7 @@ export function swipeFrom(frame: HTMLElement, x: number, y: number) {
 	const vertical = frame.closest<HTMLElement>(".deck")?.dataset.swipe === "y";
 	const [along, across] = vertical ? [y, x] : [x, y];
 	if (editing.value || !page || !(Math.abs(along) >= 60 && Math.abs(along) > Math.abs(across) * 1.5)) return;
-	if (keepsSwipe(frame, page, vertical) || (vertical && phone.value && page.scrollHeight > page.clientHeight + 1)) return;
+	if (keepsSwipe(frame, page, vertical) || (vertical && page.scrollHeight > page.clientHeight + 1)) return;
 	goToPage(pageIndex.value + (along < 0 ? 1 : -1));
 }
 
@@ -792,8 +799,11 @@ export function Deck() {
 	const dotsAt = dotsSide(nav, side);
 	const apart = nav.dots && dotsAt !== side;
 	const vertical = nav.swipe === "y";
-	// A page of a phone scrolls by itself, so the browser takes the vertical drags there: the page changes once its end is reached.
-	const scrolls = vertical && phone.value;
+	const current = pages[Math.min(pageIndex.value, count - 1)];
+	const own = current && ownLayout(current);
+	const long = !!current && !!viewOf(own ? laid<Widget, Page>(current, own) : current);
+	// A page that scrolls leaves the vertical drags to the browser: the page changes once its end is reached.
+	const scrolls = vertical && long;
 	const along = (e: { clientX: number; clientY: number }) => (vertical ? e.clientY : e.clientX);
 	const index = Math.min(pageIndex.value, count - 1);
 	const shift = (dx: number, animate: boolean) => {
@@ -806,7 +816,7 @@ export function Deck() {
 
 	return (
 		<div
-			class={`deck deck-enter${immersive ? " immersive" : ""}${immersive && navOpen ? " nav-open" : ""}${phone.value ? " phone" : ""}${nav.slim ? " slim-nav" : ""}${nav.dots && !apart ? " dot-nav" : ""}${backdrop(d.theme) ? " photo" : ""}`}
+			class={`deck deck-enter${immersive ? " immersive" : ""}${immersive && navOpen ? " nav-open" : ""}${phone.value ? " phone" : ""}${long ? " page-scrolls" : ""}${nav.slim ? " slim-nav" : ""}${nav.dots && !apart ? " dot-nav" : ""}${backdrop(d.theme) ? " photo" : ""}`}
 			data-side={side}
 			data-swipe={nav.swipe ?? "x"}
 			style={{ "--slide": `${slideMs}ms`, "--rail": `${d.screen?.size ?? nav.size}px`, ...backdrop(d.theme) }}>

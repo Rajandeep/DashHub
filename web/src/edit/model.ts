@@ -191,15 +191,7 @@ export function pageOn(page: Page): Page & { left?: Widget[] } {
 	const key = ownLayout(page);
 	const phone = canvasIsPhone() && !page.target;
 	if (!key && !phone) return page;
-	const shown = laid<Widget, Page>(page, key ? page.layouts![key] : phoneLayout(page.widgets));
-	if (!phone) return shown;
-	// A phone's page grows as it fills up. The grid goes down to the bottom of the screen, and two rows past the last item.
-	const { w, h, rail } = canvas.value!;
-	const beside = rail?.side === "left" || rail?.side === "right";
-	const bar = rail?.size ?? 60;
-	const cell = (w - (beside ? bar : 0) - 24 + 8) / (shown.cols * 2);
-	const seen = Math.floor((h - (beside ? 0 : bar) - 24 + 8) / cell / 2);
-	return { ...shown, rows: Math.max(shown.rows + 2, seen) };
+	return laid<Widget, Page>(page, key ? page.layouts![key] : phoneLayout(page));
 }
 
 /** Arranges the page on show: for every screen, or for the chosen one alone, which then stops following the page. */
@@ -218,6 +210,16 @@ export const placeWidget = (id: string, box: Partial<Box>) =>
 	arrangePage((page) => {
 		const w = page.widgets.find((x) => x.id === id);
 		if (w) Object.assign(w, box);
+	});
+
+/** Two widgets take each other's place and size. */
+export const swapWidgets = (one: string, other: string) =>
+	arrangePage((page) => {
+		const [a, b] = [one, other].map((id) => page.widgets.find((x) => x.id === id));
+		if (!a || !b) return;
+		const { x, y, w, h } = a;
+		Object.assign(a, { x: b.x, y: b.y, w: b.w, h: b.h });
+		Object.assign(b, { x, y, w, h });
 	});
 
 /** The screens some page keeps places for, a screen that is gone included. */
