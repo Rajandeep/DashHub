@@ -1,6 +1,5 @@
 import { t, demoUrl } from "../i18n";
 import { Link } from "../link";
-import { AppleModels } from "./AppleModels";
 import { Apps } from "./Apps";
 import { Features } from "./Features";
 import { Icon } from "./Icon";
@@ -110,15 +109,12 @@ export function LandingBody() {
 			</section>
 
 			<section className="apple" aria-labelledby="apple-title">
-				<div>
-					<h2 id="apple-title">{t("home.apple")}</h2>
-					<p>{t("home.apple_text")}</p>
-					<Link className="text-link" to="/docs/iphone-ipad">
-						{t("home.apple_guide")}
-						<Arrow />
-					</Link>
-				</div>
-				<AppleModels />
+				<h2 id="apple-title">{t("home.apple")}</h2>
+				<p>{t("home.apple_text")}</p>
+				<Link className="text-link" to="/docs/iphone-ipad">
+					{t("home.apple_guide")}
+					<Arrow />
+				</Link>
 			</section>
 
 			<section className="pair">

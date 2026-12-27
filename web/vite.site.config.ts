@@ -2,6 +2,7 @@
 import preact from "@preact/preset-vite";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
+import app from "./vite.config";
 
 const site = resolve(import.meta.dirname, "../market/demo");
 
@@ -20,8 +21,9 @@ export default defineConfig({
       },
     },
   ],
+  css: app.css,
   build: {
-    target: "es2022",
+    target: app.build!.target,
     outDir: resolve(site, "dist"),
     emptyOutDir: true,
     rollupOptions: { input: { editor: resolve(site, "editor.html"), hub: resolve(site, "hub.html"), widget: resolve(site, "widget.html") } },

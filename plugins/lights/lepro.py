@@ -24,6 +24,21 @@ HELLO_IV = bytes.fromhex("2c7eefe2947e635de09c73bd32edf3e3")
 IV = bytes.fromhex("50e23b111cc0ae8731f5f3e773abc476")
 KEY = bytes.fromhex("34aeb43522130ecff4d2525e6c290bf9")
 KINDS = {0x50: "one", 0x54: "one", 0x51: "first", 0xD1: "first", 0x52: "middle", 0xD2: "middle", 0x53: "last"}
+MODELS = {
+    "S1": (46, 73, 74, 75), "S1-5": (45,), "S2": (101, 102, 103), "N1": (42, 44, 72), "SW1": (104, 105, 106, 107, 108), "OE1": (88,), "PG1": (63, 109, 110),
+    "E1": (68, 69, 70, 115, 116), "EE1": (96, 97, 98, 99, 100, 117, 118), "ZB1": (55,), "WL1": (50,), "STV1": (47, 111, 112),
+}
+# These take one color at a time: no scenes, no LEDs of their own.
+BULBS = {
+    "O1": (59,), "TB1": (58, 87), "TB2": (57,), "T1": (41, 64, 94), "B1": (34, 35, 49, 52, 53, 54, 65), "B2": (84, 85), "B3": (92, 93, 119), "BC1": (38, 56, 67),
+    "BG1": (37, 39), "BP1": (43, 48), "BR1": (36, 66, 90), "BR2": (91,), "R2": (40, 51, 61, 62), "F1": (60, 89), "F2": (120, 121, 122), "SE1": (76,), "ZC1": (71,),
+}
+NAMES = {pid: name for table in (MODELS, BULBS) for name, pids in table.items() for pid in pids}
+# Up to 33 only Wi-Fi, then plugs and cameras.
+OTHERS = {*range(1, 34), 77, 78, 79, 82, 83, 86, 95, 113, 114, 123}
+STRINGS = {"ZB1", "E1", "EE1", "PG1"}
+# They all answer with a temperature, whatever their LEDs can do, so only the model tells.
+WHITES = {"ZB1": "warm"} | dict.fromkeys(("TB1", "TB2", "F1", "F2", "SE1", "ZC1"), False)
 STATE = ("d1", "d2", "d3", "d4", "d5", "d50", "d52", "d53")
 KEPT = ("d3", "d4", "d5", "d50", "d52", "d2")
 WHITE, SINGLE, SCENE = 0, 1, 2
@@ -169,12 +184,20 @@ class Radio:
             self.loop = None
 
 
+def product(heard):
+    data = heard.manufacturer_data.get(COMPANY, b"")
+    return int.from_bytes(data[9:13], "big") if len(data) >= 13 and data[1] > 1 else 0
+
+
 async def search(seconds, address=None):
     """The strips nearby, by address. With one asked for, stops as soon as it is heard."""
     from bleak import BleakScanner
 
     def ours(device, heard):
-        return SERVICE in heard.service_uuids and COMPANY in heard.manufacturer_data and address in (None, device.address)
+        if SERVICE not in heard.service_uuids or COMPANY not in heard.manufacturer_data or address not in (None, device.address):
+            return False
+        PRODUCTS[device.address] = product(heard)
+        return PRODUCTS[device.address] not in OTHERS
 
     # Listening only: asking every device around for its name would disturb a headset. Linux needs a filter to do so.
     how = {"scanning_mode": "passive"} if sys.platform == "win32" else {}
@@ -183,6 +206,9 @@ async def search(seconds, address=None):
         return {address: found} if found else {}
     seen = await BleakScanner.discover(timeout=seconds, return_adv=True, **how)
     return {device.address: device for device, heard in seen.values() if ours(device, heard)}
+
+
+PRODUCTS = {}
 
 
 def connection(device):
@@ -198,6 +224,15 @@ class Strip:
         self.address, self.link, self.session, self.count = address, None, None, 25
         self.lock, self.room = asyncio.Lock(), 0
         self.unanswered, self.heard, self.answers = 0, 0.0, None
+
+    @property
+    def model(self):
+        return NAMES.get(PRODUCTS.get(self.address), "")
+
+    @property
+    def plain(self):
+        pid = PRODUCTS.get(self.address)
+        return bool(pid) and self.model not in MODELS
 
     @property
     def size(self):
@@ -229,7 +264,8 @@ class Strip:
             await link.start_notify(NOTIFY, lambda _, data: self._received(session, bytes(data)))
             await self._measure(link)
             await self._ask(session.hello(self.size), HELLO_ANSWER)
-            self.count = max(1, min(500, int((await self._read()).get("d53") or 25)))
+            state = await self._read()
+            self.count = 1 if self.plain else max(1, min(500, int(state.get("d53") or 25)))
         except BaseException as e:
             await self._drop()
             if again or not linked or not isinstance(e, Exception):
@@ -251,9 +287,11 @@ class Strip:
             self.answers.put_nowait(message)
 
     async def _send(self, packets):
+        # A strip takes both ways to write. A bulb may only take the one with a response.
+        response = "write-without-response" not in self.link.services.get_characteristic(WRITE).properties
         async with asyncio.timeout(ANSWER):
             for packet in packets:
-                await self.link.write_gatt_char(WRITE, packet, response=False)
+                await self.link.write_gatt_char(WRITE, packet, response=response)
 
     async def _ask(self, packets, answer, patience=None):
         while not self.answers.empty():
@@ -266,7 +304,7 @@ class Strip:
                     return payload
 
     async def _read(self):
-        return self.session.values(await self._ask(self.session.order(GET, list(STATE), self.size), GET_ANSWER))
+        return self.session.values(await self._ask(self.session.order(GET, list(STATE[:5] if self.plain else STATE), self.size), GET_ANSWER))
 
     async def _again(self, call):
         """Once more on a new connection when the one at hand had died without a word."""
@@ -419,7 +457,8 @@ class Lepro:
         return out
 
     def _light(self, plugin, address):
-        raw, count = self.raw[address], self.strips[address].count
+        raw, strip = self.raw[address], self.strips[address]
+        count, model = strip.count, strip.model
         colors, effect = [], ""
         if raw.get("d2") == WHITE:
             level, look = int(raw.get("d3") or 0) / 1000, {"kelvin": WARM + round(int(raw.get("d4") or 0) * (COLD - WARM) / 1000)}
@@ -429,9 +468,10 @@ class Lepro:
         else:
             level, look = int(raw.get("d52") or 0) / 1000, {}
             colors, effect = read_scene(raw.get("d50"), count)
-        return {"name": f"Lepro {address[-5:].replace(':', '')}", "address": address, "model": plugin.t("lights.n_leds", n=count), "color": True, "white": True, "live": True,
-                "places": [(i + 0.5) / count for i in range(count)],
-                "effects": {k: plugin.t(f"lights.{name}") for k, name in (("breathe", "lifx_breathe"), ("move", "lifx_move"), ("back", "lepro_back"), ("gradient", "lifx_morph"), ("circle", "lepro_circle"))},
+        return {"name": f"Lepro {address[-5:].replace(':', '')}", "address": address, "color": True, "white": WHITES.get(model, True), "live": True,
+                "model": " ".join(x for x in (model, "" if strip.plain else plugin.t("lights.n_bulbs" if model in STRINGS else "lights.n_leds", n=count)) if x),
+                **({} if strip.plain else {"places": [(i + 0.5) / count for i in range(count)]}),
+                "effects": {} if strip.plain else {k: plugin.t(f"lights.{name}") for k, name in (("breathe", "lifx_breathe"), ("move", "lifx_move"), ("back", "lepro_back"), ("gradient", "lifx_morph"), ("circle", "lepro_circle"))},
                 "state": {"on": raw.get("d1") == 1, "level": max(0, min(1, level)), "effect": effect,
                           "kept": {**{k: raw[k] for k in KEPT if k in raw}, "colors": colors},
                           **({"looks": effects.sample([effects.tint(c) for c in colors]), "look": effects.tint(colors[0])} if colors else effects.shade_of(look.pop("kelvin", 0), **look))}}
@@ -455,20 +495,25 @@ class Lepro:
         # A strip refuses to go under a tenth of its brightness.
         return max(100, min(1000, round(level * 1000)))
 
+    def _single(self, color, level):
+        h, s, _ = colorsys.rgb_to_hsv(*(c / 255 for c in color))
+        return f"{round(h * 360) % 360:04X}{round(s * 1000):04X}{self._dimmed(level):04X}"
+
     async def send(self, light, on=None, level=None, color=None, kelvin=None):
         state, values = light.get("state") or {}, {}
         raw = self.raw.get(light["address"], {})
         if kelvin is not None:
+            kelvin = WARM if light.get("white") == "warm" else kelvin
             values.update(d2=WHITE, d4=round((max(WARM, min(COLD, kelvin)) - WARM) * 1000 / (COLD - WARM)))
             level = level or state.get("level") or 1
         elif color is not None:
             level = level or state.get("level") or 1
-            if max(color) == 255:
-                h, s, _ = colorsys.rgb_to_hsv(*(c / 255 for c in color))
-                values.update(d2=SINGLE, d5=f"{round(h * 360) % 360:04X}{round(s * 1000):04X}{self._dimmed(level):04X}")
+            if max(color) == 255 or self.strips[light["address"]].plain:
+                values.update(d2=SINGLE, d5=self._single(color, level))
             else:
                 values.update(d2=SCENE, d50=scene([tuple(color)] * self.strips[light["address"]].count))
-        elif level is not None and raw.get("d2") == SINGLE:
+        elif level is not None and (raw.get("d2") == SINGLE or raw.get("d2") != WHITE and self.strips[light["address"]].plain):
+            values["d2"] = SINGLE
             values.update(d5=str(raw.get("d5") or "").ljust(12, "0")[:8] + f"{self._dimmed(level):04X}")
         if level is not None and "d5" not in values:
             values["d3" if values.get("d2", raw.get("d2")) == WHITE else "d52"] = self._dimmed(level)
@@ -481,7 +526,10 @@ class Lepro:
 
     async def paint(self, light, colors, level=None, fade=0, glow=1):
         raw = self.raw.get(light["address"], {})
-        dimmed = self._dimmed(light["state"]["level"] or 1 if level is None else level)
+        level = light["state"]["level"] or 1 if level is None else level
+        if self.strips[light["address"]].plain:
+            return await self._put(light, {"d2": SINGLE, "d5": self._single(colors[0], level * glow * max(colors[0]) / 255)}, wait=raw.get("d2") != SINGLE)
+        dimmed = self._dimmed(level)
         values = {"d50": scene([tuple(round(c * glow) for c in color) for color in colors])}
         if raw.get("d52") != dimmed:
             values["d52"] = dimmed

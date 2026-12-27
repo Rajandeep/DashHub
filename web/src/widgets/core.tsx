@@ -29,6 +29,7 @@ import {
 	type Rule,
 } from "../core/store";
 import { plainColor } from "../core/theme";
+import { swipeFrom } from "../deck/Deck";
 import { inWords, wallTime, zoneOk, ZONES } from "./clocks";
 import { cpuTemperatureSetup } from "./cpuTemperature";
 import { readManifest, settingValues, sharedPaths } from "./htmlManifest";
@@ -493,7 +494,6 @@ function Slider({ w, data, popup }: WidgetProps & { popup?: boolean }) {
 			)}
 			<button
 				class="slider-tap"
-				data-noswipe
 				aria-label={t(muted ? "hub.unmute_name" : "hub.mute_name", { name: w.label ?? "" })}
 				aria-pressed={muted}
 				disabled={popup || !meta?.tap || many}
@@ -1062,6 +1062,33 @@ const bridge = (settings: string, theme: string, tile: string, up: string) => `<
       tell();
     });
 
+    // The deck never sees a touch made in this frame, so a swipe nothing here uses is passed on to change the page.
+    var from = null;
+
+    addEventListener("touchstart", function (e) {
+      var t = e.touches[0];
+      from = e.touches.length > 1 ? null : { x: t.clientX, y: t.clientY, el: e.target };
+    }, { passive: true });
+
+    addEventListener("touchmove", function (e) {
+      if (e.defaultPrevented) from = null;
+    }, { passive: true });
+
+    addEventListener("touchend", function (e) {
+      var s = from, t = e.changedTouches[0];
+      from = null;
+      if (!s || e.defaultPrevented) return;
+
+      var x = t.clientX - s.x, y = t.clientY - s.y, tall = Math.abs(y) > Math.abs(x);
+      for (var n = s.el; n && n.nodeType === 1; n = n.parentElement) {
+        var c = getComputedStyle(n), flow = tall ? c.overflowY : c.overflowX;
+        if (c.touchAction === "none" || n.matches("input[type=range]")) return;
+        if ((n === document.documentElement ? flow !== "hidden" : /auto|scroll/.test(flow)) &&
+          (tall ? n.scrollHeight > n.clientHeight + 1 : n.scrollWidth > n.clientWidth + 1)) return;
+      }
+      ${up}.postMessage({ dashhub: "swipe", x: x, y: y }, "*");
+    }, { passive: true });
+
     ${up}.postMessage({ dashhub: "ready" }, "*");
   })();
 </script>`;
@@ -1402,6 +1429,7 @@ function CustomHtml({ w }: WidgetProps) {
 			}
 			// The load event waits for every image and script of the page, so the page asks for its values as soon as it can take them.
 			if (e.source === inner() && e.data?.dashhub === "ready") return greet.current();
+			if (e.source === inner() && e.data?.dashhub === "swipe") return swipeFrom(frame.current!, e.data.x, e.data.y);
 			if (e.source !== inner() || e.data?.dashhub !== "press" || editing.value || !pressable) return;
 			const only = Number.isInteger(e.data.only) && e.data.only > 0 ? `?only=${e.data.only}` : "";
 			void send(`/api/press/${encodeURIComponent(w.id)}${only}`, undefined, w.label || t("hub.custom_html"));

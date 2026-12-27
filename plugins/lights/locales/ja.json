@@ -144,6 +144,8 @@
   "lights.lifx_morph": "混ざり合う色",
   "lights.effects": "エフェクト",
   "lights.n_leds": "LED {n} 個",
+  "lights.n_bulbs": "電球 {n} 個",
+  "lights.warm_white": "電球色",
   "lights.lepro_back": "流れる色（逆方向）",
   "lights.lepro_circle": "追いかける色",
   "lights.screen_section": "画面に連動",

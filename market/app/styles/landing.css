@@ -1726,22 +1726,10 @@
 	background: var(--raise);
 }
 
-/* The words beside the list of models, one above the other on a phone. */
-.apple {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
-	gap: 24px clamp(32px, 4vw, 80px);
-}
-
-.apple > div {
-	display: grid;
-	align-content: start;
-	justify-items: start;
-	gap: 14px;
-}
-
+.apple,
 .local {
 	display: grid;
+	justify-items: start;
 	gap: 14px;
 	max-width: calc(62ch + 2 * var(--side));
 }

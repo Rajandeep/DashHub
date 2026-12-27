@@ -263,7 +263,7 @@
 	"setup.welcome_lead": "Layar di dekatmu menampilkan infomu dan mengendalikan PC ini: ponsel lama, tablet, Nest Hub, atau perangkat apa pun dengan browser. Butuh dua menit, dan semuanya bisa kamu ubah nanti di editor.",
 	"setup.device_android": "Ponsel atau tablet Android",
 	"setup.device_iphone": "iPhone atau iPad",
-	"setup.device_iphone_hint": "iOS atau iPadOS 17 atau lebih baru, di Safari",
+	"setup.device_iphone_hint": "iOS atau iPadOS 15.4 atau lebih baru, di Safari",
 	"setup.device_other": "Perangkat lain",
 	"setup.device_other_hint": "Apa pun yang punya browser",
 	"setup.connect_iphone": "Buka DashHub di iPhone atau iPad-mu",

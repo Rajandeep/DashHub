@@ -50,7 +50,7 @@
 	"features.lab_api": "<0>Cualquier API web</0> Muestra un dato de cualquier servicio o envía un webhook con una tecla.",
 	"features.own": "Pantallas y ajustes",
 	"features.own_android": "<0>Móviles y tablets Android</0> Desde Android 2.3, por Wi-Fi o USB.",
-	"features.own_apple": "<0>iPhone y iPad</0> En Safari, desde iOS 17, sin instalar ninguna app.",
+	"features.own_apple": "<0>iPhone y iPad</0> En Safari, sin instalar ninguna app.",
 	"features.own_browser": "<0>Cualquier navegador web</0> Un segundo monitor o un Echo Show también sirve.",
 	"features.own_cast": "<0>Google Nest Hub y Chromecast</0> Enviado desde tu PC, sin instalar nada en ellos.",
 	"features.own_automations": "<0>Automatizaciones</0> A una hora fija, cuando se abre una app o cuando cambia un valor.",

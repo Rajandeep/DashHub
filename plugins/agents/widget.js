@@ -843,49 +843,23 @@ function dismiss(s) {
 }
 
 function SessionRow({ s, w }) {
-  const [dx, setDx] = hooks.useState(0);
-  const [leaving, setLeaving] = hooks.useState(0);
-  const drag = hooks.useRef(null);
-  const remove = (side) => {
+  const [leaving, setLeaving] = hooks.useState(false);
+  const remove = () => {
     if (editing.value) return;
-    setLeaving(side);
+    setLeaving(true);
     setTimeout(() => dismiss(s), 200);
   };
-  const down = (e) => { if (!editing.value) drag.current = { x: e.clientX, y: e.clientY, on: false, dx: 0 }; };
-  const move = (e) => {
-    const d = drag.current;
-    if (!d) return;
-    const x = e.clientX - d.x, y = e.clientY - d.y;
-    if (!d.on) {
-      if (Math.abs(y) > 12 && Math.abs(y) > Math.abs(x)) drag.current = null;
-      if (Math.abs(x) < 10 || Math.abs(x) < Math.abs(y) * 1.5) return;
-      d.on = true;
-      try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-    }
-    e.stopPropagation();
-    d.dx = x;
-    setDx(x);
-  };
-  const up = () => {
-    const d = drag.current;
-    drag.current = null;
-    if (!d?.on) return;
-    if (Math.abs(d.dx) > 90) remove(Math.sign(d.dx));
-    setDx(0);
-  };
   return html`
-    <li class=${`${s.status}${leaving ? " leaving" : dx ? " dragging" : ""}`} data-noswipe
-      style=${leaving ? { transform: `translateX(${leaving * 100}%)` } : dx ? { transform: `translateX(${dx}px)` } : undefined}
-      onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${() => { drag.current = null; setDx(0); }}>
+    <li class=${`${s.status}${leaving ? " leaving" : ""}`}>
       <button class=${`ag-item ${s.status}`} disabled=${w.expand === false}
-        onClick=${() => !editing.value && !dx && openSession(s.agent, s.id)}>
+        onClick=${() => !editing.value && openSession(s.agent, s.id)}>
         <span class="ag-dot" />
         <span class="ag-main">
           <span class="ag-project">${s.title || s.project}${running(s) > 0 && html`<span class="ag-subs"><${Icon} name="bot" size=${14} />${running(s)}</span>`}${s.tokens && html`<span class="ag-ctx" title=${t("agents.context_used", { used: kilo(s.tokens.used), size: kilo(s.tokens.size), pct: s.tokens.pct })}>${t("agents.context_pct", { pct: s.tokens.pct })}</span>`}<${Doing} s=${s} /></span>
           <span class="ag-status">${s.machine ? `${machineName(s.machine)} · ` : ""}${s.title ? `${s.project} · ` : ""}${status(s)}${s.detail ? `, ${s.detail}` : ""}</span>
         </span>
       </button>
-      <button class="ag-x" aria-label=${t("agents.remove_project_from_the_list", { project: s.title || s.project })} onClick=${() => remove(-1)}>
+      <button class="ag-x" aria-label=${t("agents.remove_project_from_the_list", { project: s.title || s.project })} onClick=${remove}>
         <${Icon} name="x" size=${18} />
       </button>
       ${s.approvals?.map((id) => html`<${Approval} key=${id} id=${id} />`)}

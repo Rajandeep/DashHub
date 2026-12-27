@@ -144,6 +144,8 @@
   "lights.lifx_morph": "Kleuren die mengen",
   "lights.effects": "Effecten",
   "lights.n_leds": "{n} leds",
+  "lights.n_bulbs": "{n} lampjes",
+  "lights.warm_white": "Warm wit",
   "lights.lepro_back": "Bewegende kleuren, andere kant op",
   "lights.lepro_circle": "Kleuren die elkaar najagen",
   "lights.screen_section": "Het scherm volgen",

@@ -74,7 +74,7 @@ function List({ w }) {
     <div class="rm">
       <span class="rm-head"><${Icon} name="bell" size=${18} /><span data-fit="0.8">${t("reminders.reminders")}</span>
         ${s.due_count > 0 && html`<b class="rm-badge">${s.due_count}</b>`}</span>
-      <ul class="rm-list" data-noswipe>
+      <ul class="rm-list">
         ${items.map((i) => {
           const done = () => {
             if (editing.value || i.done) return;

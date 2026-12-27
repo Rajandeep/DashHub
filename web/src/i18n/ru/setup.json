@@ -263,7 +263,7 @@
 	"setup.welcome_lead": "Экран рядом с вами показывает ваши данные и управляет этим ПК: старый телефон, планшет, Nest Hub или любое устройство с браузером. Это займёт две минуты, а всё можно будет изменить позже в редакторе.",
 	"setup.device_android": "Телефон или планшет на Android",
 	"setup.device_iphone": "iPhone или iPad",
-	"setup.device_iphone_hint": "iOS или iPadOS 17 или новее, в Safari",
+	"setup.device_iphone_hint": "iOS или iPadOS 15.4 или новее, в Safari",
 	"setup.device_other": "Другое устройство",
 	"setup.device_other_hint": "Всё, что имеет браузер",
 	"setup.connect_iphone": "Откройте DashHub на iPhone или iPad",

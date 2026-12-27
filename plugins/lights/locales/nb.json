@@ -144,6 +144,8 @@
   "lights.lifx_morph": "Farger som blandes",
   "lights.effects": "Effekter",
   "lights.n_leds": "{n} LED-er",
+  "lights.n_bulbs": "{n} pærer",
+  "lights.warm_white": "Varmhvit",
   "lights.lepro_back": "Farger i bevegelse, motsatt vei",
   "lights.lepro_circle": "Farger som jager hverandre",
   "lights.screen_section": "Følg skjermen",

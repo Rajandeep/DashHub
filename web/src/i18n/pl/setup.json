@@ -263,7 +263,7 @@
 	"setup.welcome_lead": "Ekran w pobliżu wyświetla Twoje informacje i steruje tym komputerem: stary telefon, tablet, Nest Hub albo dowolne urządzenie z przeglądarką. To zajmuje dwie minuty, a wszystko zmienisz później w edytorze.",
 	"setup.device_android": "Telefon lub tablet z Androidem",
 	"setup.device_iphone": "iPhone lub iPad",
-	"setup.device_iphone_hint": "iOS lub iPadOS 17 lub nowszy, w Safari",
+	"setup.device_iphone_hint": "iOS lub iPadOS 15.4 lub nowszy, w Safari",
 	"setup.device_other": "Inne urządzenie",
 	"setup.device_other_hint": "Cokolwiek z przeglądarką",
 	"setup.connect_iphone": "Otwórz DashHub na iPhonie lub iPadzie",

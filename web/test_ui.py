@@ -721,6 +721,73 @@ def check_html_early_state(page, base):
     print("shared HTML: values arrive while an image is still loading")
 
 
+SWIPE_WIDGETS = """() => {
+  const { deck, html, registerWidget } = window.DashHub;
+  window.taps = 0;
+  const list = (n, css) => () => html`<ul data-noswipe style=${`display:flex;height:100%;margin:0;padding:0;${css}`}>
+    ${Array.from({ length: n }, () => html`<li style="flex:none"><button type="button" style="width:200px;height:60px" onClick=${() => window.taps++}>row</button></li>`)}</ul>`;
+  registerWidget("swipe-short", list(1, "flex-direction:column;overflow-y:auto;touch-action:pan-y"));
+  registerWidget("swipe-long", list(30, "flex-direction:column;overflow-y:auto;touch-action:pan-y"));
+  registerWidget("swipe-wide", list(30, "overflow-x:auto;touch-action:pan-x"));
+  deck.value = { ...deck.value };
+}"""
+
+
+def check_page_swipe(browser, base):
+    context = browser.new_context(viewport={"width": 1200, "height": 900}, has_touch=True, service_workers="block")
+    page = context.new_page()
+    open_loaded(page, f"{base}/")
+    page.wait_for_function("window.DashHub.deck.value?.pages")
+    before = page.evaluate("window.DashHub.deck.value")
+    before.pop("rev", None)
+    frame = '<div style="height:100%;touch-action:{}">still</div>'
+    kinds = {
+        "button": {"type": "button", "label": "Key"},
+        "slider": {"type": "slider", "control": "audio.master", "direction": "h"},
+        "fader": {"type": "slider", "control": "audio.master", "direction": "v"},
+        "short": {"type": "swipe-short"}, "long": {"type": "swipe-long"}, "wide": {"type": "swipe-wide"},
+        "frame": {"type": "html", "html": frame.format("auto")}, "pad": {"type": "html", "html": frame.format("none")},
+    }
+    widgets = [{**w, "id": f"swipe-{k}", "x": i % 4 * 2, "y": i // 4 * 2, "w": 2, "h": 2} for i, (k, w) in enumerate(kinds.items())]
+    pages = [{"id": f"swipe-{i}", "name": f"Swipe {i}", "icon": "grid", "cols": 8, "rows": 4, "widgets": w} for i, w in enumerate((widgets, []))]
+    turned = "() => document.querySelector('.page[aria-hidden=false]').getAttribute('aria-label') === 'Swipe 1'"
+    touch = context.new_cdp_session(page)
+
+    def swipe(kind, dx, dy, mouse=False):
+        page.locator("nav.rail").get_by_role("button", name="Swipe 0").click()
+        page.wait_for_timeout(450)
+        box = page.locator(f".tile[data-id='swipe-{kind}']").bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + min(box["height"] / 2, 40)
+        if mouse:
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + dx, y + dy, steps=8)
+            page.mouse.up()
+        else:
+            touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            for i in range(1, 9):
+                touch.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + dx * i / 8, "y": y + dy * i / 8}]})
+            touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_timeout(250)
+        return page.evaluate(turned)
+
+    try:
+        for way, (dx, dy), stay in (("x", (-260, -10), {"slider", "wide", "pad"}), ("y", (-10, -260), {"slider", "fader", "long", "pad"})):
+            fixture = {**before, "profiles": [], "theme": {**before["theme"], "swipe": way}, "pages": pages}
+            assert page.request.put(f"{base}/api/admin/deck", data=fixture).ok
+            open_loaded(page, f"{base}/")
+            page.wait_for_selector(".tile[data-id='swipe-button']")
+            page.evaluate(SWIPE_WIDGETS)
+            page.wait_for_selector(".tile[data-id='swipe-wide'] li")
+            for kind in kinds:
+                assert swipe(kind, dx, dy) == (kind not in stay), f"a swipe along {way} from {kind}"
+            assert way == "y" or swipe("short", dx, dy, mouse=True) and page.evaluate("window.taps") == 0, "a drag that turns the page does not press the button under it"
+    finally:
+        assert page.request.put(f"{base}/api/admin/deck", data=before).ok
+        context.close()
+    print("page swipe: starts from buttons, still lists and frames, and leaves sliders and scrolling lists alone")
+
+
 def check_live_stream(browser, base):
     page = browser.new_page(service_workers="block")
     streams = []
@@ -992,6 +1059,9 @@ def main():
                 check_html_widget(page, base)
                 check_shared_webrtc(page, base)
                 check_html_early_state(page, base)
+                # Touches are sent through the DevTools protocol, which WebKit does not have.
+                if browser_name == "chromium":
+                    check_page_swipe(page.context.browser, base)
                 check_live_stream(page.context.browser, base)
                 check_themes(page, base)
         finally:

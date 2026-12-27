@@ -263,7 +263,7 @@
 	"setup.welcome_lead": "A screen near you shows your info and controls this PC: an old phone, a tablet, a Nest Hub or any device with a web browser. It takes two minutes, and you can change everything later in the editor.",
 	"setup.device_android": "Android phone or tablet",
 	"setup.device_iphone": "iPhone or iPad",
-	"setup.device_iphone_hint": "iOS or iPadOS 17 or later, in Safari",
+	"setup.device_iphone_hint": "iOS or iPadOS 15.4 or later, in Safari",
 	"setup.device_other": "Another device",
 	"setup.device_other_hint": "Anything with a web browser",
 	"setup.connect_iphone": "Open DashHub on your iPhone or iPad",

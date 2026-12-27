@@ -173,7 +173,7 @@ function Carousel({ list }: { list: string[] }) {
 	return (
 		<div
 			class="gl-carousel"
-			data-noswipe
+			data-noswipe={last > 0 ? "x" : undefined}
 			tabIndex={editing.value ? -1 : 0}
 			role="group"
 			aria-roledescription="carousel"
@@ -186,7 +186,7 @@ function Carousel({ list }: { list: string[] }) {
 				}
 			}}
 			onPointerDown={(e) => {
-				if (editing.value) return;
+				if (editing.value || last < 1) return;
 				e.currentTarget.setPointerCapture(e.pointerId);
 				drag.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, dx: 0, on: false, width: e.currentTarget.clientWidth };
 			}}

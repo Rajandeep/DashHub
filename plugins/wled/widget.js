@@ -255,7 +255,7 @@ function One({ w }) {
         <${Button} round icon="power" on=${s.on} label=${`${name}, ${t(s.on ? "wled.turn_off" : "wled.turn_on")}`} onClick=${flip} />
       </div>
       <${Strip} s=${s} light=${light} live=${w.live !== false} onLevel=${(percent) => go("set_brightness", { percent })} />
-      ${scenes.length > 0 && html`<div class="wled-scenes" data-noswipe>
+      ${scenes.length > 0 && html`<div class="wled-scenes">
         ${scenes.map((p) => html`<${Scene} key=${p.id} p=${p} on=${Boolean(s.playing?.[p.id])} onPress=${() => go("preset", { preset: p.id })} />`)}</div>`}
     </div>
     <${Small} on=${s.on} name=${name} says=${says(s)} look=${s.look} onPress=${flip} onHold=${open} />`;

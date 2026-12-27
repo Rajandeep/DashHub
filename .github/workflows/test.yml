@@ -88,6 +88,7 @@ jobs:
                   node --test web/tests/covers.test.mjs
                   node --test web/tests/idle.test.mjs
                   node --test web/tests/layout.test.mjs
+                  node --test web/tests/oldColors.test.mjs
                   node --test web/tests/displayFailover.test.mjs
                   node --test web/tests/theme.test.mjs
                   node --test web/tests/ambient.test.mjs

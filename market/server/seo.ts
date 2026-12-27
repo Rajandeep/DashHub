@@ -136,7 +136,7 @@ export async function llms(full: boolean, type = "text/plain") {
 		`- [Overview](${o}/): a live DashHub beside a PC that reacts to it, the screens it runs on, how to install it, and how it compares`,
 		`- [Download](${o}/download): installers for Windows, Linux and macOS, plus the Android companion and the ways to connect a screen`,
 		`- [Android Companion](${o}/docs/android): pair an Android phone or tablet over Wi-Fi and use it as a dedicated control screen`,
-		`- [iPhone and iPad](${o}/docs/iphone-ipad): open DashHub in Safari on an iPhone or iPad with iOS 17 or later, with the list of compatible models`,
+		`- [iPhone and iPad](${o}/docs/iphone-ipad): open DashHub in Safari on an iPhone or iPad with iOS 15.4 or later, with the list of compatible models`,
 		`- [Cast to a display](${o}/docs/cast): show the dashboard on a Google Nest Hub or another Google Cast display`,
 		`- [Open it in a browser](${o}/docs/browser): use a tablet, an Echo Show or a second monitor as a DashHub screen`,
 		`- [Extensions](${o}/extensions): every extension, searchable by app or feature`,

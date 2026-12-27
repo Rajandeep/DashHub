@@ -144,6 +144,8 @@
   "lights.lifx_morph": "섞이는 색",
   "lights.effects": "효과",
   "lights.n_leds": "LED {n}개",
+  "lights.n_bulbs": "전구 {n}개",
+  "lights.warm_white": "따뜻한 흰색",
   "lights.lepro_back": "움직이는 색, 반대 방향",
   "lights.lepro_circle": "쫓아가는 색",
   "lights.screen_section": "화면 따라가기",

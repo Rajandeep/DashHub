@@ -263,7 +263,7 @@
 	"setup.welcome_lead": "Yakınındaki bir ekran bilgilerini gösterir ve bu PC'yi kontrol eder: eski bir telefon, bir tablet, bir Nest Hub veya web tarayıcısı olan herhangi bir cihaz. İki dakika sürer ve her şeyi sonra düzenleyicide değiştirebilirsin.",
 	"setup.device_android": "Android telefon veya tablet",
 	"setup.device_iphone": "iPhone veya iPad",
-	"setup.device_iphone_hint": "iOS veya iPadOS 17 ya da üstü, Safari'de",
+	"setup.device_iphone_hint": "iOS veya iPadOS 15.4 ya da üstü, Safari'de",
 	"setup.device_other": "Başka bir cihaz",
 	"setup.device_other_hint": "Web tarayıcısı olan her şey",
 	"setup.connect_iphone": "DashHub'ı iPhone'unda veya iPad'inde aç",

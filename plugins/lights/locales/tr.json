@@ -144,6 +144,8 @@
   "lights.lifx_morph": "Karışan renkler",
   "lights.effects": "Efektler",
   "lights.n_leds": "{n} LED",
+  "lights.n_bulbs": "{n} ampul",
+  "lights.warm_white": "Sıcak beyaz",
   "lights.lepro_back": "Hareketli renkler, ters yönde",
   "lights.lepro_circle": "Kovalayan renkler",
   "lights.screen_section": "Ekranı izle",

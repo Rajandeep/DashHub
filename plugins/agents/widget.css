@@ -114,10 +114,6 @@
   transition: transform 220ms var(--ease), opacity 220ms var(--ease);
 }
 
-.ag > li.dragging {
-  transition: none;
-}
-
 .ag > li.leaving {
   opacity: 0;
   transform: translateX(-100%);

@@ -829,7 +829,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (image) return realFetch(image);
   try {
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-    return Response.json(await route(init?.method ?? "GET", url, body));
+    // Not Response.json(): Safari has it from 17 only.
+    return new Response(JSON.stringify(await route(init?.method ?? "GET", url, body)), { headers: { "Content-Type": "application/json" } });
   } catch (e) {
     return new Response((e as Error).message, { status: 400 });
   }

@@ -28,7 +28,9 @@ const oldColors = {
         }
         if (decl.type !== "decl" || !decl.value.includes("var(") || !decl.value.match(DERIVED)) return;
         const test = /[a-z]+\(\s*from\s/.test(decl.value) ? "not (color: oklch(from red l c h))" : "not (color: color-mix(in srgb, red, red))";
-        groups.set(test, [...(groups.get(test) ?? []), decl.clone({ value: plain(decl.value) })]);
+        // A shorthand resets its longhands, so those written after it follow it: background-clip: text, border-left: 0.
+        const longhands = rule.nodes.slice(rule.index(decl) + 1).filter((d: any) => d.type === "decl" && d.prop.replace(/^-webkit-/, "").startsWith(`${decl.prop}-`));
+        groups.set(test, [...(groups.get(test) ?? []), decl.clone({ value: plain(decl.value) }), ...longhands.map((d: any) => d.clone())]);
       });
       for (const [params, decls] of [...groups].reverse()) rule.after(new AtRule({ name: "supports", params, nodes: [rule.clone({ nodes: decls })] }));
     });

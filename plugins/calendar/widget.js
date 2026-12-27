@@ -85,7 +85,7 @@ function AgendaSheet({ w }) {
       <h2 class="sheet-title">${t("calendar.agenda")}</h2>
       <p class="sheet-sub">${c.offline ? t("calendar.offline_last_copy") : t("calendar.next_n_days", { n: c.days ?? 7 })}</p>
       ${!ready() ? notSetUp() : !list.length ? nothing() : html`
-        <ol class="cal-list cal-full" data-noswipe>
+        <ol class="cal-list cal-full">
           <${Days} list=${list} where=${true} full=${(c.calendars ?? []).length > 1} />
         </ol>`}
     </div>`;

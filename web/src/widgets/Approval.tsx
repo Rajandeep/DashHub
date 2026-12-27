@@ -229,7 +229,7 @@ export function Approval({ id, expanded = false }: { id: string; expanded?: bool
 	}
 
 	return (
-		<div class={`approval-controls${expanded ? " approval-expanded" : ""}`} data-noswipe onPointerDown={(e) => e.stopPropagation()}>
+		<div class={`approval-controls${expanded ? " approval-expanded" : ""}`}>
 			<span class="approval-tool">{request.tool}</span>
 			<Deadline request={request} left={left} />
 			{viewOnly ? (

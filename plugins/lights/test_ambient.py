@@ -26,7 +26,8 @@ class FakeStrip:
         self.values = {"d1": 1, "d2": 2, "d3": 1000, "d4": 0, "d5": "000003E803E8", "d50": lepro.scene([(10, 20, 30)] * 25), "d52": 400, "d53": 25}
         self.is_connected, self.links, self.sets, self.deaf, self.session = False, 0, [], False, None
         self.mute, self.slow, self.packets = 0, 0, 0
-        self.services = SimpleNamespace(get_characteristic=lambda _: SimpleNamespace(max_write_without_response_size=100))
+        self.ways = ["write-without-response", "write"]
+        self.services = SimpleNamespace(get_characteristic=lambda _: SimpleNamespace(max_write_without_response_size=100, properties=self.ways))
 
     async def connect(self):
         assert not self.is_connected, "a strip only takes one connection"
@@ -43,6 +44,8 @@ class FakeStrip:
     async def write_gatt_char(self, _, packet, response):
         if not self.is_connected:
             raise OSError("gone")
+        if response is ("write-without-response" in self.ways):
+            raise OSError("not supported")
         if not self.session:
             self.session = lepro.Session(MAC, 0, 0)
         assert packet[3] in (0x50, 0x51, 0x52, 0x53), "the strip ignores any other header"
@@ -253,7 +256,49 @@ async def driver():
     await plugin.stop()
     assert not strip.is_connected
     await kept(strip, key, search)
+    await models(key, search)
     lepro.supported = lambda: False
+
+
+async def models(key, search):
+    """Each model only offers what it has."""
+    def heard(pid):
+        return SimpleNamespace(manufacturer_data={lepro.COMPANY: bytes((0xA0, 2, 1)) + bytes(6) + pid.to_bytes(4, "big")})
+
+    assert lepro.product(heard(55)) == 55 and lepro.product(SimpleNamespace(manufacturer_data={lepro.COMPANY: b"\xa0\x02"})) == 0
+    listed = [pid for table in (lepro.MODELS, lepro.BULBS) for pids in table.values() for pid in pids]
+    assert len(listed) == len(set(listed)) and not lepro.OTHERS & set(listed)
+    lepro.search = search
+    for pid in (55, 53, 60):
+        strip, lepro.PRODUCTS[MAC] = FakeStrip(), pid
+        lepro.connection = lambda _, strip=strip: strip
+        strip.values["d53"] = 15
+        if pid != 55:
+            strip.ways = ["write"]
+        plugin = lights.Lights(Host(), Path(lights.__file__).parent)
+        plugin.config["brands"] = ["lepro"]
+        plugin.publish, plugin.refresh = lambda state: None, lambda: None
+        await plugin.start()
+        polling = asyncio.create_task(keep_polling(plugin))
+        await until(lambda plugin=plugin: key in plugin.lights and plugin.lights[key]["state"])
+        light, whites = plugin.lights[key], plugin._state()["whites"][key]
+        if pid == 55:
+            assert whites == "warm" and light["model"].startswith("ZB1 15 ") and len(light["places"]) == 15 and light["effects"]
+            await plugin.white(key, 6500)
+            assert (strip.values["d2"], strip.values["d4"]) == (lepro.WHITE, 0)
+            await plugin._ambience(light, {"look": "#dfe8ff", "kelvin": 6000, "level": 1})
+            assert strip.values["d2"] != lepro.WHITE, "a cold white is shown as a color"
+        else:
+            assert whites is (pid == 53) and light["model"] == ("B1" if pid == 53 else "F1") and not light["effects"] and "places" not in light
+            await plugin.color(key, "#800000")
+            await plugin.drivers["lepro"].paint(light, [BLUE], 0.5)
+            await until(lambda strip=strip, own=plugin.drivers["lepro"]: strip.values["d5"] == own.raw[MAC]["d5"] == "00F003E801F4")
+            await plugin.set_brightness(key, 30)
+            assert strip.values["d5"] == "000003E8012C", "the color asked for stays, dimmed"
+            assert not any({"d50", "d52"} & got.keys() for got in strip.sets)
+        polling.cancel()
+        await plugin.stop()
+    lepro.PRODUCTS.clear()
 
 
 async def kept(strip, key, search):
@@ -345,7 +390,7 @@ async def radio():
         async def _acquire_mtu(self):
             self.mtu_size = 517
 
-    fake.services = SimpleNamespace(get_characteristic=lambda _: SimpleNamespace(max_write_without_response_size=20))
+    fake.services = SimpleNamespace(get_characteristic=lambda _: SimpleNamespace(max_write_without_response_size=20, properties=["write-without-response"]))
     fake._backend = Backend()
     await strip.read()
     before = fake.packets
@@ -355,7 +400,7 @@ async def radio():
     del fake._backend
     await strip.read()
     assert strip.size == 10
-    fake.services = SimpleNamespace(get_characteristic=lambda _: SimpleNamespace(max_write_without_response_size=244))
+    fake.services = SimpleNamespace(get_characteristic=lambda _: SimpleNamespace(max_write_without_response_size=244, properties=["write-without-response"]))
     assert strip.size == 234, "the size can grow after the connection"
     await strip.close()
     lepro.search, lepro.connection, lepro.ANSWER = kept

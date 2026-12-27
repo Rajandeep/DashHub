@@ -1603,7 +1603,7 @@ class Lights(Correct, Ambient, Follow, Plugin):
             s = light.get("state")
             names[k] = light["name"]
             brands[k] = NAMES[light["brand"]]
-            colors[k], whites[k] = bool(light.get("color")), bool(light.get("white"))
+            colors[k], whites[k] = bool(light.get("color")), "warm" if light.get("white") == "warm" else bool(light.get("white"))
             on[k] = s["on"] if s else None
             level[k] = s["level"] if s else None
             following[k] = self._follows(k)
@@ -1617,7 +1617,7 @@ class Lights(Correct, Ambient, Follow, Plugin):
             on[g] = bool(lit) if members else None
             level[g] = round(sum(level[k] for k in lit) / len(lit), 3) if lit else 0 if members else None
             looks[g] = list(dict.fromkeys(c for k in lit for c in looks[k]))[:6]
-            colors[g], whites[g] = any(colors[k] for k in members), any(whites[k] for k in members)
+            colors[g], whites[g] = any(colors[k] for k in members), next((w for w in (True, "warm") if w in [whites[k] for k in members]), False)
             shared = [playing[k] for k in lit]
             playing[g] = shared[0] if shared and all(p == shared[0] for p in shared) else {}
             follows = [following[k] for k in members]
@@ -2030,7 +2030,7 @@ class Lights(Correct, Ambient, Follow, Plugin):
         return light["color"] and (light["brand"] != "openrgb" or light.get("live"))
 
     async def _ambience(self, target, look):
-        change = {"kelvin": look["kelvin"]} if "kelvin" in look and target["white"] else {"color": list(effects.parse(look["look"]))} if target["color"] else {}
+        change = {"kelvin": look["kelvin"]} if "kelvin" in look and effects.whitens(target, look["kelvin"]) else {"color": list(effects.parse(look["look"]))} if target["color"] else {}
         if change or "kelvin" in look:
             await self._set(target, **change, level=look["level"])
 

@@ -144,6 +144,8 @@
   "lights.lifx_morph": "Blending colors",
   "lights.effects": "Effects",
   "lights.n_leds": "{n} LEDs",
+  "lights.n_bulbs": "{n} bulbs",
+  "lights.warm_white": "Warm white",
   "lights.lepro_back": "Moving colors, the other way",
   "lights.lepro_circle": "Chasing colors",
   "lights.screen_section": "Follow the screen",

@@ -263,7 +263,7 @@
 	"setup.welcome_lead": "近くの画面が情報を表示し、この PC を操作します。古いスマートフォン、タブレット、Nest Hub、ブラウザーのあるデバイスなら何でも使えます。所要時間は 2 分で、あとからエディターですべて変更できます。",
 	"setup.device_android": "Android スマートフォンまたはタブレット",
 	"setup.device_iphone": "iPhone または iPad",
-	"setup.device_iphone_hint": "iOS または iPadOS 17 以降の Safari",
+	"setup.device_iphone_hint": "iOS または iPadOS 15.4 以降の Safari",
 	"setup.device_other": "その他のデバイス",
 	"setup.device_other_hint": "ブラウザーがあれば何でも",
 	"setup.connect_iphone": "iPhone または iPad で DashHub を開く",

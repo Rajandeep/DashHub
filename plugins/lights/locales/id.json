@@ -144,6 +144,8 @@
   "lights.lifx_morph": "Warna membaur",
   "lights.effects": "Efek",
   "lights.n_leds": "{n} LED",
+  "lights.n_bulbs": "{n} bohlam",
+  "lights.warm_white": "Putih hangat",
   "lights.lepro_back": "Warna bergerak, arah sebaliknya",
   "lights.lepro_circle": "Warna berkejaran",
   "lights.screen_section": "Ikuti layar",

@@ -115,7 +115,8 @@ function Level({ s, light, onLevel }) {
     </div>`;
 }
 
-function Whites({ go }) {
+function Whites({ go, kind }) {
+  if (kind === "warm") return html`<${Button} text=${t("lights.warm_white")} icon="sun" onClick=${() => go("white", { kelvin: 2700 })} />`;
   return html`<${Range} label=${t("lights.kelvin")} value=${2700} min=${2200} max=${6500} step=${100} show=${(v) => `${v} K`} onSet=${(kelvin) => go("white", { kelvin })} />`;
 }
 
@@ -189,7 +190,7 @@ function Sheet({ w, light, start }) {
         </div>
         ${tab === "color" && s.colors?.[light] && html`<${Swatches} onPick=${(color) => go("color", { color })} />
           <${Picker} onPick=${(color) => go("color", { color })} />`}
-        ${tab === "color" && s.whites?.[light] && html`<${Whites} go=${go} />`}
+        ${tab === "color" && s.whites?.[light] && html`<${Whites} go=${go} kind=${s.whites[light]} />`}
         ${tab === "color" && !s.colors?.[light] && !s.whites?.[light] && html`<p class="lt-hint">${t("lights.only_dims")}</p>`}
         ${tab === "effects" && html`
           <${Choices} title=${t("lights.speed")} current=${speed} onPick=${setSpeed}
@@ -256,7 +257,7 @@ function Color({ w }) {
       <div class="lt-scroll" data-noswipe>
         ${s.colors?.[light] && html`<div class="lt-pick"><${Picker} onPick=${(color) => go("color", { color })} /></div>
           <${Swatches} onPick=${(color) => go("color", { color })} />`}
-        ${s.whites?.[light] && html`<${Whites} go=${go} />`}
+        ${s.whites?.[light] && html`<${Whites} go=${go} kind=${s.whites[light]} />`}
       </div>
     </div>
     <${Small} s=${s} w=${w} light=${light} icon="palette" />`;

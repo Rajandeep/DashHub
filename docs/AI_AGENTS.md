@@ -7,7 +7,7 @@ DashHub follows Claude Code, Codex, GitHub Copilot CLI, Gemini CLI, Cursor, Muse
 - Answer permission requests from the Hub: allow, deny, or allow for the rest of the session, without switching windows on the PC.
 - Answer Claude Code's multiple-choice questions and review its plans from the Hub. You can approve a plan, refuse it, or send back what should change.
 - Each session shows how much of its context window it has used. The usage tile shows Claude and Codex limits and when they reset, plus Gemini quotas when you turn on account reading. It warns you when a stored Codex reset expires within three days, and you can spend one from the usage sheet after a confirmation. If you're on pace to hit a limit before it resets, the tile says how long is left.
-- Swipe a finished session away, or let it clear itself twelve hours after its last activity.
+- Remove a finished session with its cross, or let it clear itself twelve hours after its last activity.
 - Each request shows how long it has left. Once one screen answers, the others can't answer again. A request that times out, or whose agent went away, goes back to the agent's own dialog: it is never allowed by default.
 
 <img src="media/sessions.webp" alt="A session sheet showing a live diff of the file the agent just edited, and a sub-agent conversation with its tool calls" width="100%">

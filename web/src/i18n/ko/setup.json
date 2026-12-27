@@ -263,7 +263,7 @@
 	"setup.welcome_lead": "가까이 있는 화면이 정보를 보여 주고 이 PC를 제어해요. 오래된 휴대폰, 태블릿, Nest Hub, 웹 브라우저가 있는 기기면 무엇이든 돼요. 2분이면 되고, 나중에 편집기에서 모두 바꿀 수 있어요.",
 	"setup.device_android": "Android 휴대폰 또는 태블릿",
 	"setup.device_iphone": "iPhone 또는 iPad",
-	"setup.device_iphone_hint": "iOS 또는 iPadOS 17 이상, Safari에서",
+	"setup.device_iphone_hint": "iOS 또는 iPadOS 15.4 이상, Safari에서",
 	"setup.device_other": "다른 기기",
 	"setup.device_other_hint": "웹 브라우저가 있는 모든 기기",
 	"setup.connect_iphone": "iPhone 또는 iPad에서 DashHub 열기",

@@ -66,7 +66,6 @@ function Row({ w, c }: { w: Widget; c: Channel }) {
 			/>
 			<button
 				class="mixer-mute"
-				data-noswipe
 				aria-label={t(c.muted ? "hub.unmute_name" : "hub.mute_name", { name: c.name })}
 				aria-pressed={c.muted}
 				onClick={() => {

@@ -10,8 +10,8 @@ function Item({ w, n }) {
     el.style.opacity = dx ? String(Math.max(0.15, 1 - Math.abs(dx) / 240)) : "";
   };
   return html`
-    <li class=${`nl-item${n.open || n.page || n.tap ? " nl-open" : ""}`} data-noswipe
-      onPointerDown=${(e) => { if (!editing.value) drag.current = { x: e.clientX, y: e.clientY, on: false }; }}
+    <li class=${`nl-item${n.open || n.page || n.tap ? " nl-open" : ""}`} data-noswipe="x"
+      onPointerDown=${(e) => { if (!editing.value && !e.target.closest(".approval-controls")) drag.current = { x: e.clientX, y: e.clientY, on: false }; }}
       onPointerMove=${(e) => {
         const d = drag.current;
         if (!d) return;

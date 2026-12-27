@@ -39,7 +39,7 @@
 	"home.guide_nest": "Google Nest Hub",
 	"home.guide_apple": "iPhone and iPad",
 	"home.apple": "Your iPhone or iPad works too.",
-	"home.apple_text": "Scan the code and your PC dashboard opens in Safari, with nothing to install from the App Store. It works with these models and newer ones, on iOS 17 or later.",
+	"home.apple_text": "Scan the code and your PC dashboard opens in Safari, with nothing to install from the App Store. An older iPhone or iPad works too.",
 	"home.apple_guide": "Connect an iPhone or iPad",
 	"home.guide_browser": "Any browser",
 	"home.works_with": "It works with what you already use.",

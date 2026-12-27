@@ -185,8 +185,8 @@ See each one side by side: [DashHub vs Stream Deck](https://dashhub.alexistb.com
 | **Mac**                     | Apple Silicon or Intel                                                                                                              |
 | **Android phone or tablet** | Android 5 with the Companion app, and Android System WebView 95 or later                                                            |
 | **Older Android device**    | Android 2.3 to 4.4 with [a small separate app](docs/ANDROID.md#android-23-to-44). The PC then needs Chrome, Edge, Brave or Chromium |
-| **iPhone or iPad**          | iOS or iPadOS 17                                                                                                                    |
-| **Any other browser**       | Chrome or Edge 95, Firefox 121, Safari 17                                                                                           |
+| **iPhone or iPad**          | iOS or iPadOS 15.4                                                                                                                  |
+| **Any other browser**       | Chrome or Edge 95, Firefox 121, Safari 15.4                                                                                         |
 
 ## Documentation
 

@@ -396,7 +396,7 @@ class Follow:
             await driver.play(light, snap["effect"])
             if level:
                 await driver.send(light, **level)
-        elif snap.get("kelvin") and light["white"]:
+        elif snap.get("kelvin") and effects.whitens(light, snap["kelvin"]):
             await driver.send(light, kelvin=snap["kelvin"], **level)
         elif snap.get("look") and light["color"]:
             await driver.send(light, color=list(effects.parse(snap.get("shown") or snap["look"])), **level)

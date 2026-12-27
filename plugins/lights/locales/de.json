@@ -144,6 +144,8 @@
   "lights.lifx_morph": "Ineinanderfließende Farben",
   "lights.effects": "Effekte",
   "lights.n_leds": "{n} LEDs",
+  "lights.n_bulbs": "{n} Lämpchen",
+  "lights.warm_white": "Warmweiß",
   "lights.lepro_back": "Laufende Farben, andere Richtung",
   "lights.lepro_circle": "Kreisende Farben",
   "lights.screen_section": "Dem Bildschirm folgen",

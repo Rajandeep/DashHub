@@ -263,7 +263,7 @@
 	"setup.welcome_lead": "Een scherm bij je in de buurt toont je info en bedient deze pc: een oude telefoon, een tablet, een Nest Hub of elk apparaat met een webbrowser. Het kost twee minuten en je kunt alles later in de editor aanpassen.",
 	"setup.device_android": "Android-telefoon of -tablet",
 	"setup.device_iphone": "iPhone of iPad",
-	"setup.device_iphone_hint": "iOS of iPadOS 17 of nieuwer, in Safari",
+	"setup.device_iphone_hint": "iOS of iPadOS 15.4 of nieuwer, in Safari",
 	"setup.device_other": "Een ander apparaat",
 	"setup.device_other_hint": "Alles met een webbrowser",
 	"setup.connect_iphone": "Open DashHub op je iPhone of iPad",

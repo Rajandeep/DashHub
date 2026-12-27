@@ -619,12 +619,32 @@ export function NavDots({ count, index }: { count: number; index: number }) {
 	);
 }
 
-/** Whether something between `el` and `root` scrolls up and down by itself, such as a list in a tile. */
-function scrollsIn(el: HTMLElement | null, root: HTMLElement) {
+/**
+ * Whether something between `el` and `root` needs the drag that would change the page: a slider, content that scrolls that way,
+ * or a gesture of its own (`data-noswipe`, or `data-noswipe="x"` for sideways only). On a list, `data-noswipe` counts only while it scrolls that way.
+ */
+function keepsSwipe(el: HTMLElement | null, root: HTMLElement, vertical: boolean) {
 	for (; el && el !== root; el = el.parentElement) {
-		if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY) && !el.classList.contains("page")) return true;
+		if (el.matches(`input[type="range"], [role="slider"]${vertical ? "" : ":not(.slider)"}`)) return true;
+		const { overflowX, overflowY, touchAction } = getComputedStyle(el);
+		const list = /auto|scroll/;
+		// A list made to scroll one way can be a few pixels too wide the other way, where no finger can move it.
+		const long = touchAction !== (vertical ? "pan-x" : "pan-y") && (vertical ? el.scrollHeight > el.clientHeight + 1 : el.scrollWidth > el.clientWidth + 1);
+		if (long && list.test(vertical ? overflowY : overflowX) && !el.classList.contains("page")) return true;
+		const own = el.dataset.noswipe;
+		if (own !== undefined && own !== (vertical ? "x" : "y") && !list.test(overflowX + overflowY)) return true;
 	}
 	return false;
+}
+
+/** A swipe made inside a frame, whose touches never reach the deck. */
+export function swipeFrom(frame: HTMLElement, x: number, y: number) {
+	const page = frame.closest<HTMLElement>(".page");
+	const vertical = frame.closest<HTMLElement>(".deck")?.dataset.swipe === "y";
+	const [along, across] = vertical ? [y, x] : [x, y];
+	if (editing.value || !page || !(Math.abs(along) >= 60 && Math.abs(along) > Math.abs(across) * 1.5)) return;
+	if (keepsSwipe(frame, page, vertical) || (vertical && phone.value && page.scrollHeight > page.clientHeight + 1)) return;
+	goToPage(pageIndex.value + (along < 0 ? 1 : -1));
 }
 
 /** The edge of a screen whose navigation is hidden. A tap or a swipe inwards brings the bar back. */
@@ -681,6 +701,7 @@ export function Deck() {
 	const d = deck.value;
 	const track = useRef<HTMLDivElement>(null);
 	const swipe = useRef<{ x: number; y: number; on: boolean; warm?: boolean; t?: number } | null>(null);
+	const swiped = useRef(false);
 	const pull = useRef<{ x: number; y: number; first: boolean; last: boolean } | null>(null);
 	useTheme(d);
 	const dim = useIdle(d?.idle.seconds ?? 0, !editing.value, Boolean(d?.idle.wake_only));
@@ -875,7 +896,7 @@ export function Deck() {
 				class="pages"
 				onPointerDown={(e) => {
 					const on = e.target as HTMLElement;
-					if (on.closest("[data-noswipe]") || (vertical && (scrollsIn(on, e.currentTarget) || (scrolls && e.pointerType === "touch")))) return;
+					if ((scrolls && e.pointerType === "touch") || keepsSwipe(on, e.currentTarget, vertical)) return;
 					swipe.current = { x: e.clientX, y: e.clientY, on: false };
 				}}
 				onPointerMove={(e) => {
@@ -904,6 +925,9 @@ export function Deck() {
 					swipe.current = null;
 					if ((s?.warm || near) && !s?.on) settle();
 					if (!s?.on) return;
+					// A mouse still sends a click to the button it dragged the page from.
+					swiped.current = true;
+					setTimeout(() => (swiped.current = false));
 					const dx = along(e) - (vertical ? s.y : s.x);
 					shift(0, true);
 					settle();
@@ -916,11 +940,24 @@ export function Deck() {
 					shift(0, true);
 					settle();
 				}}
+				onClickCapture={(e) => {
+					if (!swiped.current) return;
+					e.preventDefault();
+					e.stopPropagation();
+				}}
+				onTouchMove={(e) => {
+					const s = swipe.current;
+					if (!s || !e.cancelable) return;
+					// A list lets the browser pan it even when it has nothing to scroll, which would cancel the swipe.
+					const dx = Math.abs(e.touches[0].clientX - s.x),
+						dy = Math.abs(e.touches[0].clientY - s.y);
+					if (s.on || (vertical ? dy > dx : dx > dy)) e.preventDefault();
+				}}
 				onTouchStart={(e) => {
 					const on = e.target as HTMLElement;
 					const page = on.closest<HTMLElement>(".page");
 					pull.current = null;
-					if (!scrolls || !page || e.touches.length > 1 || on.closest('[data-noswipe], [role="slider"]') || scrollsIn(on, page)) return;
+					if (!scrolls || !page || e.touches.length > 1 || keepsSwipe(on, page, true)) return;
 					const { clientX: x, clientY: y } = e.touches[0];
 					pull.current = { x, y, first: page.scrollTop <= 1, last: page.scrollTop + page.clientHeight >= page.scrollHeight - 1 };
 				}}

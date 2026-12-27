@@ -144,6 +144,8 @@
   "lights.lifx_morph": "Colores que se mezclan",
   "lights.effects": "Efectos",
   "lights.n_leds": "{n} LED",
+  "lights.n_bulbs": "{n} bombillas",
+  "lights.warm_white": "Blanco cálido",
   "lights.lepro_back": "Colores en movimiento, al revés",
   "lights.lepro_circle": "Colores que se persiguen",
   "lights.screen_section": "Seguir la pantalla",

@@ -144,6 +144,8 @@
   "lights.lifx_morph": "Кольори, що змішуються",
   "lights.effects": "Ефекти",
   "lights.n_leds": "Світлодіодів: {n}",
+  "lights.n_bulbs": "Лампочок: {n}",
+  "lights.warm_white": "Теплий білий",
   "lights.lepro_back": "Рухомі кольори, в інший бік",
   "lights.lepro_circle": "Кольори навздогін",
   "lights.screen_section": "Слідувати за екраном",

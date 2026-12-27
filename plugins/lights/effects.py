@@ -66,6 +66,11 @@ def tint(color):
     return "#{:02x}{:02x}{:02x}".format(*(max(0, min(255, round(c))) for c in color))
 
 
+def whitens(light, kelvin):
+    """Whether its own white can show that temperature. Some lights only have a warm one."""
+    return bool(light["white"]) and (light["white"] != "warm" or kelvin <= 3000)
+
+
 def warmth(kelvin):
     """The color a white of that temperature looks like."""
     t = max(1000, min(12000, kelvin)) / 100

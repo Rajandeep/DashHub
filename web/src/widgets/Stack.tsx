@@ -46,7 +46,7 @@ function Stack({ w }: WidgetProps) {
 		<div
 			ref={root}
 			class="stack-box"
-			data-noswipe={turns || undefined}
+			data-noswipe={turns ? "x" : undefined}
 			tabIndex={turns ? 0 : -1}
 			role={turns ? "group" : undefined}
 			aria-roledescription={turns ? t("hub.stack") : undefined}

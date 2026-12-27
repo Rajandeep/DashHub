@@ -263,7 +263,7 @@
 	"setup.welcome_lead": "En skjerm i nærheten viser infoen din og styrer denne PC-en: en gammel telefon, et nettbrett, en Nest Hub eller en hvilken som helst enhet med nettleser. Det tar to minutter, og du kan endre alt senere i redigeringsvisningen.",
 	"setup.device_android": "Android-telefon eller -nettbrett",
 	"setup.device_iphone": "iPhone eller iPad",
-	"setup.device_iphone_hint": "iOS eller iPadOS 17 eller nyere, i Safari",
+	"setup.device_iphone_hint": "iOS eller iPadOS 15.4 eller nyere, i Safari",
 	"setup.device_other": "En annen enhet",
 	"setup.device_other_hint": "Alt med en nettleser",
 	"setup.connect_iphone": "Åpne DashHub på iPhonen eller iPaden din",

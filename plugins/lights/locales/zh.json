@@ -144,6 +144,8 @@
   "lights.lifx_morph": "融合的颜色",
   "lights.effects": "灯效",
   "lights.n_leds": "{n} 颗 LED",
+  "lights.n_bulbs": "{n} 个灯泡",
+  "lights.warm_white": "暖白",
   "lights.lepro_back": "流动色彩（反方向）",
   "lights.lepro_circle": "追逐色彩",
   "lights.screen_section": "跟随屏幕",

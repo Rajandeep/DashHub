@@ -263,7 +263,7 @@
 	"setup.welcome_lead": "附近的一块屏幕会显示你的信息并控制这台电脑：旧手机、平板、Nest Hub，或任何带浏览器的设备。只需两分钟，之后还可以在编辑器中更改一切。",
 	"setup.device_android": "Android 手机或平板",
 	"setup.device_iphone": "iPhone 或 iPad",
-	"setup.device_iphone_hint": "iOS 或 iPadOS 17 及以上，使用 Safari",
+	"setup.device_iphone_hint": "iOS 或 iPadOS 15.4 及以上，使用 Safari",
 	"setup.device_other": "其他设备",
 	"setup.device_other_hint": "任何带浏览器的设备",
 	"setup.connect_iphone": "在你的 iPhone 或 iPad 上打开 DashHub",

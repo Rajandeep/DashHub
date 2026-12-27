@@ -144,6 +144,8 @@
   "lights.lifx_morph": "Mieszające się kolory",
   "lights.effects": "Efekty",
   "lights.n_leds": "{n} diod LED",
+  "lights.n_bulbs": "Liczba żarówek: {n}",
+  "lights.warm_white": "Ciepła biel",
   "lights.lepro_back": "Ruchome kolory, w drugą stronę",
   "lights.lepro_circle": "Goniące się kolory",
   "lights.screen_section": "Podążaj za ekranem",

@@ -144,6 +144,8 @@
   "lights.lifx_morph": "Перетекающие цвета",
   "lights.effects": "Эффекты",
   "lights.n_leds": "Светодиодов: {n}",
+  "lights.n_bulbs": "Лампочек: {n}",
+  "lights.warm_white": "Тёплый белый",
   "lights.lepro_back": "Бегущие цвета, в другую сторону",
   "lights.lepro_circle": "Цвета вдогонку",
   "lights.screen_section": "Следовать за экраном",
