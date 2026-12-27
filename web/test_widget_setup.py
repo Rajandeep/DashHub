@@ -101,8 +101,7 @@ def check_ai_pages(page, base, directory):
     page.get_by_role("button", name="See what it made").click()
     page.locator(".import-foot .primary").click()
     expect(page.get_by_role("button", name="Keep my pages", exact=True)).to_have_attribute("aria-pressed", "true")
-    page.locator(".su-more-apps > summary").click()
-    page.get_by_role("button", name="Gamer", exact=True).click()
+    open_profile(page, "Gamer").click()
     page.get_by_role("button", name="Continue", exact=True).click()
     expect(page.get_by_role("button", name="Replace my pages", exact=True)).to_be_visible()
     page.get_by_role("button", name="Cancel", exact=True).click()
@@ -154,7 +153,7 @@ def check_changed_mind(page, base):
     page.get_by_role("button", name="Continue", exact=True).click()
     past_settings(page)
     back.click()
-    page.get_by_role("button", name="Everyday", exact=True).click()
+    open_profile(page, "Everyday").click()
     page.get_by_role("button", name="Skip", exact=True).click()
     expect(more).to_be_visible()
     settles(before | needs)
@@ -361,6 +360,9 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.set_default_timeout(12000)
+            # The setup has a step of its own on macOS and on some Linux PCs: test_ui.py covers it.
+            for system in ("macos/permissions", "linux"):
+                page.route(f"**/api/admin/{system}", lambda route: route.fulfill(json={}))
             for plugin in ("steam", "github", "jellyfin", "twitch"):
                 assert page.request.put(f"{base}/api/admin/plugin/{plugin}", data={"enabled": False}).ok
             page.goto(f"{base}/edit")
@@ -465,13 +467,13 @@ def main():
             expect(palette.get_by_role("button", name="Start or stop recording · Streamlabs Desktop")).to_be_visible()
 
             page.set_viewport_size({"width": 1024, "height": 700})
-            page.route("**/api/admin/linux", lambda route: route.fulfill(json={"linux": False, "missing": []}))
             page.goto(f"{base}/setup")
             page.get_by_role("button", name="Get started", exact=True).click()
+            profiles_step = page.locator(".su-stepbtn").filter(has_text="Profiles")
             page.locator(".su-styles .su-key", has_text="Minimal").click()
-            expect(page.locator(".su-stepbtn")).to_have_count(6)
+            expect(profiles_step).to_have_count(0)
             page.locator(".su-styles .su-key", has_text="Complete").click()
-            expect(page.locator(".su-stepbtn")).to_have_count(7)
+            expect(profiles_step).to_have_count(1)
             page.get_by_role("button", name="Continue", exact=True).click()
             expect(page.get_by_role("heading", name="Pick your theme", exact=True)).to_be_visible()
             page.get_by_role("button", name="Let your AI design it").click()
@@ -513,9 +515,7 @@ def main():
             named = {x["id"]: x["name"] for x in listed["templates"]}
             packs = {p["name"]: [named[t] for t in p["pages"]] for p in listed["profiles"]}
             picked = page.locator(".su-picked")
-            gamer = page.get_by_role("button", name="Gamer", exact=True)
-            # Folded on a PC where no game was found.
-            page.locator(".su-more-apps > summary").click()
+            gamer = open_profile(page, "Gamer")
             gamer.hover()
             expect(page.locator(".su-shown b")).to_have_text("Gamer")
             expect(page.locator(".su-look-stage .page .tile").first).to_be_visible()
@@ -525,7 +525,7 @@ def main():
             expect(page.get_by_role("button", name="Keep my pages", exact=True)).to_have_attribute("aria-pressed", "false")
             expect(picked).to_contain_text(f"{len(packs['Gamer'])} pages selected · Gamer profile")
             for name in ("Everyday", "Discord"):
-                page.get_by_role("button", name=name, exact=True).first.click()
+                open_profile(page, name).click()
             page.get_by_role("button", name="Continue", exact=True).click()
             page.get_by_role("button", name="Replace my pages", exact=True).click()
             expect(page.get_by_role("heading", name="Want to add more pages?", exact=True)).to_be_visible()

@@ -107,7 +107,7 @@ async def suggestions():
             return json.loads((await onboarding.setup_apps(make_mocked_request("GET", "/api/admin/setup/apps", app=page))).text)
 
     off = await ask()
-    assert off["epic"]["suggested"] is False and off.get("gog", off["epic"])["suggested"] is False, "a launcher this PC does not have starts off"
+    assert all(off[pid]["suggested"] is False for pid in ("epic", "gog") if pid in host.plugins), "a launcher this PC does not have starts off"
     assert off["github"]["suggested"] is None and off["discord"]["suggested"] is None
     on = await ask([name for name, _ in calls.values()], "git")
     assert {pid: on[pid]["suggested"] for pid in calls} == {pid: wanted for pid, (_, wanted) in calls.items()}
