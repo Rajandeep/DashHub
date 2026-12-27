@@ -497,6 +497,7 @@ window.DashHub.player.register("homeassistant.player", {
     return m && { ...m, has: !!m.title, app: "homeassistant" };
   },
   path: (w) => ["homeassistant_media", w.entity],
+  volume: (m, w) => ({ control: "homeassistant.level", level: state.value.homeassistant_entities?.[0]?.[w.entity]?.level }),
   art: (m, w) => (m.art ? `/p/homeassistant/art?entity=${encodeURIComponent(w.entity)}&t=${encodeURIComponent(m.title)}` : ""),
   actions: { toggle: "homeassistant.command", next: "homeassistant.command", prev: "homeassistant.command", seek: "homeassistant.seek" },
   params: (w, name) => ({ entity: w.entity, command: { toggle: "play_pause", next: "next", prev: "previous" }[name] }),

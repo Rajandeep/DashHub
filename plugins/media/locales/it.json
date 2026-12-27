@@ -22,6 +22,11 @@
   "media.play_something_on_spotify_or_in": "Riproduci qualcosa su Spotify o nel browser. Comparirà qui, con il suo testo.",
   "media.play_something_on_spotify_or_in_2": "Riproduci qualcosa su Spotify o nel browser.",
   "media.look_up_lyrics_online": "Cerca il testo online",
+  "media.lyrics_pick": "Scelta del testo",
+  "media.lyrics_pick_auto": "Automatica: la sincronizzazione più precisa",
+  "media.lyrics_pick_order": "Il mio ordine: il primo sito che ha il brano",
+  "media.lyrics_sites": "Siti di testi, il preferito per primo",
+  "media.lyrics_sites_help": "I testi non sincronizzati compaiono solo se nessun sito ne ha di sincronizzati.",
   "media.system_now_playing_helper": "Leggi In riproduzione da tutte le app",
   "media.system_now_playing_helper_help": "Mostra cosa riproduce qualsiasi app, compresi browser e Podcast, tramite un piccolo helper che gira nel Perl incluso in macOS. Si basa su un'interfaccia privata di Apple che un aggiornamento di macOS può rompere. In quel caso DashHub usa nowplaying-cli se è installato, oppure Musica e Spotify."
 }

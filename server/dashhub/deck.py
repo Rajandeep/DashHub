@@ -606,7 +606,14 @@ def find(cfg, wid):
     return next((widget for widget in tiles.every(cfg) if widget.get("id") == wid), None)
 
 
+# The volume a player shows on the side of its full screen.
+PLAYER_VOLUMES = {"media.player": "windows.volume", "spotify.player": "spotify.volume", "sonos.player": "sonos.volume",
+                  "googlehome.player": "googlehome.volume", "homeassistant.player": "homeassistant.level"}
+
+
 def hold_slider(widget):
+    if control := PLAYER_VOLUMES.get(str(widget.get("type"))):
+        return {**widget, "control": control}
     slider = widget.get("holdSlider")
     if widget.get("type") == "button" and isinstance(slider, dict) and isinstance(slider.get("control"), str) and slider["control"]:
         return slider

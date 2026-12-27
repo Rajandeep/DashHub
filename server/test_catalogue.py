@@ -105,7 +105,8 @@ def check_page(page, template):
         if w.get("control"):
             check_command("control", w["control"], w, where)
         if slider:
-            check_command("control", slider["control"], slider, where)
+            # The widget of a player gives the level itself, so no path is needed there.
+            check_command("control", slider["control"], slider if w["type"] == "button" else None, where)
         for gesture in catalogue.GESTURES:
             for action in w.get(gesture) or ():
                 check_command("action", action["do"], action, where)

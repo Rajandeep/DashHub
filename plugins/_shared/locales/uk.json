@@ -22,6 +22,7 @@
   "shared.lyrics_karaoke": "Караоке: слова з'являються, коли їх співають",
   "shared.lyrics_pop": "Поп: один великий рядок, слова вистрибують, коли їх співають",
   "shared.lyrics_dynamic": "Динамічна: багатошарова типографіка, що рухається під музику",
+  "shared.lyrics_colors": "Показувати кольори за текстом пісні",
   "shared.player_pause": "Пауза",
   "shared.player_position": "Позиція в треку",
   "shared.lyrics_looking": "Пошук тексту пісні…",

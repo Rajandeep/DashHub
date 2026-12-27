@@ -201,6 +201,18 @@ def run():
                     page.keyboard.press("Escape")
                     page.locator(".sheet.show").wait_for(state="hidden")
 
+                glows = "stage => [...stage.querySelectorAll('.dy-glow')].filter(el => getComputedStyle(el).display !== 'none').length"
+                assert stage.evaluate(glows) == 4
+                page.evaluate("""() => {
+                    const { html, openSheet, widgetFor } = window.DashHub;
+                    const Lyrics = widgetFor("media.lyrics");
+                    openSheet(({ w }) => html`<${Lyrics} w=${w} />`, { w: { type: "media.lyrics", style: "dynamic", lyricsColors: false } });
+                }""")
+                page.locator(".sheet.show .dy-main .dy-label", has_text="alive").wait_for(state="attached")
+                assert page.locator(".sheet.show .dy-stage").evaluate(glows) == 0
+                page.keyboard.press("Escape")
+                page.locator(".sheet.show").wait_for(state="hidden")
+
                 faintest = stage.evaluate("""async stage => {
                     const { state, now } = window.DashHub;
                     const sung = [...stage.querySelectorAll('.dy-main .dy-word[data-phase="2"]')];

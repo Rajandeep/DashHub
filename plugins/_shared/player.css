@@ -508,6 +508,13 @@
 
 .ps-side .mp-info {
 	flex: none;
+	align-items: center;
+	text-align: center;
+}
+
+.ps-side .mp-title {
+	font-size: calc(26px * var(--ts, 1));
+	font-weight: 600;
 }
 
 .ps-side .mp-ctrl {
@@ -530,6 +537,42 @@
 .ps-side .mp-track {
 	height: 8px;
 	border-radius: 4px;
+}
+
+/* The volume, on the side like the buttons of a phone. */
+.ps.with-volume {
+	padding-right: 96px;
+}
+
+.ps-volume {
+	position: absolute;
+	top: 76px;
+	right: 18px;
+	bottom: 24px;
+	width: 36px;
+	max-height: 200px;
+	margin-block: auto;
+	overflow: hidden;
+	border-radius: 18px;
+	background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.ps-volume .slider-fill {
+	border: 0 !important;
+	background: var(--text) !important;
+}
+
+.ps-volume .slider-label {
+	display: none;
+}
+
+.ps-volume .slider.v .slider-tap {
+	bottom: 0;
+	left: calc(50% - 18px);
+	width: 36px;
+	height: 36px;
+	color: var(--text) !important;
+	mix-blend-mode: difference;
 }
 
 .ly {
@@ -734,6 +777,7 @@
 	color: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
+.s-dynamic.no-colors .dy-glow,
 .ps :is(.dy-glow-mid, .dy-glow-high) {
 	display: none;
 }
@@ -1439,20 +1483,21 @@
 		padding: 16px 72px 16px 20px;
 	}
 
+	/* The cover takes the height that the rest leaves. */
 	.ps-side {
-		display: grid;
-		grid-template: "art info" auto "ctrl ctrl" auto "seek seek" auto / 72px minmax(0, 1fr);
-		align-content: center;
-		gap: 10px 14px;
+		height: calc(100dvh - 32px);
+		gap: 10px;
+	}
+
+	.ps-side > * {
+		flex: none;
 	}
 
 	.ps-side .mp-art {
-		width: 72px;
-		height: 72px;
-	}
-
-	.ps-side .mp-title {
-		font-size: calc(18px * var(--ts, 1));
+		flex: 0 1 280px;
+		width: auto;
+		min-height: 72px;
+		aspect-ratio: 1;
 	}
 
 	.ps-side .mp-btn {
@@ -1478,6 +1523,14 @@
 	.ps {
 		grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
 		padding: 72px 20px 20px;
+	}
+
+	.ps-side {
+		height: auto;
+	}
+
+	.ps-side .mp-art {
+		flex-basis: min(260px, 32dvh);
 	}
 }
 

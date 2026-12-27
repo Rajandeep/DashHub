@@ -22,6 +22,11 @@
   "media.play_something_on_spotify_or_in": "Play something on Spotify or in your browser. It will show up here, with its lyrics.",
   "media.play_something_on_spotify_or_in_2": "Play something on Spotify or in your browser.",
   "media.look_up_lyrics_online": "Look up lyrics online",
+  "media.lyrics_pick": "Choice of lyrics",
+  "media.lyrics_pick_auto": "Automatic: the most precise timing",
+  "media.lyrics_pick_order": "My order: the first site that has the song",
+  "media.lyrics_sites": "Lyrics sites, favorite first",
+  "media.lyrics_sites_help": "Lyrics without timing are only shown when no site has timed ones.",
   "media.system_now_playing_helper": "Read Now Playing from every app",
   "media.system_now_playing_helper_help": "Shows what any app is playing, browsers and Podcasts included, through a small helper that runs inside the Perl that ships with macOS. It relies on a private Apple interface that a macOS update can break. DashHub then uses nowplaying-cli if it is installed, or Music and Spotify."
 }

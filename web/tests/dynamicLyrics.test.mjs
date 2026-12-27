@@ -220,7 +220,9 @@ test("a line sung again at once keeps its look, and long silences are known", ()
   const plan = planLyrics({ lines: [[6, "Around the world"], [8, "Around the world"], [10, "Around the world"], [30, "Over"]] });
   assert.deepEqual(plan.cues.slice(0, 3).map((cue) => cue.streak), [0, 1, 2]);
   assert.equal(new Set(plan.cues.slice(0, 3).map((cue) => cue.signature)).size, 1);
-  assert.deepEqual(plan.breaks.map(({ start }) => start === 0), [true, false]);
+  assert.deepEqual(plan.breaks.map(({ start }) => start === 0), [true, false, false], "the introduction, the silence and what follows the last line");
+  const song = planLyrics({ lines: [[3, "One"], [6.2, "Two"], [9.7, "Three"], [15, "Four"]] });
+  for (let at = 0; at < 60; at += 0.1) assert.ok(compositionAt(song, at).length || song.breaks.some(({ start, end }) => start <= at && end > at), `nothing is shown at ${at.toFixed(1)} s`);
 });
 
 test("a poster fits the widget, whatever its shape", () => {
