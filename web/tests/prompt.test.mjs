@@ -14,6 +14,6 @@ for (const name of ["HUB_CREATOR.md", "THEME_CREATOR.md"]) {
 	assert.ok(forTheAi(guide).startsWith("## For the AI assistant"), name);
 	assert.ok(!/\]\((?!https:|#)/.test(guide), `${name}: a link must work outside the repository`);
 }
-const example = asLook(JSON.parse(/```json\n([\s\S]*?)```/.exec(readFileSync(new URL("../../THEME_CREATOR.md", import.meta.url), "utf8"))[1]));
+const example = asLook(JSON.parse(/```json\r?\n([\s\S]*?)```/.exec(readFileSync(new URL("../../THEME_CREATOR.md", import.meta.url), "utf8"))[1]));
 assert.ok(example?.dark && example.light, "the example of the theme guide is a valid theme");
 console.log("prompt ok");
