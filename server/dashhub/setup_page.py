@@ -158,12 +158,12 @@ def button(action, label, do, primary=False):
             f'<button{" class=primary" if primary else ""}>{escape(label)}</button></form>')
 
 
-def fields(action, save, items):
+def fields(action, save, items, do="save"):
     rows = "".join(
         f'<label>{escape(label)}<input name="{name}" value="{escape("" if secret else value)}" type="{"password" if secret else "text"}" '
         f'placeholder="{escape(saved)}" autocomplete="off" spellcheck="false" maxlength="300"{"" if saved else " required"}></label>'
         for name, label, value, secret, saved in items)
-    return (f'<form method="post" action="{escape(action)}" class="fields"><input type="hidden" name="do" value="save">{rows}'
+    return (f'<form method="post" action="{escape(action)}" class="fields"><input type="hidden" name="do" value="{escape(do)}">{rows}'
             f'<div class="row"><button class="primary">{escape(save)}</button></div></form>')
 
 

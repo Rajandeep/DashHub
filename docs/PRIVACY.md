@@ -48,7 +48,8 @@ The website and its store have their own [privacy policy](https://dashhub.alexis
 | Radio | Radio Browser and the station | Your search and the station you play |
 | Soundboard | myinstants.com | Your search and the sounds you download |
 | Network, for the speed test | Cloudflare | Test data |
-| Mail, calendar, RSS, websites and API requests | The addresses you enter | What that server needs, including the sign-in you typed |
+| Google Calendar, iCloud, Notion or a CalDAV server | That service, only if you connect an account | A read of the calendars or databases you ticked, with the sign-in you gave. A copy of the events stays on your PC |
+| Mail, calendar links, RSS, websites and API requests | The addresses you enter | What that server needs, including the sign-in you typed |
 | Home Assistant, Jellyfin, Plex, Kodi, Docker, Proxmox, Grafana, your MQTT broker and other services you host | The address you enter | Your commands and the sign-in you typed. If you turn on **Show this PC in Home Assistant**, the sensors you pick go to your own MQTT broker |
 
 Any service you contact sees your IP address. HTML and web page widgets, and extensions made by other people, can contact any address they contain, so read what they do before you add them.

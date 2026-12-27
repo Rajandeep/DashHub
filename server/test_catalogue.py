@@ -406,12 +406,12 @@ async def routes():
         listed = json.loads((await onboarding.get_catalogue(make_mocked_request("GET", "/api/admin/catalogue", app=app))).text)
         assert {"profiles", "templates"} <= set(listed) and listed["templates"][0]["needs"] is not None
         before = len(host.deck["pages"])
-        req, patch = request({"templates": ["agenda", "focus"], "mode": "add"})
+        req, patch = request({"templates": ["github", "focus"], "mode": "add"})
         with patch:
             res = json.loads((await onboarding.apply_catalogue(req)).text)
         assert len(host.deck["pages"]) == before + 2 and res["profile"] is None
-        assert calls == ["calendar"] + (["media"] if host.plugins["media"].opt_in else []), calls  # the PC player is opt-in on macOS
-        assert host.enabled(host.plugins["calendar"])
+        assert calls == ["github"] + (["media"] if host.plugins["media"].opt_in else []), calls  # the PC player is opt-in on macOS
+        assert host.enabled(host.plugins["github"])
         req, patch = request({"templates": ["obs_live", "stream_chat"], "profile": {"pack": "streamer"}, "mode": "build"})
         with patch:
             res = json.loads((await onboarding.apply_catalogue(req)).text)

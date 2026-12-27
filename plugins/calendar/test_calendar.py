@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import datetime as dt
 import importlib.util
 import json
@@ -6,16 +7,18 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 import aiohttp
 from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "server"))
 os.environ["DASHHUB_DATA"] = tempfile.mkdtemp()
-spec = importlib.util.spec_from_file_location("calendar_plugin", HERE / "plugin.py")
-cal = importlib.util.module_from_spec(spec)
+spec = importlib.util.spec_from_file_location("calendar_plugin", HERE / "plugin.py", submodule_search_locations=[str(HERE)])
+cal = sys.modules["calendar_plugin"] = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cal)
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -98,13 +101,15 @@ class Server:
 class Host:
     def __init__(self):
         self.state, self.data, self.http, self.banners = {}, Path(os.environ["DASHHUB_DATA"]), aiohttp.ClientSession(), []
-        self.plugins = {}
+        self.plugins, self.settings = {}, {"port": 47615}
 
     def set_state(self, key, value):
         self.state[key] = value
 
     def kick(self, *_):
         pass
+
+    publish = kick
 
     def notify(self, app, title, body="", sticky=False, **kw):
         self.banners.append((title, body, kw))
@@ -162,7 +167,7 @@ async def main():
     p = plugin()
     p.config = {"calendars": [], "days": 7, "notify": 10, "refresh": 15, "hide_all_day": False}
     await p.start()
-    assert "secret address" in p.status()[1] and (await p.poll())["configured"] is False
+    assert "Connect an account" in p.status()[1] and p.missing_settings() == ["calendars"] and (await p.poll())["configured"] is False
 
     work = f"http://127.0.0.1:{port}/{SECRET}"
     p.config["calendars"] = [work, f"Family | http://127.0.0.1:{port}/family.ics", f"Home | {folder / 'home.ics'}"]
@@ -248,8 +253,232 @@ async def main():
     await host.http.close()
 
 
+def dav(*responses):
+    return web.Response(status=207, content_type="application/xml", text='<?xml version="1.0"?><multistatus xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">'
+                        + "".join(f"<response><href>{href}</href><propstat><prop>{prop}</prop></propstat></response>" for href, prop in responses) + "</multistatus>")
+
+
+class Cloud:
+    """Google, a CalDAV server and Notion, with one event each on 8 December."""
+    def __init__(self):
+        self.revoked, self.api_off, self.asked = False, False, []
+
+    def app(self):
+        app = web.Application()
+        app.router.add_post("/token", self.token)
+        app.router.add_get("/google/users/me/calendarList", self.lists)
+        app.router.add_get("/google/calendars/{id}/events", self.events)
+        app.router.add_route("*", "/dav{path:.*}", self.dav)
+        app.router.add_route("*", "/.well-known/caldav", self.moved)
+        app.router.add_route("*", "/notion/{path:.*}", self.notion)
+        return app
+
+    async def token(self, req):
+        form = await req.post()
+        if form["client_id"] != "cid" or self.revoked:
+            return web.json_response({"error": "invalid_grant" if self.revoked else "invalid_client"}, status=400 if self.revoked else 401)
+        assert form["grant_type"] == "refresh_token" or form["code_verifier"]
+        return web.json_response({"access_token": "ya29-access", "expires_in": 1, **({"refresh_token": "1//refresh-token"} if form.get("code") else {})})
+
+    async def lists(self, req):
+        assert req.headers["Authorization"] == "Bearer ya29-access"
+        if self.api_off:
+            return web.json_response({"error": {"status": "PERMISSION_DENIED", "details": [{"reason": "SERVICE_DISABLED"}]}}, status=403)
+        return web.json_response({"items": [{"id": "ana@example.com", "summary": "Ana", "primary": True, "selected": True},
+                                            {"id": "fr#holiday@group.v.calendar.google.com", "summary": "Holidays"}]})
+
+    async def events(self, req):
+        self.asked.append(req.match_info["id"])
+        assert req.query["timeMin"].endswith("Z") and req.query["singleEvents"] == "true"
+        if req.query.get("pageToken"):
+            return web.json_response({"items": [{"id": "g2", "summary": "Trip, with\nAna", "start": {"date": "2026-12-08"}, "end": {"date": "2026-12-10"}}]})
+        slot = {"start": {"dateTime": "2026-12-08T10:00:00+01:00"}, "end": {"dateTime": "2026-12-08T11:00:00+01:00"}}
+        return web.json_response({"nextPageToken": "p2", "items": [
+            {"id": "g1", "summary": "Google call", "location": "Room 4", **slot}, {"id": "g3", "summary": "Gone", "status": "cancelled"},
+            {"id": "g4", "summary": "Declined", "attendees": [{"self": True, "responseStatus": "declined"}], **slot},
+            {"id": "g5", "summary": "Home", "eventType": "workingLocation", **slot}]})
+
+    async def moved(self, req):
+        raise web.HTTPMovedPermanently("/dav/")
+
+    async def dav(self, req):
+        if req.headers.get("Authorization") != "Basic " + base64.b64encode("ana:äpp-pass".encode()).decode():
+            raise web.HTTPForbidden()
+        path, body = req.match_info["path"], await req.text()
+        if req.method == "PROPFIND" and path == "/":
+            return dav(("/dav/", "<current-user-principal><href>/dav/me/</href></current-user-principal>"))
+        if req.method == "PROPFIND" and path == "/me/":
+            return dav(("/dav/me/", "<C:calendar-home-set><href>/dav/me/calendars/</href></C:calendar-home-set>"))
+        if req.method == "PROPFIND" and path == "/me/calendars/":
+            row = lambda kind: f'<displayname>{kind}</displayname><resourcetype><collection/><C:calendar/></resourcetype><C:supported-calendar-component-set><C:comp name="{kind}"/></C:supported-calendar-component-set>'  # noqa: E731
+            return dav(("/dav/me/calendars/", "<resourcetype><collection/></resourcetype>"), ("/dav/me/calendars/home/", row("VEVENT")), ("/dav/me/calendars/tasks/", row("VTODO")))
+        if req.method == "REPORT" and path == "/me/calendars/home/" and "time-range" in body:
+            item = lambda title, *more: "<C:calendar-data>" + ics(event(f"UID:{title}@dav", f"SUMMARY:{title}", "DTSTART;TZID=Europe/Paris:20261201T120000", "DURATION:PT1H", *more)) + "</C:calendar-data>"  # noqa: E731
+            return dav(("/dav/me/calendars/home/1.ics", item("Yoga &amp; tea", "RRULE:FREQ=WEEKLY")), ("/dav/me/calendars/home/2.ics", item("Swim", "RRULE:FREQ=WEEKLY")))
+        raise web.HTTPNotFound()
+
+    async def notion(self, req):
+        if req.headers["Authorization"] != "Bearer ntn_token":
+            raise web.HTTPUnauthorized()
+        dates = {"Name": {"id": "title", "type": "title"}, "Due": {"id": "%3Adue", "type": "date"}, "Done": {"id": "done", "type": "date"}}
+        path = req.match_info["path"]
+        if path == "users/me":
+            return web.json_response({"id": "bot-id", "bot": {"workspace_name": "Studio"}})
+        if path == "search":
+            return web.json_response({"has_more": False, "results": [{"id": "ds1", "title": [{"plain_text": "Tasks"}], "properties": dates},
+                                                                     {"id": "ds2", "title": [], "properties": {"Name": dates["Name"]}}]})
+        if path == "data_sources/ds1":
+            return web.json_response({"id": "ds1", "properties": dates})
+        asked = await req.json()
+        assert path == "data_sources/ds1/query" and asked["filter"]["and"][0]["property"] == "Due"
+        page = lambda n, start, end: {"id": f"page{n}", "properties": {"Name": {"type": "title", "title": [{"plain_text": f"Task {n}"}]}, "Due": {"id": "%3Adue", "type": "date", "date": {"start": start, "end": end}}}}  # noqa: E731
+        if asked.get("start_cursor"):
+            return web.json_response({"has_more": False, "results": [page(2, "2026-12-08T09:00:00.000+01:00", None)]})
+        return web.json_response({"has_more": True, "next_cursor": "c2", "results": [page(1, "2026-12-08", "2026-12-09")]})
+
+
+async def accounts():
+    acc, cloud, host = sys.modules["calendar_plugin.accounts"], Cloud(), Host()
+    host.data = Path(tempfile.mkdtemp()).resolve()
+    role = "admin"
+
+    @web.middleware
+    async def door(req, handler):
+        req["role"] = role
+        return await handler(req)
+
+    p = cal.Calendar(host, HERE)
+    p.clock, p.zone, p.config = Clock(utc(2026, 12, 8, 7)), PARIS, {"calendars": [], "days": 1, "refresh": 15}
+    await p.start()
+    app = web.Application(middlewares=[door], client_max_size=2_000_000)
+    for method, name, handler in p.routes():
+        app.router.add_route(method, f"/p/calendar/{name}", handler)
+    async with TestServer(cloud.app()) as fake, TestClient(TestServer(app)) as client:
+        base = str(fake.make_url("")).rstrip("/")
+        acc.GOOGLE, acc.GOOGLE_TOKEN, acc.NOTION = f"{base}/google", f"{base}/token", f"{base}/notion"
+
+        async def send(**form):
+            async with client.post("/p/calendar/setup", data=form, allow_redirects=False) as r:
+                return r.headers.get("Location"), r.status
+
+        async def page():
+            async with client.get("/p/calendar/setup") as r:
+                return await r.text()
+
+        async def titles():
+            await p.poll()
+            return [e["title"] for e in host.state["calendar_events"]]
+
+        for role in ("view", "control", None):
+            assert (await client.get("/p/calendar/setup")).status == 403 and (await send(do="notion", token="ntn_token"))[1] == 403
+        role = "admin"
+        assert (await client.post("/p/calendar/setup", data={"do": "file"}, headers={"Sec-Fetch-Site": "cross-site"})).status == 403
+
+        await send(do="caldav", server=base, user="ana", password="nope")
+        assert "only takes an app-specific password" in await page() and not p.accounts
+        await send(do="caldav", server=base, user="ana", password="äpp-pass")
+        assert [(a["name"], [c["name"] for c in a["calendars"]]) for a in p.accounts] == [("ana", ["VEVENT"])], p.said
+        assert await titles() == ["Swim", "Yoga & tea"] and p.status() is None and p.missing_settings() == []
+
+        await send(do="notion", token="wrong")
+        assert "refused the token" in await page()
+        await send(do="notion", token="ntn_token")
+        notion = p.accounts[1]
+        assert [(c["name"], c["on"]) for c in notion["calendars"]] == [("Tasks · Due", False), ("Tasks · Done", False)]
+        await send(do="tick", account=notion["id"], calendar="ds1|%3Adue")
+        assert await titles() == ["Task 1", "Task 2", "Swim", "Yoga & tea"]
+        assert next(e for e in host.state["calendar_events"] if e["title"] == "Task 1")["days"] == 2, "Notion counts the last day in"
+        await send(do="refresh", account=notion["id"])
+        assert len(p.accounts) == 2 and [c["on"] for c in p.accounts[1]["calendars"]] == [True, False], "a refresh keeps the ticks"
+
+        async def sign_in(**query):
+            async with client.get("/p/calendar/login", allow_redirects=False) as r:
+                sent = parse_qs(urlsplit(r.headers["Location"]).query)
+            assert sent["redirect_uri"] == ["http://127.0.0.1:47615/p/calendar/callback"] and sent["scope"] == [cal.SCOPE]
+            await client.get("/p/calendar/callback", params={"state": sent["state"][0], **query}, allow_redirects=False)
+
+        assert await send(do="client", client_id="cid", client_secret="shh-secret") == ("/p/calendar/login", 303)
+        await client.get("/p/calendar/callback", params={"state": "forged", "code": "c"}, allow_redirects=False)
+        assert "expired" in p.said[1] and len(p.accounts) == 2
+        await sign_in(error="access_denied")
+        assert "canceled" in p.said[1]
+        cloud.api_off = True
+        await sign_in(code="c0")
+        assert "Google Calendar API is off" in p.said[1] and len(p.accounts) == 2
+        cloud.api_off = False
+        await sign_in(code="c1")
+        await sign_in(code="c2")
+        assert [a["name"] for a in p.accounts] == ["ana", "Studio", "ana@example.com"], "signing in twice keeps one account"
+        google = p.accounts[2]
+        assert await titles() == ["Task 1", "Trip, with\nAna", "Task 2", "Google call", "Swim", "Yoga & tea"]
+        await send(do="tick", account=google["id"], calendar="fr#holiday@group.v.calendar.google.com")
+        await p.poll()
+        assert cloud.asked[-1] == "fr#holiday@group.v.calendar.google.com"
+
+        upload = aiohttp.FormData({"do": "file"})
+        upload.add_field("file", LOCAL.encode() + b" " * 3_000_000, filename="Club.ics", content_type="text/calendar")
+        assert (await client.post("/p/calendar/setup", data=upload, allow_redirects=False)).status == 303
+        assert p.accounts[3]["name"] == "Club" and len(list(p.data_dir.glob("calendar-upload-*.ics"))) == 1, p.said
+        bad = aiohttp.FormData({"do": "file"})
+        bad.add_field("file", b"<html>", filename="page.html")
+        await client.post("/p/calendar/setup", data=bad, allow_redirects=False)
+        assert "ICS calendar" in p.said[1] and len(p.accounts) == 4
+
+        cloud.revoked = True
+        await p.configure()
+        kept = await titles()
+        assert "Google call" in kept and "sign-in has ended" in p.status()[1] and len(p.status()) == 2
+        text = await page()
+        assert "sign-in has ended" in text and "ana@example.com" in text
+        for hidden in ("äpp-pass", "ntn_token", "shh-secret", "1//refresh-token", "ya29-access"):
+            assert hidden not in text and hidden not in json.dumps(host.state, ensure_ascii=False), hidden
+
+        slow, lists = asyncio.Event(), acc.LISTS["notion"]
+
+        async def late(http, account):
+            await slow.wait()
+            return await lists(http, account)
+
+        acc.LISTS["notion"] = late
+        waiting = asyncio.create_task(send(do="refresh", account=notion["id"]))
+        await asyncio.sleep(0.3)
+        await send(do="remove", account=notion["id"])
+        slow.set()
+        await waiting
+        assert [a["name"] for a in p.accounts] == ["ana", "ana@example.com", "Club"], "a removed account does not come back with a late answer"
+        acc.LISTS["notion"] = lists
+        await send(do="notion", token="ntn_token")
+        await send(do="tick", account=p.accounts[-1]["id"], calendar="ds1|%3Adue")
+        slow, events = asyncio.Event(), acc.EVENTS["notion"]
+
+        async def later(*args):
+            await slow.wait()
+            return await events(*args)
+
+        acc.EVENTS["notion"] = later
+        polling = asyncio.create_task(p.poll())
+        await asyncio.sleep(0.3)
+        gone = p._cache({"key": p._key(p.accounts[-1], {"id": "ds1|%3Adue"})})
+        await send(do="remove", account=p.accounts[-1]["id"])
+        slow.set()
+        await polling
+        assert not gone.exists(), "a download under way does not leave the copy of a removed calendar"
+        assert p.offline
+        await send(do="remove", account=google["id"])
+        assert (await p.poll())["offline"] is False, "the failing account is gone, so nothing is offline"
+
+        again = cal.Calendar(host, HERE)
+        await again.start()
+        assert [a["name"] for a in again.accounts] == ["ana", "Club"], "accounts survive a restart"
+        for a in list(p.accounts):
+            await send(do="remove", account=a["id"])
+        assert not p.accounts and not list(p.data_dir.glob("calendar-*")) and (await p.poll())["configured"] is False
+    await host.http.close()
+
+
 sources()
 entries = cal.sources([{"name": "Work", "url": "webcal://x/a.ics"}, {"name": "", "url": "https://x/b.ics"}, {"name": "Empty", "url": ""}, "Home | https://x/c.ics"])
 assert [(e["name"], e["address"]) for e in entries] == [("Work", "https://x/a.ics"), ("", "https://x/b.ics"), ("Home", "https://x/c.ics")], entries
 asyncio.run(main())
+asyncio.run(accounts())
 print("calendar: ok")

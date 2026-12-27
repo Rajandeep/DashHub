@@ -97,6 +97,7 @@ Extras: `quick=True` (setting also in widget settings), `required=True`, `setup=
 | `screens` | map of the PC's screens: `url` gives `[{value,number,label,note,primary,width,height,area}]`, saves a list of `value`, empty = the main one. New after 0.4.8 |
 | `remote` | `url="/p/<id>/<route>?x={other}"`, route returns `[{"value","label","group"?,"icon"?}]`. `{query}` = server search (`debounce`, `min_chars`). `multi=True` gives `[{value,label}]`. Saves `<key>_label`. NEVER name a field `query` |
 | `list`, `entries` | `list[str]` (`source` state path), rows (`choices` columns, default `name`,`url`) |
+| `link` | button that opens `url`, a page of the plugin, in a new tab. No value. New after 0.5.3 |
 | `secret` | never sent to browser, empty save keeps it. MUST hold every token/password |
 | `keys`, `app`, `process`, `path`, `paths`, `page`, `icon`, `sound`, `bgcolor`, `inkcolor`, `image`, `images`, `videos`, `folder`, `folders`, `actions` | pickers |
 

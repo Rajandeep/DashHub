@@ -491,6 +491,17 @@ function FieldRow({ field: f, values, onChange }: { field: Field; values: Values
 	if (f.kind === "correction") return <CorrectionField field={f} value={value && typeof value === "object" ? value : {}} set={set} />;
 	if (f.kind === "ambient") return <AmbientField field={f} value={value && typeof value === "object" ? value : {}} values={values} set={set} />;
 	if (f.kind === "screens") return <ScreensField field={f} value={Array.isArray(value) ? value : []} values={values} set={set} />;
+	if (f.kind === "link") {
+		return (
+			<div class="field">
+				<a class="btn" href={f.url} target="_blank" rel="noopener">
+					<Icon name="external" size={16} />
+					{f.label}
+				</a>
+				{f.help && <span class="hint">{linked(f.help)}</span>}
+			</div>
+		);
+	}
 	if (f.kind === "devices") {
 		return (
 			<>

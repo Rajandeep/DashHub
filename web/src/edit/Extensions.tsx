@@ -22,7 +22,7 @@ import { themesWanted } from "./Themes";
 import { ExtensionVision } from "./Vision";
 
 
-const linked = (text: string) =>
+export const linked = (text: string) =>
 	text.split(/(https?:\/\/[^\s"<>]+[^\s"<>.,;:!?)])/).map((part, i) =>
 		i % 2 ? (
 			<a key={i} href={part} target="_blank" rel="noopener noreferrer">
