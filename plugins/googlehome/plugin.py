@@ -154,7 +154,7 @@ def unpb(buf):
 
 def assist_request(text, language, state=b""):
     dialog = (pb(1, state) if state else b"") + pb(2, language) + (b"" if state else pb(7, True))
-    config = (pb(2, pb(1, 2) + pb(2, 24000) + pb(3, 100)) + pb(3, pb(1, "default") + pb(3, "default")) + pb(4, dialog)
+    config = (pb(2, pb(1, 2) + pb(2, 24000) + pb(3, 100)) + pb(3, dialog) + pb(4, pb(1, "default") + pb(3, "default"))
               + pb(6, text) + pb(8, pb(1, 3)))
     return pb(1, config)
 
