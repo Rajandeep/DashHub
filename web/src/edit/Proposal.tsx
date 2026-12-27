@@ -92,7 +92,7 @@ function AutomationCard({ a }: { a: Automation }) {
 					</span>
 				))}
 			</Part>
-			{!!a.only?.conds.length && (
+			{!!a.only?.conds?.length && (
 				<Part label={t("profiles.only_if")}>
 					<span>{condsText(a.only.conds, a.only.join)}</span>
 				</Part>
@@ -261,7 +261,7 @@ export function Proposal({ step }: { step: Step }) {
 			<strong class="assist-card-title">{title}</strong>
 			{preview && <Result preview={preview} />}
 			{name === "run_actions" && <Actions list={args.actions} />}
-			{pressed && <Actions list={pressed[PRESSED[args.gesture] ?? "actions"] ?? pressed.actions} />}
+			{pressed && <Actions list={pressed[PRESSED[args.gesture]]?.length ? pressed[PRESSED[args.gesture]] : pressed.actions} />}
 			{name === "configure_extension" && <Settings id={args.id} enabled={args.enabled} settings={args.settings} />}
 			{name === "show_message" && (
 				<p>

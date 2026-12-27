@@ -150,5 +150,11 @@
   "assistant.effort_medium": "Середнє",
   "assistant.effort_high": "Високе",
   "assistant.effort_xhigh": "Дуже високе",
-  "assistant.effort_max": "Максимальне"
+  "assistant.effort_max": "Максимальне",
+  "assistant.tokens": "Токени, використані цією розмовою",
+  "assistant.tokens_input": "Введення",
+  "assistant.tokens_cached": "Введення з кешу",
+  "assistant.tokens_output": "Виведення",
+  "assistant.tokens_hint": "Токени з кешу не входять до введення. Сервіси беруть за них менше.",
+  "assistant.tokens_none": "Поки нічого не підраховано. Деякі сервіси не повідомляють про використання."
 }

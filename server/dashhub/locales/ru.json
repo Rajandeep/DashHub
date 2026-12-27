@@ -1225,6 +1225,7 @@
   "core.assistant_no_dictation": "Модель для диктовки не установлена.",
   "core.assistant_no_space": "На диске недостаточно места для этой модели.",
   "core.assistant_other_account": "Это не тот аккаунт ChatGPT, который знает DashHub. Чтобы сменить аккаунт, выберите «Использовать другой аккаунт».",
+  "core.assistant_outdated": "Вы изменили это, пока карточка ждала ответа. ИИ ничего не изменил.",
   "core.assistant_plan_limit": "Вы достигли лимита использования своей подписки ChatGPT.",
   "core.assistant_plan_not_shared": "DashHub нужно ваше разрешение, чтобы использовать подписку ChatGPT. Войдите снова и разрешите доступ.",
   "core.assistant_provider_said": "Сервис ИИ вернул ошибку: {message}",

@@ -1,7 +1,7 @@
 import { signal } from "@preact/signals";
 import { t } from "../core/i18n";
 import { api, deck, deckRev, say, type Deck } from "../core/store";
-import { adopt, currentPage, saved, selected } from "./model";
+import { adopt, currentPage, saved, selected, showAdded } from "./model";
 
 const BASE = "/api/admin/assistant";
 
@@ -31,11 +31,14 @@ export type Entry =
 	| { kind: "text"; text: string }
 	| Step
 	| { kind: "error"; message: string; action?: "settings" | "usage" | null }
-	| { kind: "changed"; deck: Deck };
+	| { kind: "changed"; deck: Deck | null };
 
 export const status = signal<AssistantStatus | null>(null);
 export const limits = signal<Limits>({});
 export const entries = signal<Entry[]>([]);
+export type Tokens = { input: number; cached: number; output: number };
+/** What this conversation used, as the service counts it. */
+export const tokens = signal<Tokens | null>(null);
 export const running = signal(false);
 export const open = signal(false);
 
@@ -90,7 +93,8 @@ function onEvent(event: Record<string, any>) {
 		// A server may use the same id again in its next answer, so only a step still open is replaced.
 		const at = all.map((e) => e.kind === "step" && e.id === step.id && isOpen(e)).lastIndexOf(true);
 		entries.value = at < 0 ? [...all, step] : all.map((e, i) => (i === at ? step : e));
-	} else if (event.type === "error") push({ kind: "error", message: event.message, action: event.action });
+	} else if (event.type === "usage") tokens.value = { input: event.input, cached: event.cached, output: event.output };
+	else if (event.type === "error") push({ kind: "error", message: event.message, action: event.action });
 }
 
 async function* lines(res: Response) {
@@ -107,14 +111,27 @@ async function* lines(res: Response) {
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+// Cleared once the PC has the first question: until then it may still hold the conversation before.
+let fresh = true;
+
 export async function send(text: string) {
 	if (running.value || !text.trim() || !deck.value) return;
 	running.value = true;
-	const fresh = !entries.value.length;
+	let unfollow = () => {};
 	push({ kind: "me", text: text.trim() });
 	try {
 		if (!(await saved())) return void push({ kind: "error", message: t("editor.not_saved") });
 		const before = deck.value;
+		let last = before,
+			made = false,
+			own = false;
+		// The owner can edit while the AI works: their changes stay undo steps of their own.
+		unfollow = deck.subscribe((now) => {
+			if (!now || now === last) return;
+			own = adopt(last, own);
+			made ||= own;
+			last = now;
+		});
 		let rev: string | undefined;
 		try {
 			const res = await fetch(`${BASE}/chat`, {
@@ -123,6 +140,7 @@ export async function send(text: string) {
 				body: JSON.stringify({ text, page: currentPage()?.id, selected: selected.value, fresh }),
 			});
 			if (!res.ok) throw new Error((await res.text()) || t("hub.error_status", { status: res.status }));
+			fresh = false;
 			for await (const event of lines(res)) {
 				if (event.type === "done" && event.changed) rev = event.rev;
 				else onEvent(event);
@@ -132,8 +150,12 @@ export async function send(text: string) {
 		}
 		// The pages arrive on another connection, a little before or after the end of the answer.
 		for (let i = 0; i < 20 && (rev ? deckRev.value !== rev : i < 3); i++) await pause(100);
-		if (adopt(before)) push({ kind: "changed", deck: deck.value });
+		if (made) {
+			showAdded(before);
+			push({ kind: "changed", deck: own ? deck.value : null });
+		}
 	} finally {
+		unfollow();
 		entries.value = entries.value.map((e) => (e.kind === "step" && isOpen(e) ? { ...e, state: "refused" } : e));
 		running.value = false;
 	}
@@ -142,4 +164,8 @@ export async function send(text: string) {
 export const stop = () => void api("POST", `${BASE}/stop`, {}).catch((e: Error) => say(e.message));
 export const answer = (id: string, yes: boolean) => void api("POST", `${BASE}/answer`, { id, yes }).catch((e: Error) => say(e.message));
 
-export const restart = () => (entries.value = []);
+export function restart() {
+	entries.value = [];
+	tokens.value = null;
+	fresh = true;
+}

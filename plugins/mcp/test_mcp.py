@@ -13,7 +13,7 @@ from aiohttp import web
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "server"))
 os.environ.setdefault("DASHHUB_DATA", tempfile.mkdtemp())
-from dashhub import deck_tools  # noqa: E402
+from dashhub import deck_tools, devices  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("mcp_plugin", HERE / "plugin.py")
 mcp = importlib.util.module_from_spec(spec)
@@ -89,11 +89,18 @@ class Host:
     def enabled(self, plugin):
         return plugin.id != "twitch"
 
+    def pinned_of(self, widget, device):
+        return widget.get("machine") or ""
+
+    def auto_of(self, device):
+        return "pc"
+
     def advance(self, widget):
         self.advanced.append(widget["id"])
 
     async def run(self, actions):
         self.ran.append(actions)
+        self.aim = devices.aim.get(), devices.pinned.get()
         return {"client": [{"do": "flow.page"}] if actions[0]["do"] == "flow.if" else [], "errors": ["Not available"] if actions[0]["do"] == "nope.fail" else []}
 
     async def set_control(self, widget, value):
@@ -208,7 +215,7 @@ async def main():
     assert host.http.asked == "http://127.0.0.1:4321/p/obs/scenes?of=A%20b"
     assert await call("get_options", of="obs.scene", field="mode") == ([{"value": "cut", "label": "Cut"}], False)
     assert (await call("get_options", of="obs", field="port"))[1] and (await call("get_options", of="obs.scene", field="nope"))[1]
-    assert [e["on"] for e in (await call("list_extensions"))[0]] == [True, True, False] and (await call("get_extension", id="obs"))[0]["values"] == {"port": 4455}
+    assert (await call("list_extensions"))[0] == {"on": {"obs": "OBS Studio", "windows": "Windows"}, "off": {"twitch": "Twitch"}} and (await call("get_extension", id="obs"))[0]["values"] == {"port": 4455}
 
     assert await call("press_button", id="a1") == ("Pressed Mute.", False) and host.ran[-1] == [{"do": "discord.mute"}]
     await call("press_button", id="a1", gesture="hold")
@@ -292,11 +299,33 @@ async def main():
     await call("update_widget", id=page["id"], changes={"html": "<b>2</b>"})
     assert "allow" not in code() and code()["denied"] == ["media.title"] and code()["shared"] is True
 
+    assert (await call("list_extensions", search="chat"))[0] == {"on": {}, "off": {"twitch": "Twitch: Chat."}} and await fails("list_extensions", search="nope")
+    # A widget whose extension is off now: what does not change is not checked again.
+    main = host.deck["pages"][0]
+    main["widgets"] = [{"id": "o1", "type": "button", "x": 0, "y": 0, "w": 2, "h": 2, "label": "Old", "machine": "pc:1", "actions": [{"do": "gone.x"}], "holdActions": [], "confirm": "pin"},
+                       {"id": "o2", "type": "gone.view", "x": 2, "y": 0, "w": 2, "h": 2}, {"id": "o3", "type": "html", "x": 4, "y": 0, "w": 4, "h": 4, "html": "<p>" + "x" * 5000},
+                       {"id": "o4", "type": "dial", "x": 8, "y": 9, "w": 2, "h": 1, "mode": "control", "control": "windows.volume"}]
+    main["layouts"] = {"pad": {"cols": 4, "rows": 3, "at": {}}}
+    assert (await call("update_widget", id="o1", changes={"label": "New"}))[0]["label"] == "New" and await fails("update_widget", id="o1", changes={"actions": [{"do": "gone.y"}]})
+    assert "own arrangement" in (await call("update_widget", id="o2", changes={"x": 14, "y": 0}))[0]["check"][0] and (await call("update_widget", id="o4", changes={"mode": "follow"}))[0]["mode"] == "follow"
+    assert await fails("press_button", id="o1"), "a key behind a PIN is the owner's"
+    await call("update_widget", id="o1", changes={"confirm": None})
+    assert (await call("press_button", id="o1", gesture="hold"))[0] == "Pressed New." and host.ran[-1] == [{"do": "gone.x"}] and host.aim == ("pc:1", "pc:1") and devices.aim.get() is None
+    page = (await call("get_page", page="Main"))[0]
+    code_widget = next(w for w in page["widgets"] if w["id"] == "o3")
+    assert "layouts" not in page and code_widget["html"] == deck_tools.FOLDED and len((await call("get_page", page="Main", widget="o3"))[0]["html"]) == 5003
+    assert await fails("add_widgets", page="Main", replace=True, widgets=[{"type": "html", "html": deck_tools.FOLDED}])
+    redone = (await call("add_widgets", page="Main", replace=True, widgets=[{"type": "dial", "x": 8, "y": 9}, code_widget]))[0]
+    assert "tell the owner" in redone["check"][-1] and "layouts" not in host.deck["pages"][0]
+    assert [(w["id"], w.get("control"), len(w.get("html", ""))) for w in host.deck["pages"][0]["widgets"]] == [("o4", "windows.volume", 0), ("o3", None, 5003)], "the dials and the long code stay"
+
     seq = (await call("save_sequence", name="Go live", actions=[{"do": "obs.scene"}]))[0]
     assert (await call("save_sequence", id=seq["id"], name="Live"))[0] == {**seq, "name": "Live"} and len(host.deck["sequences"]) == 1
     assert await fails("save_sequence", name="Empty") and await fails("save_sequence", id="zz", name="x") and await fails("save_sequence", name="x", actions=[{"do": "nope"}])
     auto = (await call("save_automation", name="Evening", trigger={"kind": "time", "at": "18:00"}, actions=[{"do": "obs.scene"}], only={"conds": [{"path": "system.cpu", "op": "<", "value": "5"}]}))[0]
     assert (await call("save_automation", id=auto["id"], enabled=False))[0]["enabled"] is False
+    assert "only" in auto and "only" not in (await call("save_automation", id=auto["id"], only={}))[0]
+    assert await fails("save_automation", id=auto["id"], trigger={"kind": "time", "at": "18:00", "days": "1"})
     for trigger in ({"kind": "time", "at": "25:00"}, {"kind": "interval", "every": 0}, {"kind": "when", "conds": []}, {"kind": "when", "conds": [{"path": "a", "op": "~"}]},
                     {"kind": "change"}, {"kind": "keys", "keys": " "}, {"kind": "vision"}, "time"):
         assert await fails("save_automation", name="Bad", trigger=trigger, actions=[{"do": "obs.scene"}])

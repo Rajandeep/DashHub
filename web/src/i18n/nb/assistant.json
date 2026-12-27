@@ -150,5 +150,11 @@
   "assistant.effort_medium": "Middels",
   "assistant.effort_high": "Høy",
   "assistant.effort_xhigh": "Svært høy",
-  "assistant.effort_max": "Maksimal"
+  "assistant.effort_max": "Maksimal",
+  "assistant.tokens": "Tokener brukt av denne samtalen",
+  "assistant.tokens_input": "Inndata",
+  "assistant.tokens_cached": "Inndata fra bufferen",
+  "assistant.tokens_output": "Utdata",
+  "assistant.tokens_hint": "Tokener fra bufferen telles ikke med i inndata. Tjenestene tar mindre betalt for dem.",
+  "assistant.tokens_none": "Ingenting er talt ennå. Noen tjenester oppgir ikke forbruket."
 }

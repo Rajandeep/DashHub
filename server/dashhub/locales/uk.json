@@ -1225,6 +1225,7 @@
   "core.assistant_no_dictation": "Модель для диктування не встановлено.",
   "core.assistant_no_space": "На диску недостатньо місця для цієї моделі.",
   "core.assistant_other_account": "Це не той обліковий запис ChatGPT, який знає DashHub. Щоб змінити його, виберіть «Використати інший обліковий запис».",
+  "core.assistant_outdated": "Ви змінили це, поки картка чекала. ШІ нічого не змінив.",
   "core.assistant_plan_limit": "Ви досягли ліміту використання своєї підписки ChatGPT.",
   "core.assistant_plan_not_shared": "DashHub потрібен ваш дозвіл, щоб використовувати підписку ChatGPT. Увійдіть знову й надайте доступ.",
   "core.assistant_provider_said": "Сервіс ШІ повернув помилку: {message}",

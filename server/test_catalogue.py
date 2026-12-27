@@ -477,7 +477,9 @@ async def examples():
     tools = deck_tools.DeckTools()
     tools.host, tools.undone, tools.saved, tools.notify, tools._level = host, [], None, mock.AsyncMock(), lambda: 2
     listed = await tools.tool_get_examples()
-    assert len(listed) > 100 and "mixer" not in listed and listed["focus"].startswith(en["core.tpl_focus"] + ": ")
+    assert len(listed) > 100 and "mixer" not in listed and listed["focus"] == en["core.tpl_focus"]
+    found = await tools.tool_get_examples(search="lyrics zzz")
+    assert found["lyrics"].startswith(en["core.tpl_lyrics"] + ": ") and len(found) < 20 and await tools.tool_get_examples(search="zzz") == listed
     host.actions, host.controls = ({f"{p.id}.{name}": meta for p in host.plugins.values() for name, meta in p.declared(kind).items()} for kind in ("action", "control"))
     ready = catalogue.Context(host, [])
     ready.ready = ready.ready | set(host.plugins)

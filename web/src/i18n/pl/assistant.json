@@ -150,5 +150,11 @@
   "assistant.effort_medium": "Średni",
   "assistant.effort_high": "Wysoki",
   "assistant.effort_xhigh": "Bardzo wysoki",
-  "assistant.effort_max": "Maksymalny"
+  "assistant.effort_max": "Maksymalny",
+  "assistant.tokens": "Tokeny zużyte w tej rozmowie",
+  "assistant.tokens_input": "Wejście",
+  "assistant.tokens_cached": "Wejście z pamięci podręcznej",
+  "assistant.tokens_output": "Wyjście",
+  "assistant.tokens_hint": "Tokeny z pamięci podręcznej nie są wliczane do wejścia. Usługi liczą za nie mniej.",
+  "assistant.tokens_none": "Jeszcze nic nie policzono. Niektóre usługi nie podają zużycia."
 }

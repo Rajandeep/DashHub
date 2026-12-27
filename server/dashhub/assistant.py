@@ -9,9 +9,9 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
-from . import deck, i18n
+from . import deck, i18n, tiles
 from .chatgpt import API, ChatGPT, SignInError
-from .deck_tools import GUIDE, SAVED, TOOLS, DeckTools, page_of, theme_of
+from .deck_tools import GUIDE, SAVED, TOOLS, DeckTools, folded, page_of, theme_of
 from .dictation import Dictation
 from .paths import read_json
 
@@ -30,6 +30,8 @@ USUAL_EFFORTS = ["low", "medium", "high"]
 MAX_ROUNDS = 40
 MAX_HISTORY = 160_000
 MAX_PAGE = 20_000
+MAX_FAILURES = 5
+REQUEST = "\n\nThe owner asks:\n"
 ANSWER_WAIT = 300
 # A model on this PC may read the whole prompt for minutes before its first word.
 TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=600)
@@ -38,11 +40,11 @@ READS = {spec["name"] for level, spec in TOOLS if level == "read"}
 # These only change the deck: they are tried on a copy first, so the owner sees the result before saying yes.
 TRIED = {"add_widgets", "update_widget", "remove_widget", "add_page", "update_page", "remove_page", "save_sequence", "save_automation", "save_profile", "remove_saved", "undo"}
 
-ROLE = """You are the assistant inside the DashHub editor, on the owner's PC. You change the deck for them with your tools: do what they ask, don't explain how they could do it. "This page" is the page open in the editor, given below.
+ROLE = """You are the assistant inside the DashHub editor, on the owner's PC. You change the deck for them with your tools: do what they ask, don't explain how they could do it. "This page" is the page open in the editor, given with each request.
 
 How to work:
 1. Understand the result they want. When the request is open ("redo this page"), choose a good result yourself. Ask one short question only when a wrong guess would cost them.
-2. Look up what you need and nothing more. Every device, scene, app, entity, action and icon comes from a tool answer or from the page below. Never invent one. Before you use a state path in a text, a gauge or a condition, check it with get_state. Before you build or redo a page, read the closest pages of get_examples.
+2. Look up what you need and nothing more. Every device, scene, app, entity, action and icon comes from a tool answer or from the open page. Never invent one. Before you use a state path in a text, a gauge or a condition, check it with get_state. Before you build or redo a page, read the closest pages of get_examples. The owner pays for what you read: call get_deck or get_page only for what the request does not already give, and give the long lists a search or an extension.
 3. Send complete changes in few calls: a whole page in one add_widgets, a whole automation in one save_automation. Give automations, sequences, profiles and pages a short clear name.
 4. Read each answer. On an error, fix the cause and send the call again, twice at most, then say what blocks you.
 5. Before you finish, compare the result with the request, and finish what is missing. Never say something is done when its call failed or was refused.
@@ -68,7 +70,10 @@ def changed(old, new):
     """What differs between two decks, for the card that shows it."""
     for kind in ("pages", *SAVED.values()):
         had, has = old.get(kind) or [], new.get(kind) or []
-        after = next((x for x in has if x not in had), None)
+        fresh = [x for x in has if x not in had]
+        known = [w for x in had for w in x.get("widgets") or []]
+        # A widget changed and sent to another page: the card shows the page it goes to.
+        after = max(fresh, key=lambda x: sum(w not in known for w in x.get("widgets") or []), default=None)
         before = next((x for x in had if (x["id"] == after["id"] if after else x not in has)), None)
         if after or before:
             return {"kind": kind, "before": before, "after": after}
@@ -99,6 +104,44 @@ def address(url):
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.query or parts.fragment:
         raise ValueError(i18n.t("core.assistant_bad_address"))
     return url.removesuffix("/chat/completions")
+
+
+def counted(usage):
+    """The tokens of one request: read, read from the cache, written. Every service names them its own way."""
+    def number(source, *names):
+        return next((source[n] for n in names if type(source.get(n)) is int), 0)
+
+    details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details") or {}
+    read = number(usage, "prompt_tokens", "input_tokens")
+    cached = min(read, number(details, "cached_tokens") or number(usage, "prompt_cache_hit_tokens"))
+    return {"input": read - cached, "cached": cached, "output": number(usage, "completion_tokens", "output_tokens")}
+
+
+def whole(parts):
+    """The thoughts of a model, put back together from the pieces of a stream."""
+    out = []
+    for part in parts:
+        last = out[-1] if out else {}
+        if last and part.get("type") in ("reasoning.text", "reasoning.summary") and all(part.get(k) == last.get(k) for k in ("type", "index")):
+            for key, value in part.items():
+                if value is not None:
+                    last[key] = (last.get(key) or "") + value if key in ("text", "summary") else value
+        else:
+            out.append({**part})
+    return out
+
+
+def readable(arguments):
+    """An answer cut in the middle of a call leaves half an object: sent back as it is, some services refuse the whole conversation."""
+    try:
+        return isinstance(json.loads(arguments), dict)
+    except ValueError:
+        return False
+
+
+def said_in(message):
+    content = message.get("content") if message.get("role") == "assistant" else None
+    return content if isinstance(content, str) else "".join(c.get("text") or "" for c in content or [])
 
 
 async def events(res):
@@ -150,7 +193,8 @@ class Assistant(DeckTools):
         self.cfg.setdefault("providers", {})
         self.dictation = Dictation(host.data)
         self._chatgpt = None
-        self.history, self.kind = [], None
+        self.thread, self.uncounted, self.failed = uuid.uuid4().hex, None, 0
+        self.forget()
         self.task, self.waiting = None, {}
 
     @property
@@ -254,7 +298,13 @@ class Assistant(DeckTools):
     # ---- A conversation ----
 
     def forget(self):
-        self.history, self.kind = [], None
+        self.history, self.kind, self.acted = [], None, False
+        self.used = {"input": 0, "cached": 0, "output": 0}
+
+    async def _count(self, usage, emit):
+        if isinstance(usage, dict):
+            self.used = {k: self.used[k] + n for k, n in counted(usage).items()}
+            await emit({"type": "usage", **self.used})
 
     async def stop(self):
         if self.task and not self.task.done():
@@ -295,29 +345,51 @@ class Assistant(DeckTools):
             # A question left without an answer: many models refuse two in a row.
             if self.history and self.history[-1].get("role") == "user":
                 self.history.pop()
+            self.acted = self.host.deck is not before
         await emit({"type": "done", "changed": self.host.deck is not before, "rev": deck.revision(self.host.deck)})
 
-    def _instructions(self, page, selected):
+    def _instructions(self):
+        """The same text at each request, so that services read it from their cache. What changes goes in _context."""
         on = [f"{p['id']} ({p['name']})" for p in self._catalog()]
         parts = [GUIDE, ROLE.format(language=i18n.LANGUAGES.get(i18n.current(), "English"), permission=AUTO if self._access() == "auto" else MANUAL), "Extensions that are on: " + ", ".join(on),
                  f"The theme of the screens, the style to follow: {json.dumps(theme_of(self.host.deck), ensure_ascii=False)}"]
+        return "\n\n".join(parts)
+
+    def _context(self, page, selected):
+        parts = ["Pages: " + ", ".join(f"{p['name']} ({p['id']})" for p in self.host.deck["pages"])]
         try:
-            shown = page_of(self.host.deck, page)
+            shown = folded(page_of(self.host.deck, page))
         except LookupError:
             shown = None
         if shown:
-            stored = json.dumps(shown, ensure_ascii=False)
+            stored = json.dumps(shown, ensure_ascii=False, separators=(",", ":"))
             parts.append(f"The page open in the editor: {stored}" if len(stored) <= MAX_PAGE
                          else f"The page open in the editor: {shown['name']} ({shown['id']}). It is large: read it with get_page.")
-            if any(w["id"] == selected for w in shown["widgets"]):
+            if any(w["id"] == selected for w in tiles.of(shown)):
                 parts.append(f"The widget selected on it: {selected}")
         return "\n\n".join(parts)
+
+    def _shorten(self):
+        """Keep only what was said in the exchanges that are over: each step pays again for the whole conversation. The last one
+        stays whole when it changed nothing: it may have ended on a question."""
+        starts, kept = [i for i, m in enumerate(self.history) if m.get("role") == "user"], []
+        for start, end in zip(starts, [*starts[1:], len(self.history)]):
+            first, *rest = self.history[start:end]
+            if end == len(self.history) and not self.acted:
+                kept += [first, *rest]
+            else:
+                kept += [{"role": "user", "content": first["content"].partition(REQUEST)[2] or first["content"]},
+                         {"role": "assistant", "content": "\n".join(filter(None, map(said_in, rest))) or "(No answer.)"}]
+        self.history = kept
 
     def _trim(self):
         """Forget the oldest exchanges, whole: a tool's answer without its call is refused."""
         sizes = [len(json.dumps(m, ensure_ascii=False)) for m in self.history]
         starts = [i for i, m in enumerate(self.history) if m.get("role") == "user"]
-        cut = next((i for i in starts if sum(sizes[i:]) <= MAX_HISTORY), starts[-1])
+        if sum(sizes) <= MAX_HISTORY:
+            return
+        # Well below the limit: cutting a little at each question would empty the cache each time.
+        cut = next((i for i in starts if sum(sizes[i:]) <= MAX_HISTORY / 2), len(self.history))
         self.history = self.history[cut:]
 
     async def _chat(self, text, emit, page, selected):
@@ -328,9 +400,14 @@ class Assistant(DeckTools):
         kind = name if name in RESPONSES else "completions"
         if self.kind != kind:
             self.history, self.kind = [], kind
-        self.history.append({"role": "user", "content": text})
+        self._shorten()
         self._trim()
-        instructions = self._instructions(page, selected)
+        context = self._context(page, selected)
+        last = next((m["content"] for m in reversed(self.history) if m.get("role") == "user"), "")
+        if last.startswith(context + REQUEST):
+            context = "The pages have not changed."
+        self.history.append({"role": "user", "content": context + REQUEST + text})
+        instructions, self.failed = self._instructions(), 0
         specs = [spec for _, spec in TOOLS]
         for _ in range(MAX_ROUNDS):
             calls = await talk(name, provider, instructions, specs, emit)
@@ -346,6 +423,8 @@ class Assistant(DeckTools):
                 for call, *_ in calls:
                     if call not in answered:
                         self._answered(call, "Stopped by the owner.")
+            if self.failed >= MAX_FAILURES:
+                break
         raise ProviderError(i18n.t("core.assistant_too_long"))
 
     def _answered(self, call, result):
@@ -358,20 +437,27 @@ class Assistant(DeckTools):
             if not isinstance(arguments, dict):
                 raise ValueError
         except ValueError:
+            self.failed += 1
             return "The arguments are not a JSON object. Send them again."
         step = {"type": "step", "id": call, "name": name, "args": arguments}
         if name not in READS and self._access() == "manual":
             problem, preview = await self._try(name, arguments)
             if problem:
+                self.failed += 1
                 await emit({**step, "state": "error", "message": problem[:300]})
                 return problem
+            seen = self.host.deck
             if not await self._agreed(call, {**step, "preview": preview}, emit):
                 await emit({**step, "state": "refused"})
                 return "The owner refused this call."
+            if self.host.deck is not seen and await self._outdated(name, arguments, preview, seen):
+                await emit({**step, "state": "error", "message": i18n.t("core.assistant_outdated")})
+                return "Nothing was changed: the owner edited this while the card waited for their yes. Read it again, then send a call that keeps their edit."
         await emit({**step, "state": "run"})
         before = self.host.deck
         result = await self._call(name, arguments)
         said = result["content"][0]["text"]
+        self.failed = self.failed + 1 if result.get("isError") else 0
         if result.get("isError"):
             await emit({**step, "state": "error", "message": said[:300]})
         else:
@@ -396,6 +482,13 @@ class Assistant(DeckTools):
             return str(e), None
         return None, None
 
+    async def _outdated(self, name, arguments, preview, seen):
+        """Whether the owner said yes to a card that no longer shows what would happen."""
+        if name not in TRIED:
+            return "id" in arguments and deck.find(seen, arguments["id"]) != deck.find(self.host.deck, arguments["id"])
+        problem, now = await self._try(name, arguments)
+        return bool(problem) or (now or {}).get("before") != (preview or {}).get("before")
+
     async def _agreed(self, call, step, emit):
         self.waiting[call] = asyncio.get_running_loop().create_future()
         try:
@@ -411,18 +504,31 @@ class Assistant(DeckTools):
                 "tools": [{"type": "function", "function": {"name": s["name"], "description": s["description"], "parameters": s["inputSchema"]}} for s in specs]}
         if provider["effort"]:
             body |= {"reasoning": {"effort": provider["effort"]}} if name == "openrouter" else {"reasoning_effort": provider["effort"]}
-        said, calls = "", []
+        if name == "openrouter":
+            body["session_id"] = self.thread
+            if provider["model"].lstrip("~").startswith("anthropic/"):
+                body["cache_control"] = {"type": "ephemeral"}
+        elif self.uncounted != provider["url"]:
+            body["stream_options"] = {"include_usage": True}
+        said, calls, usage, thoughts, thought = "", [], None, [], ""
         async with self.http.post(f"{provider['url']}/chat/completions", json=body, headers=await self._headers(name, provider),
                                   timeout=TIMEOUT, allow_redirects=False) as res:
             if res.status != 200:
-                raise await self._refused(res, name)
+                refused = await self._refused(res, name)
+                if "stream_options" not in body or "stream_options" not in str(refused):
+                    raise refused
+                self.uncounted = provider["url"]
+                return await self._completions(name, provider, instructions, specs, emit)
             async for event in events(res):
+                usage = event.get("usage") or usage
                 if event.get("error"):
                     raise ProviderError(i18n.t("core.assistant_provider_said", message=_text_of(json.dumps(event))[0]))
                 delta = ((event.get("choices") or [{}])[0]).get("delta") or {}
                 if delta.get("content"):
                     said += delta["content"]
                     await emit({"type": "text", "delta": delta["content"]})
+                thoughts += delta.get("reasoning_details") or []
+                thought += delta.get("reasoning_content") or ""
                 for part in delta.get("tool_calls") or []:
                     function, index = part.get("function") or {}, part.get("index")
                     known = next((c for c in calls if c["index"] == index), None) if index is not None else None if part.get("id") or not calls else calls[-1]
@@ -432,10 +538,13 @@ class Assistant(DeckTools):
                     known["name"] += function.get("name") or ""
                     given = function.get("arguments") or ""
                     known["arguments"] += given if isinstance(given, str) else json.dumps(given)
+        await self._count(usage, emit)
         if said or calls:
+            # Several models refuse the answer of a tool without the thoughts that led to the call.
+            kept = {"reasoning_details": whole(thoughts)} if thoughts else {"reasoning_content": thought} if thought else {}
             self.history.append({"role": "assistant", "content": said or None, **({"tool_calls": [
-                {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}} for c in calls]} if calls else {})})
-        else:
+                {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["arguments"] if readable(c["arguments"]) else "{}"}} for c in calls], **kept} if calls else {})})
+        elif self.history[-1]["role"] != "tool":
             raise ProviderError(i18n.t("core.assistant_unreadable"))
         return [(c["id"], c["name"], c["arguments"]) for c in calls]
 
@@ -443,7 +552,9 @@ class Assistant(DeckTools):
         tools = [{"type": "function", "name": s["name"], "description": s["description"], "parameters": s["inputSchema"], "strict": False} for s in specs]
         if name == "chatgpt":
             tools = [{"type": "namespace", "name": "dashhub", "description": "Read and change the owner's DashHub deck.", "tools": tools}]
-        body = {"model": provider["model"], "store": False, "stream": True, "instructions": instructions, "input": self.history, "tools": tools,
+        body = {"model": provider["model"], "store": False, "stream": True, "tools": tools, "prompt_cache_key": self.thread,
+                # Not in `instructions`: OpenAI bills those in full at every request. https://developers.openai.com/api/docs/guides/prompt-caching
+                "input": [{"role": "developer", "content": instructions}, *self.history],
                 **({"reasoning": {"effort": provider["effort"]}} if provider["effort"] else {})}
         items, finished = [], False
         async with self.http.post(f"{provider['url']}/responses", json=body, headers=await self._headers(name, provider),
@@ -454,6 +565,8 @@ class Assistant(DeckTools):
                 raise await self._refused(res, name)
             async for event in events(res):
                 kind = event.get("type")
+                if kind in ("response.completed", "response.failed", "response.incomplete"):
+                    await self._count((event.get("response") or {}).get("usage"), emit)
                 if kind == "response.output_text.delta":
                     await emit({"type": "text", "delta": event["delta"]})
                 elif kind == "response.output_item.done":

@@ -1225,6 +1225,7 @@
   "core.assistant_no_dictation": "Dikteringsmodellen er ikke installert.",
   "core.assistant_no_space": "Det er ikke nok ledig diskplass til denne modellen.",
   "core.assistant_other_account": "Dette er ikke ChatGPT-kontoen DashHub kjenner. Velg Bruk en annen konto for å bytte konto.",
+  "core.assistant_outdated": "Du endret dette mens kortet ventet. AI-en endret ingenting.",
   "core.assistant_plan_limit": "Du har nådd bruksgrensen for ChatGPT-abonnementet ditt.",
   "core.assistant_plan_not_shared": "DashHub trenger tillatelse til å bruke ChatGPT-abonnementet ditt. Logg på igjen og godta det.",
   "core.assistant_provider_said": "AI-tjenesten svarte med en feil: {message}",

@@ -1225,6 +1225,7 @@
   "core.assistant_no_dictation": "音声入力モデルがインストールされていません。",
   "core.assistant_no_space": "このモデルを保存するディスクの空き容量が足りません。",
   "core.assistant_other_account": "DashHub に登録されている ChatGPT アカウントと異なります。アカウントを変更するには「別のアカウントを使う」を選んでください。",
+  "core.assistant_outdated": "カードの確認待ちの間に、ここが変更されました。AIは何も変更していません。",
   "core.assistant_plan_limit": "ChatGPT プランの使用上限に達しました。",
   "core.assistant_plan_not_shared": "DashHub が ChatGPT プランを使うには許可が必要です。もう一度サインインして許可してください。",
   "core.assistant_provider_said": "AI サービスがエラーを返しました: {message}",

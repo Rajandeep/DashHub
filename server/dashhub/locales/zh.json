@@ -1225,6 +1225,7 @@
   "core.assistant_no_dictation": "未安装语音输入模型。",
   "core.assistant_no_space": "磁盘可用空间不足，无法存放此模型。",
   "core.assistant_other_account": "这不是 DashHub 已登记的 ChatGPT 账户。要更换账户，请选择“使用其他账户”。",
+  "core.assistant_outdated": "卡片等待期间你更改了此内容。AI 未做任何更改。",
   "core.assistant_plan_limit": "你的 ChatGPT 套餐已达到用量上限。",
   "core.assistant_plan_not_shared": "DashHub 需要你的许可才能使用你的 ChatGPT 套餐。请重新登录并允许。",
   "core.assistant_provider_said": "AI 服务返回了错误：{message}",

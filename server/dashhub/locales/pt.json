@@ -1225,6 +1225,7 @@
   "core.assistant_no_dictation": "O modelo de ditado não está instalado.",
   "core.assistant_no_space": "Não há espaço livre suficiente no disco para este modelo.",
   "core.assistant_other_account": "Esta não é a conta do ChatGPT que o DashHub conhece. Para trocar de conta, escolha Usar outra conta.",
+  "core.assistant_outdated": "Você alterou isto enquanto o cartão esperava. A IA não mudou nada.",
   "core.assistant_plan_limit": "Você atingiu o limite de uso do seu plano do ChatGPT.",
   "core.assistant_plan_not_shared": "O DashHub precisa da sua permissão para usar seu plano do ChatGPT. Entre de novo e permita.",
   "core.assistant_provider_said": "O serviço de IA respondeu com um erro: {message}",

@@ -150,5 +150,11 @@
   "assistant.effort_medium": "Sedang",
   "assistant.effort_high": "Tinggi",
   "assistant.effort_xhigh": "Sangat tinggi",
-  "assistant.effort_max": "Maksimum"
+  "assistant.effort_max": "Maksimum",
+  "assistant.tokens": "Token yang dipakai percakapan ini",
+  "assistant.tokens_input": "Masukan",
+  "assistant.tokens_cached": "Masukan dari cache",
+  "assistant.tokens_output": "Keluaran",
+  "assistant.tokens_hint": "Token dari cache tidak dihitung dalam masukan. Layanan mengenakan biaya lebih murah untuknya.",
+  "assistant.tokens_none": "Belum ada yang dihitung. Beberapa layanan tidak memberi tahu jumlah pemakaian."
 }

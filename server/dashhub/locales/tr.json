@@ -1225,6 +1225,7 @@
   "core.assistant_no_dictation": "Dikte modeli yüklü değil.",
   "core.assistant_no_space": "Diskte bu model için yeterli boş alan yok.",
   "core.assistant_other_account": "Bu, DashHub'ın tanıdığı ChatGPT hesabı değil. Hesap değiştirmek için Başka bir hesap kullan seçeneğini seç.",
+  "core.assistant_outdated": "Kart beklerken bunu değiştirdin. YZ hiçbir şeyi değiştirmedi.",
   "core.assistant_plan_limit": "ChatGPT planının kullanım sınırına ulaştın.",
   "core.assistant_plan_not_shared": "DashHub'ın ChatGPT planını kullanmak için iznine ihtiyacı var. Yeniden oturum aç ve izin ver.",
   "core.assistant_provider_said": "Yapay zekâ hizmeti bir hatayla yanıt verdi: {message}",

@@ -1225,6 +1225,7 @@
   "core.assistant_no_dictation": "The dictation model isn't installed.",
   "core.assistant_no_space": "There isn't enough free disk space for this model.",
   "core.assistant_other_account": "This is not the ChatGPT account DashHub knows. To change accounts, choose Use another account.",
+  "core.assistant_outdated": "You changed this while the card was waiting. The AI changed nothing.",
   "core.assistant_plan_limit": "You reached the usage limit of your ChatGPT plan.",
   "core.assistant_plan_not_shared": "DashHub needs your permission to use your ChatGPT plan. Sign in again and allow it.",
   "core.assistant_provider_said": "The AI service answered with an error: {message}",

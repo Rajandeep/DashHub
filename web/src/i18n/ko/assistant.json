@@ -150,5 +150,11 @@
   "assistant.effort_medium": "보통",
   "assistant.effort_high": "높음",
   "assistant.effort_xhigh": "매우 높음",
-  "assistant.effort_max": "최대"
+  "assistant.effort_max": "최대",
+  "assistant.tokens": "이 대화에서 사용한 토큰",
+  "assistant.tokens_input": "입력",
+  "assistant.tokens_cached": "캐시에서 읽은 입력",
+  "assistant.tokens_output": "출력",
+  "assistant.tokens_hint": "캐시의 토큰은 입력에 포함되지 않아요. 서비스에서 더 저렴하게 청구해요.",
+  "assistant.tokens_none": "아직 집계된 내용이 없어요. 사용량을 알려 주지 않는 서비스도 있어요."
 }

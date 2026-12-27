@@ -150,5 +150,11 @@
   "assistant.effort_medium": "中",
   "assistant.effort_high": "高",
   "assistant.effort_xhigh": "很高",
-  "assistant.effort_max": "最高"
+  "assistant.effort_max": "最高",
+  "assistant.tokens": "此对话使用的 token",
+  "assistant.tokens_input": "输入",
+  "assistant.tokens_cached": "来自缓存的输入",
+  "assistant.tokens_output": "输出",
+  "assistant.tokens_hint": "缓存中的 token 不计入输入，服务对其收费更低。",
+  "assistant.tokens_none": "暂无统计。有些服务不提供用量信息。"
 }

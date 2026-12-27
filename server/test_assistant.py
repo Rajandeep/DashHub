@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import copy
 import hashlib
 import json
 import os
@@ -106,6 +107,8 @@ async def ask(client, text, on_ask=None, **more):
         async for line in res.content:
             seen.append(json.loads(line))
             if seen[-1].get("state") == "ask" and on_ask is not None:
+                if callable(on_ask):
+                    on_ask = on_ask()
                 assert (await client.post("/api/admin/assistant/answer", json={"id": seen[-1]["id"], "yes": on_ask})).status == 200
     return seen
 
@@ -144,6 +147,28 @@ async def talk(host, assistant, client, provider, base):
     shown = seen[0]["preview"]
     assert shown["kind"] == "pages" and [w["type"] for w in shown["before"]["widgets"]] == ["clock"] and [w["type"] for w in shown["after"]["widgets"]] == ["text"]
     assert "waits for the owner's yes" in provider.asked[-1][1]["messages"][0]["content"]
+    def edited(own):
+        def edit():
+            cfg = copy.deepcopy(host.deck)
+            if own:
+                cfg["pages"][0]["widgets"] = []
+            else:
+                cfg["pages"].append({"id": "p9", "name": "Mine", "widgets": []})
+            host.set_deck(cfg)
+            return True
+        return edit
+
+    for own in (False, True):
+        host.deck = first
+        provider.answers = [calls(("update_widget", {"id": "w1", "changes": {"x": 6}})), says("ok")]
+        seen = [e["state"] for e in await ask(client, "Move it", on_ask=edited(own)) if e["type"] == "step"]
+        assert seen == (["ask", "error"] if own else ["ask", "run", "done"]), "a yes is worth nothing once the owner changed what the card shows"
+    assert host.deck["pages"][0]["widgets"] == [] and "Nothing was changed" in provider.asked[-1][1]["messages"][-1]["content"]
+    host.deck = first
+    assistant.undone.clear()
+    provider.answers = [[{"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c0", "function": {"name": "add_page", "arguments": '{"name": "Cu'}}]}}]}], says("ok")]
+    await ask(client, "Cut", on_ask=True)
+    assert host.deck is first and provider.asked[-1][1]["messages"][-2]["tool_calls"][0]["function"]["arguments"] == "{}", "half an argument is not sent back"
     provider.answers = [calls(("add_page", {"name": "Asked"})), says("ok")]
     await ask(client, "A page", on_ask=True)
     provider.answers = [calls(("undo", {})), says("ok")]
@@ -155,8 +180,8 @@ async def talk(host, assistant, client, provider, base):
     seen = await ask(client, "Redo this page", selected="w1", fresh=True)
     assert [w["type"] for w in host.deck["pages"][0]["widgets"]] == ["text"] and [p["name"] for p in host.deck["pages"]] == ["Main", "Two"]
     assert [(e["type"], e.get("state")) for e in seen] == [("step", "run"), ("step", "done"), ("step", "run"), ("step", "done"), *[("text", None)] * 4, ("done", None)] and seen[-1]["changed"]
-    system = provider.asked[-2][1]["messages"][0]
-    assert system["role"] == "system" and '"id": "w1"' in system["content"] and "The widget selected on it: w1" in system["content"]
+    system, asked = provider.asked[-2][1]["messages"]
+    assert system["role"] == "system" and '"id":"w1"' in asked["content"] and "The widget selected on it: w1" in asked["content"] and asked["content"].endswith("The owner asks:\nRedo this page")
     assert '{"name": "DashHub", "mode": "dark"' in system["content"], "the style to follow"
     roles = [m["role"] for m in provider.asked[-1][1]["messages"]]
     assert roles == ["system", "user", "assistant", "tool", "tool"] and "sk-secret" not in json.dumps(provider.asked[-1][1])
@@ -188,6 +213,8 @@ async def talk(host, assistant, client, provider, base):
     await asyncio.gather(waiting, return_exceptions=True)
     assert len(host.ran) == 1 and assistant.history[-1]["content"] == "Stopped by the owner." and not assistant.waiting
 
+    provider.answers = [says("Hi")]
+    await ask(client, "Hello", fresh=True)
     before = len(assistant.history)
     for answer in ((401, {"error": {"message": "bad key"}}), (404, {"error": "model not found"}), [{"error": {"message": "overloaded"}}], [{"choices": []}], ["nonsense"]):
         provider.answers = [answer]
@@ -199,10 +226,52 @@ async def talk(host, assistant, client, provider, base):
     assistant.history = [{"role": "user", "content": "x" * 100_000}, {"role": "assistant", "content": "a"}] * 3
     provider.answers = [says("Hi")]
     await ask(client, "Hello")
-    assert len(assistant.history) == 4 and assistant.history[0]["role"] == "user"
+    assert len(assistant.history) == 2 and assistant.history[0]["role"] == "user"
+    await sparing(host, assistant, client, provider, put)
 
     await put(url=f"{base}/other")
     assert not assistant.status()["providers"]["custom"]["key"], "a key never follows to another address"
+
+
+async def sparing(host, assistant, client, provider, put):
+    """What a conversation costs: a start that never changes, no lookup paid twice, and the count of all of it."""
+    spent = lambda read, cached, written: [{"choices": [], "usage": {"prompt_tokens": read, "completion_tokens": written, "prompt_tokens_details": {"cached_tokens": cached}}}]  # noqa: E731
+    sent = lambda: provider.asked[-1][1]  # noqa: E731
+    await put(access="auto")
+    provider.answers = [[*calls(("get_deck", {})), *spent(1000, 0, 20)], [*says("Which?"), *spent(1200, 1000, 5)]]
+    seen = await ask(client, "Help", fresh=True)
+    assert [e for e in seen if e["type"] == "usage"] == [{"type": "usage", "input": 1000, "cached": 0, "output": 20}, {"type": "usage", "input": 1200, "cached": 1000, "output": 25}]
+    first = sent()["messages"]
+    provider.answers = [calls(("add_page", {"name": "Spare"})), says("Done")]
+    await ask(client, "The first")
+    assert sent()["messages"][:4] == first and sent()["messages"][5]["content"] == "The pages have not changed.\n\nThe owner asks:\nThe first", "a question of the AI keeps what led to it"
+    provider.answers = [says("Hi")]
+    await ask(client, "Thanks")
+    system, *told, last = sent()["messages"]
+    assert system == first[0] and "Spare (" in last["content"], "the start stays the same while the pages change"
+    assert told == [{"role": "user", "content": "Help"}, {"role": "assistant", "content": "Which?"}, {"role": "user", "content": "The first"}, {"role": "assistant", "content": "Done"}]
+    assert assistant.used == {"input": 1200, "cached": 1000, "output": 25}
+
+    provider.answers = [calls(("get_page", {"page": f"none{n}"})) for n in range(9)]
+    seen = await ask(client, "Loop", fresh=True)
+    assert len(provider.answers) == 4 and seen[-2]["type"] == "error" and assistant.used["input"] == 0, "calls that keep failing stop"
+    provider.answers = [(400, {"error": {"message": "stream_options is not supported"}}), says("Hi"), says("Hi")]
+    assert (await ask(client, "Hi", fresh=True))[0]["type"] == "text" and "stream_options" not in sent()
+    await ask(client, "Hi")
+    assert "stream_options" not in sent() and not provider.answers
+
+    PROVIDERS["openrouter"]["url"] = PROVIDERS["custom"]["url"] or assistant.cfg["providers"]["custom"]["url"]
+    await put(provider="openrouter", key="k", model="anthropic/claude")
+    thoughts = [{"type": "reasoning.text", "index": 0, "text": "a", "signature": None}, {"type": "reasoning.text", "index": 0, "text": "b", "signature": "s"}, {"type": "reasoning.encrypted", "index": 1, "data": "x"}]
+    provider.answers = [[{"choices": [{"delta": {"reasoning_details": [t]}}]} for t in thoughts] + calls(("get_deck", {})), says("Hi")]
+    await ask(client, "Hi", fresh=True)
+    assert sent()["cache_control"] == {"type": "ephemeral"} and sent()["session_id"] == assistant.thread and "stream_options" not in sent()
+    assert sent()["messages"][2]["reasoning_details"] == [{"type": "reasoning.text", "index": 0, "text": "ab", "signature": "s"}, thoughts[2]]
+    await put(model="openai/gpt")
+    provider.answers = [says("Hi")]
+    await ask(client, "Hi")
+    assert "cache_control" not in sent()
+    await put(provider="custom", access="manual")
 
 
 async def plan(host, assistant, client, provider, base):
@@ -263,14 +332,17 @@ async def plan(host, assistant, client, provider, base):
         await client.put("/api/admin/assistant", json={"access": "auto", "model": "gpt-a", "effort": "low"})
         reasoning = {"type": "reasoning", "id": "r1", "encrypted_content": "zz"}
         call = {"type": "function_call", "name": "add_page", "namespace": "dashhub", "call_id": "k1", "arguments": '{"name": "Plan"}'}
-        done = lambda *items: [*({"type": "response.output_item.done", "item": i} for i in items), {"type": "response.completed"}]  # noqa: E731
+        paid = {"input_tokens": 50, "input_tokens_details": {"cached_tokens": 40}, "output_tokens": 7}
+        done = lambda *items: [*({"type": "response.output_item.done", "item": i} for i in items), {"type": "response.completed", "response": {"usage": paid}}]  # noqa: E731
         provider.answers = [done(reasoning, call), [{"type": "response.output_text.delta", "delta": "Done"}, *done({"type": "message", "role": "assistant", "content": []})]]
         assistant.chatgpt.saved["expires_at"] = 0
         tokens[:] = [(200, {"access_token": "at2", "refresh_token": "rt2", "expires_in": 3600})]
         seen = await ask(client, "A page")
         assert host.deck["pages"][-1]["name"] == "Plan" and seen[-1]["changed"] and form[-1]["refresh_token"] == "rt1" and assistant.chatgpt.saved["refresh_token"] == "rt2"
         auth, body = provider.asked[-1]
-        assert auth == "Bearer at2" and body["store"] is False and body["input"][1:3] == [reasoning, call] and body["input"][3]["type"] == "function_call_output"
+        assert auth == "Bearer at2" and body["store"] is False and body["input"][2:4] == [reasoning, call] and body["input"][4]["type"] == "function_call_output"
+        assert body["input"][0]["role"] == "developer" and "instructions" not in body and body["prompt_cache_key"] == assistant.thread
+        assert [e for e in seen if e["type"] == "usage"][-1] == {"type": "usage", "input": 20, "cached": 80, "output": 14}
         assert body["model"] == "gpt-a" and body["reasoning"] == {"effort": "low"}
         assert body["tools"][0]["type"] == "namespace" and all(t["strict"] is False for t in body["tools"][0]["tools"]) and not any(i.get("role") == "system" for i in body["input"])
 
@@ -279,7 +351,7 @@ async def plan(host, assistant, client, provider, base):
         provider.answers = [[{"type": "response.failed", "response": {"error": {"code": "server_error", "message": "broken"}}}]]
         assert "broken" in (await ask(client, "More"))[0]["message"]
         provider.answers = [[{"type": "response.output_item.done", "item": call}]]
-        assert (await ask(client, "More"))[0]["type"] == "error" and host.deck["pages"][-1]["name"] == "Plan" and len(host.deck["pages"]) == 3, "a cut answer runs nothing"
+        assert (await ask(client, "More"))[0]["type"] == "error" and host.deck["pages"][-1]["name"] == "Plan" and len(host.deck["pages"]) == 4, "a cut answer runs nothing"
 
         usage = lambda: client.get("/api/admin/assistant/chatgpt/usage")  # noqa: E731
         soon, account = int(time.time()) + 900, {"email": "A@b.c"}

@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { t } from "../core/i18n";
+import { locale, t } from "../core/i18n";
 import { Icon } from "../core/icons";
 import { deck, enabledPlugins, plugins, say } from "../core/store";
 import { Markdown } from "../widgets/Markdown";
-import { configure, entries, installDictation, loadStatus, open, restart, running, send, status, stop, type Access, type Entry, type Step } from "./assistantState";
+import { configure, entries, installDictation, loadStatus, open, restart, running, send, status, stop, tokens, type Access, type Entry, type Step } from "./assistantState";
 import { DictationProgress, ModelPick, PlanLimits, sizeText, USAGE, useFresh } from "./AssistantSettings";
 import { currentPage, findWidget, selected, showPanel, undo } from "./model";
 import { isSaved, Proposal, Saved, widgetName } from "./Proposal";
 import { reopen, settingsJump } from "./Settings";
-import { Modal, Select } from "./ui";
+import { HoverInfo, Modal, Select } from "./ui";
 import { useDictation } from "./useDictation";
 
 const STEPS: Record<string, string> = {
@@ -238,6 +238,30 @@ function Composer() {
 	);
 }
 
+function TokenInfo() {
+	const used = tokens.value;
+	return (
+		<HoverInfo label={t("assistant.tokens")}>
+			<strong>{t("assistant.tokens")}</strong>
+			{used ? (
+				<>
+					<dl class="assist-tokens">
+						{(["input", "cached", "output"] as const).map((kind) => (
+							<div key={kind}>
+								<dt>{t(`assistant.tokens_${kind}`)}</dt>
+								<dd>{used[kind].toLocaleString(locale())}</dd>
+							</div>
+						))}
+					</dl>
+					<p class="hint">{t("assistant.tokens_hint")}</p>
+				</>
+			) : (
+				<p class="hint">{t("assistant.tokens_none")}</p>
+			)}
+		</HoverInfo>
+	);
+}
+
 function Panel() {
 	const log = useRef<HTMLDivElement>(null);
 	const stuck = useRef(true);
@@ -276,6 +300,7 @@ function Panel() {
 					{t("assistant.title")}
 					{about && <span class="hint">{about}</span>}
 				</h2>
+				{entries.value.length > 0 && <TokenInfo />}
 				<button type="button" class="mini" disabled={running.value || !entries.value.length} aria-label={t("assistant.restart")} title={t("assistant.restart")} onClick={restart}>
 					<Icon name="plus" size={16} />
 				</button>

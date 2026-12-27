@@ -150,5 +150,11 @@
   "assistant.effort_medium": "中",
   "assistant.effort_high": "高",
   "assistant.effort_xhigh": "とても高い",
-  "assistant.effort_max": "最大"
+  "assistant.effort_max": "最大",
+  "assistant.tokens": "この会話で使ったトークン",
+  "assistant.tokens_input": "入力",
+  "assistant.tokens_cached": "キャッシュからの入力",
+  "assistant.tokens_output": "出力",
+  "assistant.tokens_hint": "キャッシュのトークンは入力に含まれません。サービスでの料金は安くなります。",
+  "assistant.tokens_none": "まだ記録がありません。使用量を知らせないサービスもあります。"
 }

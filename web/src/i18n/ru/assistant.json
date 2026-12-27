@@ -150,5 +150,11 @@
   "assistant.effort_medium": "Среднее",
   "assistant.effort_high": "Высокое",
   "assistant.effort_xhigh": "Очень высокое",
-  "assistant.effort_max": "Максимальное"
+  "assistant.effort_max": "Максимальное",
+  "assistant.tokens": "Токены, потраченные на этот разговор",
+  "assistant.tokens_input": "Ввод",
+  "assistant.tokens_cached": "Ввод из кэша",
+  "assistant.tokens_output": "Вывод",
+  "assistant.tokens_hint": "Токены из кэша не входят в число токенов ввода. Сервисы берут за них меньше.",
+  "assistant.tokens_none": "Пока ничего не подсчитано. Некоторые сервисы не сообщают расход."
 }

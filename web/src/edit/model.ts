@@ -160,7 +160,8 @@ export function mutate(change: (draft: Deck) => void, apart = false) {
 	change(draft);
 	seatDials(draft);
 	if (moving.item) Object.assign(draft, without(draft, moving.item));
-	known = deck.value = draft;
+	known = draft;
+	deck.value = draft;
 	count();
 	scheduleSave();
 }
@@ -169,7 +170,8 @@ function step(from: Deck[], to: Deck[]) {
 	if (deck.value !== known) past.length = future.length = 0;
 	if (!deck.value || !from.length) return (count(), false);
 	to.push(deck.value);
-	known = deck.value = from.pop()!;
+	known = from.pop()!;
+	deck.value = known;
 	stamp = 0;
 	if (!findWidget(known, selected.value)) selected.value = null;
 	pageIndex.value = Math.min(pageIndex.value, known.pages.length - 1);
@@ -177,20 +179,24 @@ function step(from: Deck[], to: Deck[]) {
 	scheduleSave();
 	return true;
 }
-/** Makes one undo step of what the server changed by itself since `before`, and shows the page it added. */
-export function adopt(before: Deck) {
+/** Makes an undo step of what the server changed by itself since `before`. With `same`, it joins the step before it. */
+export function adopt(before: Deck, same = false) {
 	const now = deck.value;
 	if (!now || now === before || now === known) return false;
 	if (before !== known) past.length = 0;
-	past.push(before);
+	if (before !== known || !same) past.push(before);
+	if (past.length > STEPS) past.shift();
 	future.length = 0;
 	known = now;
 	stamp = 0;
-	const added = now.pages.findIndex((p) => onSurface(p) && !before.pages.some((x) => x.id === p.id));
-	pageIndex.value = added >= 0 ? added : Math.min(pageIndex.value, now.pages.length - 1);
+	pageIndex.value = Math.min(pageIndex.value, now.pages.length - 1);
 	if (!findWidget(now, selected.value)) selected.value = null;
 	count();
 	return true;
+}
+export function showAdded(before: Deck) {
+	const added = deck.value!.pages.findIndex((p) => onSurface(p) && !before.pages.some((x) => x.id === p.id));
+	if (added >= 0) pageIndex.value = added;
 }
 export const undo = () => step(past, future);
 export const redo = () => step(future, past);

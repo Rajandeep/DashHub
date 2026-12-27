@@ -150,5 +150,11 @@
   "assistant.effort_medium": "Orta",
   "assistant.effort_high": "Yüksek",
   "assistant.effort_xhigh": "Çok yüksek",
-  "assistant.effort_max": "En yüksek"
+  "assistant.effort_max": "En yüksek",
+  "assistant.tokens": "Bu konuşmanın kullandığı token sayısı",
+  "assistant.tokens_input": "Girdi",
+  "assistant.tokens_cached": "Önbellekten gelen girdi",
+  "assistant.tokens_output": "Çıktı",
+  "assistant.tokens_hint": "Önbellekten gelen token'lar girdiye dahil değildir. Hizmetler bunlar için daha az ücret alır.",
+  "assistant.tokens_none": "Henüz sayılan bir şey yok. Bazı hizmetler kullanım miktarını bildirmez."
 }

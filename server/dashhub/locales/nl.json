@@ -1225,6 +1225,7 @@
   "core.assistant_no_dictation": "Het dicteermodel is niet geïnstalleerd.",
   "core.assistant_no_space": "Er is niet genoeg vrije schijfruimte voor dit model.",
   "core.assistant_other_account": "Dit is niet het ChatGPT-account dat DashHub kent. Kies Ander account gebruiken om van account te wisselen.",
+  "core.assistant_outdated": "Je hebt dit gewijzigd terwijl de kaart wachtte. De AI heeft niets gewijzigd.",
   "core.assistant_plan_limit": "Je hebt de gebruikslimiet van je ChatGPT-abonnement bereikt.",
   "core.assistant_plan_not_shared": "DashHub heeft je toestemming nodig om je ChatGPT-abonnement te gebruiken. Log opnieuw in en sta het toe.",
   "core.assistant_provider_said": "De AI-dienst gaf een fout: {message}",

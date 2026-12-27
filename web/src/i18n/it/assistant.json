@@ -150,5 +150,11 @@
   "assistant.effort_medium": "Medio",
   "assistant.effort_high": "Alto",
   "assistant.effort_xhigh": "Molto alto",
-  "assistant.effort_max": "Massimo"
+  "assistant.effort_max": "Massimo",
+  "assistant.tokens": "Token usati da questa conversazione",
+  "assistant.tokens_input": "Ingresso",
+  "assistant.tokens_cached": "Ingresso dalla cache",
+  "assistant.tokens_output": "Uscita",
+  "assistant.tokens_hint": "I token della cache non sono contati nell'ingresso. I servizi li fanno pagare meno.",
+  "assistant.tokens_none": "Ancora nessun conteggio. Alcuni servizi non indicano quanto è stato usato."
 }

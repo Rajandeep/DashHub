@@ -1,5 +1,6 @@
 """What an AI may do with the deck: the same tools for the MCP extension and for the assistant of the editor."""
 import asyncio
+import contextlib
 import copy
 import json
 import re
@@ -8,12 +9,14 @@ from urllib.parse import quote
 
 import aiohttp
 
-from . import deck, tiles
+from . import deck, devices, tiles
 from .logic import OPS
 from .widget_code import COLOR, FETCHES
 
 LEVELS = ["read", "use", "full"]
 MAX_TEXT = 40_000
+MAX_HTML = 1500
+FOLDED = "(long code: get_page with this widget gives it)"
 PRESSES = {"tap": "actions", "hold": "holdActions", "double": "doubleActions"}
 REFUSED = (LookupError, ValueError, TypeError, AttributeError, PermissionError, RuntimeError, aiohttp.ClientError, asyncio.TimeoutError)
 SAVED = {"sequence": "sequences", "automation": "automations", "profile": "profiles"}
@@ -125,22 +128,23 @@ ACTIONS = {"type": "array", "items": {"type": "object"}, "description": 'Actions
 TOOLS = [
     tool("read", "get_deck", "The whole deck at a glance: pages, the widgets on each (id, type, label, place, what they run), variables, "
          "sequences and automations. Start here."),
-    tool("read", "get_page", "Every widget of one page with all its fields, as stored.", {"page": PAGE}, ["page"]),
+    tool("read", "get_page", "Every widget of one page with all its fields.", {"page": PAGE, "widget": text("Only this widget, in full, with its long code.")}, ["page"]),
     tool("read", "get_logic", "Every sequence, automation and profile with all its fields, as stored."),
     tool("read", "get_state", "Live state the deck shows, such as what is playing or whether the mic is muted. Without a path, lists the top-level keys.",
          {"path": text("A dotted path such as media.title or obs.streaming.")}),
-    tool("read", "list_actions", "The actions a button can run and the controls a slider can drive. Without arguments: every id with its name. "
-         "With search or extension: their params too.",
+    tool("read", "list_actions", "The actions a button can run and the controls a slider can drive. With search or extension: their ids and params. "
+         "Without arguments: every id with its name, a long list.",
          {"search": text("Words to look for in ids and names."), "extension": text("An extension id such as obs or media.")}),
     tool("read", "list_widget_types", "The widget types a page can hold. With an extension id: that extension's widgets with every field, "
          "plus its ready-made widgets you can pass to add_widgets as they are.", {"extension": text("An extension id.")}),
-    tool("read", "get_examples", "Ready-made pages designed by hand for this PC. Without an id: every id with what the page is for. With one: its widgets, as add_widgets takes them. "
-         "Read one before you build a page.", {"id": text("An id from the list.")}),
+    tool("read", "get_examples", "Ready-made pages designed by hand for this PC. With search: the ids of the closest ones and what each is for. With an id: its widgets, as add_widgets takes them. "
+         "Read one before you build a page.", {"search": text("Words such as music or stream. One that matches is enough."), "id": text("An id from the list.")}),
     tool("read", "get_options", "The values a param accepts right now (scenes, devices, apps, entities), for params marked options.",
          {"of": text("An action id, a control id, a widget type or an extension id (for its settings)."), "field": text("The param key."),
           "values": {"type": "object", "description": "Other params already chosen, when the list depends on them."},
           "search": text("Words to look for in the values, their names and their groups.")}, ["of", "field"]),
-    tool("read", "list_extensions", "Every extension: what it does, whether it is on, and its status line when something is wrong."),
+    tool("read", "list_extensions", "Every extension by name, on or off, with its status line when something is wrong. With search: what each one does too.",
+         {"search": text("Words to look for in names and descriptions.")}),
     tool("read", "get_extension", "One extension in detail: its settings and their current values. Secrets come back empty.",
          {"id": text("An extension id.")}, ["id"]),
     tool("use", "press_button", "Press a key of the deck as a finger would. Runs what the owner set on it.",
@@ -275,6 +279,27 @@ def where(cfg, wid):
     raise LookupError(f"No widget has the id {wid}. Call get_deck for the current ones.")
 
 
+def folded(page):
+    """A page as an AI reads it: without the arrangement of each screen, nor the long code of its Custom HTML widgets."""
+    def fold(widget):
+        out = {**widget, "html": FOLDED} if len(str(widget.get("html") or "")) > MAX_HTML else widget
+        return {**out, "children": [fold(child) for child in widget["children"]]} if widget.get("children") else out
+
+    return {**{k: v for k, v in page.items() if k != "layouts"}, "widgets": [fold(w) for w in page["widgets"]]}
+
+
+@contextlib.contextmanager
+def aimed(host, widget):
+    """A key pinned to another PC runs there, as when a finger presses it."""
+    pinned = host.pinned_of(widget, devices.acting.get())
+    marks = [(var, var.set(value)) for var, value in ((devices.pinned, pinned), (devices.aim, pinned or host.auto_of(devices.acting.get())))]
+    try:
+        yield
+    finally:
+        for var, mark in marks:
+            var.reset(mark)
+
+
 def page_of(cfg, ref):
     ref = str(ref or "").strip()
     found = [p for p in cfg["pages"] if p["id"] == ref] or [p for p in cfg["pages"] if p["name"].lower() == ref.lower()]
@@ -297,7 +322,7 @@ class DeckTools:
             if LEVELS.index(level) > self._level():
                 raise PermissionError(self.refusal)
             out = await getattr(self, f"tool_{name}")(**arguments)
-            out = out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)
+            out = out if isinstance(out, str) else json.dumps(out, ensure_ascii=False, separators=(",", ":"))
             return {"content": [{"type": "text", "text": out if len(out) <= self.max_text else out[:self.max_text] + " (cut: ask for less at once)"}]}
         except REFUSED as e:
             return {"content": [{"type": "text", "text": str(e) or type(e).__name__}], "isError": True}
@@ -333,8 +358,8 @@ class DeckTools:
                 "automations": [{"id": a["id"], "name": a.get("name"), "enabled": a.get("enabled")} for a in cfg.get("automations") or []],
                 "profiles": [{"id": p["id"], "name": p.get("name"), "pages": p.get("pages")} for p in cfg.get("profiles") or []]}
 
-    async def tool_get_page(self, page):
-        return page_of(self.host.deck, page)
+    async def tool_get_page(self, page, widget=None):
+        return where(self.host.deck, widget)[1] if widget else folded(page_of(self.host.deck, page))
 
     async def tool_get_logic(self):
         return {key: self.host.deck.get(key) or [] for key in SAVED.values()}
@@ -385,13 +410,16 @@ class DeckTools:
                             for w in p["widgets"]],
                 "ready_made": [x["widget"] for x in p["presets"] if not x.get("hidden") and isinstance(x.get("widget"), dict)]}
 
-    async def tool_get_examples(self, id=""):
+    async def tool_get_examples(self, id="", search=""):
         from . import catalogue
 
         ctx = catalogue.Context(self.host)
         pages = {t.id: t for t in catalogue.TEMPLATES if catalogue.offered(t, ctx)}
         if not id:
-            return {t.id: f"{ctx.label(t.name)}: {ctx.label(t.hint)}" for t in pages.values()}
+            words = str(search or "").lower().split()
+            about = {t.id: f"{ctx.label(t.name)}: {ctx.label(t.hint)}" for t in pages.values()}
+            found = {tid: said for tid, said in about.items() if words and any(word in f"{tid} {said}".lower() for word in words)}
+            return found or {t.id: ctx.label(t.name) for t in pages.values()}
         if id not in pages:
             raise LookupError(f"No example is called {id}. Call get_examples without an id for the list.")
         page, needs = catalogue.build(pages[id], ctx)
@@ -431,9 +459,15 @@ class DeckTools:
             return {"values": listed[:self.max_options], "more": f"{len(listed) - self.max_options} others: use search to narrow the list."}
         return listed
 
-    async def tool_list_extensions(self):
-        return [{"id": p["id"], "name": p["name"], "does": p["description"], "on": p["enabled"], **({"status": p["status"]} if p["status"] else {})}
-                for p in self.host.manifest(admin=True)["plugins"]]
+    async def tool_list_extensions(self, search=""):
+        words, out = str(search or "").lower().split(), {"on": {}, "off": {}}
+        for p in self.host.manifest(admin=True)["plugins"]:
+            about = f"{p['name']}: {p['description']}"
+            if all(word in f"{p['id']} {about}".lower() for word in words):
+                out["on" if p["enabled"] else "off"][p["id"]] = (about if words else p["name"]) + (f" (status: {p['status']})" if p["status"] else "")
+        if not any(out.values()):
+            raise LookupError("Nothing matches. Call list_extensions without a search for every name.")
+        return out
 
     async def tool_get_extension(self, id):
         p = self._extension(id)
@@ -449,18 +483,23 @@ class DeckTools:
         widget = deck.find(self.host.deck, id)
         if not widget:
             raise LookupError(f"No widget has the id {id}. Call get_deck for the current ones.")
-        chosen = widget.get(PRESSES.get(gesture, "actions")) or widget.get("actions")
-        if not chosen or widget.get("review"):
+        key = PRESSES.get(gesture, "actions")
+        key = key if widget.get(key) else "actions"
+        if not widget.get(key) or widget.get("review"):
             raise LookupError("This widget runs nothing on a press.")
+        if widget.get({"holdActions": "holdConfirm", "doubleActions": "doubleConfirm"}.get(key, "confirm")) == "pin":
+            raise PermissionError("This key asks for the owner's PIN: only they can press it.")
         if gesture == "tap" and widget.get("cycle"):
             self.host.advance(widget)
-        return self._ran(await self.host.run(chosen), f"Pressed {widget.get('label') or id}.")
+        with aimed(self.host, widget):
+            return self._ran(await self.host.run(widget[key]), f"Pressed {widget.get('label') or id}.")
 
     async def tool_set_slider(self, id, percent):
         widget = where(self.host.deck, id)[1]
         if widget.get("control") not in self.host.controls or widget.get("review"):
             raise LookupError("This widget is not a working slider.")
-        await self.host.set_control(deck.with_others(self.host.deck, id, widget), float(percent) / 100)
+        with aimed(self.host, widget):
+            await self.host.set_control(deck.with_others(self.host.deck, id, widget), float(percent) / 100)
         return f"Set to {round(float(percent))} %."
 
     async def tool_set_variable(self, name, value):
@@ -531,22 +570,28 @@ class DeckTools:
         if not isinstance(widget, dict):
             raise ValueError("A widget is an object with a type and its fields.")
         kind, wid = widget.get("type"), widget.get("id")
-        if kind not in sizes:
+        before = old.pop(wid, None) if isinstance(wid, str) else None
+        if kind not in sizes and not before:
             raise LookupError(f"No widget type is called {kind}. Call list_widget_types. Its extension may be off: see list_extensions.")
         if inside and kind == tiles.STACK:
             raise ValueError("A stack can't hold another stack.")
-        before = old.pop(wid, None) if isinstance(wid, str) else None
         widget = {**widget, "id": wid if before else deck.new_id()}
         before = before or {}
-        for key in PRESSES.values():
-            if key in widget:
-                self._known(widget[key])
-        held = widget.get("holdSlider")
-        for control in ([widget.get("control")] if kind == "slider" else []) + ([held.get("control") if isinstance(held, dict) else held] if held else []):
+        # Only what changes is checked: a key of an extension that is off can still be renamed or moved.
+        new = {k for k, v in widget.items() if v != before.get(k)}
+        for key in new & set(PRESSES.values()):
+            self._known(widget[key])
+        held = widget.get("holdSlider") if "holdSlider" in new else None
+        moved = kind == "slider" and (not before or "control" in new)
+        for control in ([widget.get("control")] if moved else []) + ([held.get("control") if isinstance(held, dict) else held] if held else []):
             if not self._exists("controls", control):
                 raise LookupError(f"No control is called {control}. list_actions marks the ones a slider can drive.")
         self._living(widget, before)
         if kind == "html":
+            if widget.get("html") == FOLDED:
+                if "html" not in before:
+                    raise ValueError("Send the code of this widget in full, or the id it has now.")
+                widget["html"] = before["html"]
             same = "html" in before and before["html"] == widget.get("html")
             kept = before if same else {"shared": True, **({"denied": before["denied"]} if "denied" in before else {})}
             widget = {**{k: v for k, v in widget.items() if k not in TRUST}, **{k: kept[k] for k in TRUST if k in kept}}
@@ -588,7 +633,7 @@ class DeckTools:
     def _ready(self, widget, page, sizes, old):
         widget = self._checked(widget, sizes, old)
         kind = widget["type"]
-        w, h = (int(widget.get(key, default)) for key, default in zip("wh", sizes[kind]))
+        w, h = (int(widget.get(key, default)) for key, default in zip("wh", sizes.get(kind, (2, 2))))
         spot = {"x": int(widget["x"]), "y": int(widget["y"])} if "x" in widget and "y" in widget else free(page, w, h)
         size = f"{page['cols'] * 2}x{page['rows'] * 2}"
         if not spot:
@@ -603,15 +648,20 @@ class DeckTools:
         if not isinstance(widgets, list) or not widgets:
             raise ValueError("widgets is a list with at least one widget.")
         cfg = copy.deepcopy(self.host.deck)
-        target, added, sizes, old = page_of(cfg, page), [], self._sizes(widgets), {}
+        target, added, sizes, old, arranged = page_of(cfg, page), [], self._sizes(widgets), {}, False
         if replace:
+            # The dials of a Stream Deck are always there, with their settings.
+            widgets = [w for w in widgets if not (isinstance(w, dict) and w.get("type") == "dial")]
             old = {w["id"]: w for w in tiles.of(target)}
-            target["widgets"] = []
+            target["widgets"] = [w for w in target["widgets"] if w["type"] == "dial"]
+            arranged = bool(target.pop("layouts", None))
         for widget in widgets:
             added.append(self._ready(widget, target, sizes, old))
             target["widgets"].append(added[-1])
         self._save(cfg)
         placed, notes = [{k: w[k] for k in ("id", "type", "label", "x", "y", "w", "h") if k in w} for w in added], self._notes(target, added)
+        if arranged:
+            notes.append("Some screens had their own arrangement of this page. It is gone with the old page: tell the owner.")
         return {"added": placed, "check": notes} if notes else placed
 
     async def tool_update_widget(self, id, changes, page=None):
@@ -635,6 +685,8 @@ class DeckTools:
             done = self._ready(merged, target, sizes, old)
             target["widgets"].append(done)
             notes = self._notes(target, [done])
+            if target.get("layouts") and {"x", "y", "w", "h"} & set(changes):
+                notes.append("Some screens have their own arrangement of this page: this widget does not move there.")
         self._save(cfg)
         return {**done, "check": notes} if notes else done
 
@@ -679,6 +731,9 @@ class DeckTools:
         kind = trigger.get("kind") if isinstance(trigger, dict) else None
         if kind not in TRIGGERS:
             raise ValueError(f"A trigger has a kind among {', '.join(TRIGGERS)}.")
+        days = trigger.get("days") or []
+        if not isinstance(days, list) or not all(type(d) is int and 1 <= d <= 7 for d in days):
+            raise ValueError("days is a list of numbers, 1 for Monday to 7 for Sunday.")
         if kind == "time" and not deck.HOUR.fullmatch(str(trigger.get("at"))):
             raise ValueError("A time trigger needs at, such as 18:05.")
         if kind == "interval" and not 1 <= float(trigger.get("every") or 0) <= 1440:
@@ -696,6 +751,8 @@ class DeckTools:
         if item is None:
             raise LookupError(f"No {kind} has the id {id}. Call get_logic for the current ones.")
         item.update({k: v for k, v in fields.items() if v is not None})
+        for key in [k for k, v in fields.items() if v == {}]:
+            del item[key]
         missing = [k for k in needed if not item.get(k)]
         if missing:
             raise ValueError(f"A new {kind} needs {' and '.join(missing)}.")
@@ -712,8 +769,12 @@ class DeckTools:
     async def tool_save_automation(self, id=None, name=None, trigger=None, actions=None, enabled=None, only=None, cooldown=None, also=None):
         if actions is not None:
             self._known(actions)
+        if also is not None and not isinstance(also, list):
+            raise ValueError("also is a list of triggers.")
         for start in [*([trigger] if trigger is not None else []), *(also or [])]:
             self._trigger(start)
+        if only is not None:
+            only = only if isinstance(only, dict) and only.get("conds") else {}
         if only:
             self._conds(only)
         return self._store("automation", id, {"name": name and str(name).strip()[:60], "trigger": trigger, "actions": actions, "only": only, "also": also,

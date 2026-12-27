@@ -1225,6 +1225,7 @@
   "core.assistant_no_dictation": "받아쓰기 모델이 설치되어 있지 않아요.",
   "core.assistant_no_space": "이 모델을 저장할 디스크 공간이 부족해요.",
   "core.assistant_other_account": "DashHub에 등록된 ChatGPT 계정이 아니에요. 계정을 바꾸려면 ‘다른 계정 사용’을 선택하세요.",
+  "core.assistant_outdated": "카드가 대기하는 동안 이 항목을 변경했어요. AI는 아무것도 변경하지 않았어요.",
   "core.assistant_plan_limit": "ChatGPT 요금제의 사용 한도에 도달했어요.",
   "core.assistant_plan_not_shared": "DashHub가 ChatGPT 요금제를 사용하려면 허용이 필요해요. 다시 로그인해서 허용하세요.",
   "core.assistant_provider_said": "AI 서비스에서 오류를 보냈어요: {message}",

@@ -150,5 +150,11 @@
   "assistant.effort_medium": "Mittel",
   "assistant.effort_high": "Hoch",
   "assistant.effort_xhigh": "Sehr hoch",
-  "assistant.effort_max": "Maximal"
+  "assistant.effort_max": "Maximal",
+  "assistant.tokens": "Von dieser Unterhaltung verbrauchte Tokens",
+  "assistant.tokens_input": "Eingabe",
+  "assistant.tokens_cached": "Eingabe aus dem Cache",
+  "assistant.tokens_output": "Ausgabe",
+  "assistant.tokens_hint": "Tokens aus dem Cache zählen nicht zur Eingabe. Die Dienste berechnen dafür weniger.",
+  "assistant.tokens_none": "Noch nichts gezählt. Manche Dienste geben den Verbrauch nicht an."
 }

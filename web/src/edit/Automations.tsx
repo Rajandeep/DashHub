@@ -218,9 +218,9 @@ function LimitStep({ a, onChange, vision }: { a: Automation; onChange: Edit; vis
 		<Step
 			icon="funnel"
 			title={t("automate.step_only_if")}
-			hint={a.only?.conds.length ? undefined : t("automate.only_if_hint")}
+			hint={a.only?.conds?.length ? undefined : t("automate.only_if_hint")}
 			aside={
-				a.only?.conds.length ? (
+				a.only?.conds?.length ? (
 					<button type="button" class="mini" aria-label={t("automate.remove_the_filter")} title={t("automate.remove_the_filter")} onClick={() => onChange({ ...a, only: undefined })}>
 						<Icon name="x" size={14} />
 					</button>

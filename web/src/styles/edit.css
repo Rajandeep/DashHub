@@ -15658,6 +15658,38 @@ button.sm-key:active {
 	width: 100%;
 }
 
+.hover-info {
+	display: contents;
+}
+
+.assist .info-pop {
+	right: 12px;
+	left: auto;
+	width: min(280px, calc(100vw - 24px));
+}
+
+.assist header .info-pop .hint {
+	margin: 0;
+	white-space: normal;
+}
+
+.assist-tokens {
+	display: grid;
+	gap: 4px;
+	margin: 8px 0;
+}
+
+.assist-tokens > div {
+	display: flex;
+	justify-content: space-between;
+	gap: 16px;
+}
+
+.assist-tokens dd {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
 .assist-limits {
 	display: flex;
 	flex-direction: column;

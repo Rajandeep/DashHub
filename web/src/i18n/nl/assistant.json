@@ -150,5 +150,11 @@
   "assistant.effort_medium": "Gemiddeld",
   "assistant.effort_high": "Hoog",
   "assistant.effort_xhigh": "Zeer hoog",
-  "assistant.effort_max": "Maximaal"
+  "assistant.effort_max": "Maximaal",
+  "assistant.tokens": "Tokens gebruikt door dit gesprek",
+  "assistant.tokens_input": "Invoer",
+  "assistant.tokens_cached": "Invoer uit de cache",
+  "assistant.tokens_output": "Uitvoer",
+  "assistant.tokens_hint": "Tokens uit de cache tellen niet mee bij de invoer. Diensten rekenen er minder voor.",
+  "assistant.tokens_none": "Nog niets geteld. Sommige diensten geven het verbruik niet door."
 }

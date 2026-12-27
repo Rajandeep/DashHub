@@ -1225,6 +1225,7 @@
   "core.assistant_no_dictation": "Das Diktiermodell ist nicht installiert.",
   "core.assistant_no_space": "Für dieses Modell ist nicht genug Speicherplatz frei.",
   "core.assistant_other_account": "Das ist nicht das ChatGPT-Konto, das DashHub kennt. Um das Konto zu wechseln, wähle „Anderes Konto verwenden“.",
+  "core.assistant_outdated": "Du hast das geändert, während die Karte gewartet hat. Die KI hat nichts geändert.",
   "core.assistant_plan_limit": "Du hast das Nutzungslimit deines ChatGPT-Abos erreicht.",
   "core.assistant_plan_not_shared": "DashHub braucht deine Erlaubnis, um dein ChatGPT-Abo zu nutzen. Melde dich noch einmal an und stimme zu.",
   "core.assistant_provider_said": "Der KI-Dienst hat einen Fehler gemeldet: {message}",

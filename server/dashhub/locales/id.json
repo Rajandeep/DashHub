@@ -1225,6 +1225,7 @@
   "core.assistant_no_dictation": "Model dikte belum terpasang.",
   "core.assistant_no_space": "Ruang disk kosong tidak cukup untuk model ini.",
   "core.assistant_other_account": "Ini bukan akun ChatGPT yang dikenal DashHub. Untuk mengganti akun, pilih Pakai akun lain.",
+  "core.assistant_outdated": "Anda mengubah ini saat kartu menunggu. AI tidak mengubah apa pun.",
   "core.assistant_plan_limit": "Anda sudah mencapai batas pemakaian paket ChatGPT Anda.",
   "core.assistant_plan_not_shared": "DashHub memerlukan izin Anda untuk memakai paket ChatGPT Anda. Masuk lagi dan izinkan.",
   "core.assistant_provider_said": "Layanan AI merespons dengan kesalahan: {message}",
