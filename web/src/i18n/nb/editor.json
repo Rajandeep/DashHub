@@ -800,5 +800,6 @@
   "editor.ai_open": "Åpne en fil",
   "editor.ai_no_code": "Det er ingen kode i denne teksten. Kopier hele kodeblokken AI-en skrev.",
   "editor.ai_cut": "Koden er avkuttet eller har en feil. Be AI-en sende hele på nytt.",
-  "editor.ai_not_loaded": "Prompten kunne ikke lastes inn. Last inn siden på nytt og prøv igjen."
+  "editor.ai_not_loaded": "Prompten kunne ikke lastes inn. Last inn siden på nytt og prøv igjen.",
+  "editor.catalogue_autos": "Slå på automatiseringene"
 }

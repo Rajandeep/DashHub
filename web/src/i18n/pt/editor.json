@@ -800,5 +800,6 @@
   "editor.ai_open": "Abrir um arquivo",
   "editor.ai_no_code": "Não há código neste texto. Copie todo o bloco de código que sua IA escreveu.",
   "editor.ai_cut": "Este código está cortado ou tem um erro. Peça à sua IA para enviar de novo por inteiro.",
-  "editor.ai_not_loaded": "Não foi possível carregar o prompt. Recarregue a página e tente de novo."
+  "editor.ai_not_loaded": "Não foi possível carregar o prompt. Recarregue a página e tente de novo.",
+  "editor.catalogue_autos": "Ativar as automações dele"
 }

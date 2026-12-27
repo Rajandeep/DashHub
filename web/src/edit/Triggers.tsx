@@ -40,6 +40,8 @@ export type Automation = {
 	tell?: Tell;
 	cooldown?: number;
 	review?: boolean;
+	/** Imported to be on, once what it holds is approved. */
+	onApproval?: boolean;
 };
 
 /** A card of the "what starts it" choice. "app" is a condition on the app in front. */

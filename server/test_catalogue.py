@@ -194,6 +194,9 @@ for pack in catalogue.PACKS:
     assert len(set(pack.pages) | set(pack.more)) >= 4, pack.id
     assert not set(pack.pages) & set(pack.more), pack.id
     assert all(t in catalogue.BY_ID for t in pack.pages + pack.more), pack.id
+templates_ts = (ROOT / "web/src/edit/templates.ts").read_text("utf-8")
+known = set(re.findall(r'\b(?:automation|sequence)\("(\w+)"', templates_ts))
+assert all(set(p.autos) <= known for p in catalogue.PACKS), [set(p.autos) - known for p in catalogue.PACKS if set(p.autos) - known]
 programs = {p.id: p for p in catalogue.PACKS if p.program}
 assert len(catalogue.PACKS) == 41 and len(programs) == 16
 assert len({app for p in programs.values() for app in p.apps}) == sum(len(p.apps) for p in programs.values()), "a program belongs to one profile"

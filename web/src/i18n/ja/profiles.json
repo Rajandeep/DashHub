@@ -24,7 +24,6 @@
 	"profiles.import_name": "{name} をインポート",
 	"profiles.n_pages_n_items": "{pages} ページ、{items} 個のアイテム",
 	"profiles.older_deck_file": "古いファイル形式",
-	"profiles.also_n_sequences_n_automations": "ほかに {s} 個のシーケンスと {a} 個のオートメーションがあります。オートメーションは一時停止状態で追加されます。",
 	"profiles.missing_extensions": "不足している拡張機能",
 	"profiles.missing_hint": "これらの拡張機能のアイテムは、拡張機能を追加するかオンにするまで使用不可と表示されます。",
 	"profiles.switched_off_until_you_check": "確認するまでオフ",
@@ -87,5 +86,10 @@
 	"profiles.nav_own": "このプロファイルには個別の設定があります。",
 	"profiles.nav_follows": "外観の設定に従います。",
 	"profiles.move_up": "上へ移動",
-	"profiles.move_down": "下へ移動"
+	"profiles.move_down": "下へ移動",
+	"profiles.automations_and_sequences": "オートメーションとシーケンス",
+	"profiles.automations_hint": "このプロファイルをエクスポートすると一緒に含まれます。表示中のプロファイルに関係なく、各オートメーションはそれぞれ自動で始まります。",
+	"profiles.add_automation": "オートメーションまたはシーケンスを追加",
+	"profiles.turn_on_automations": "このプロファイルのオートメーションをオンにする",
+	"profiles.sensitive_wait": "注意が必要なアクションを含むものは、承認されるまで待機します。"
 }

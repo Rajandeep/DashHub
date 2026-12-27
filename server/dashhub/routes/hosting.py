@@ -653,7 +653,9 @@ def _to_review(cfg):
     widgets = list(tiles.every(cfg))
     actions = [a for w in widgets for key in profiles.GESTURES for a in walk(w.get(key))]
     actions += [a for s in cfg.get("sequences") or [] if isinstance(s, dict) for a in walk(s.get("actions"))]
-    return sum(x.get("review") is True for x in [*widgets, *actions, *(cfg.get("apis") or [])] if isinstance(x, dict))
+    autos = [a for a in cfg.get("automations") or [] if isinstance(a, dict)]
+    actions += [a for auto in autos for a in walk(auto.get("actions"))]
+    return sum(x.get("review") is True for x in [*widgets, *actions, *autos, *(cfg.get("apis") or [])] if isinstance(x, dict))
 
 
 def copy_pages(cfg, deck, host, name, machine=None):

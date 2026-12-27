@@ -24,7 +24,6 @@
 	"profiles.import_name": "{name} içe aktar",
 	"profiles.n_pages_n_items": "{pages} sayfa, {items} öğe",
 	"profiles.older_deck_file": "eski dosya biçimi",
-	"profiles.also_n_sequences_n_automations": "Ayrıca {s} dizi ve {a} otomasyon. Otomasyonlar duraklatılmış olarak gelir.",
 	"profiles.missing_extensions": "Eksik eklentiler",
 	"profiles.missing_hint": "Bu eklentilerin öğeleri, eklentiyi ekleyene veya açana kadar kullanılamaz olarak görünür.",
 	"profiles.switched_off_until_you_check": "Sen kontrol edene kadar kapalı",
@@ -87,5 +86,10 @@
 	"profiles.nav_own": "Bu profilin kendi ayarları var.",
 	"profiles.nav_follows": "Görünüm ayarlarını kullanır.",
 	"profiles.move_up": "Yukarı taşı",
-	"profiles.move_down": "Aşağı taşı"
+	"profiles.move_down": "Aşağı taşı",
+	"profiles.automations_and_sequences": "Otomasyonlar ve diziler",
+	"profiles.automations_hint": "Bu profili dışa aktardığında onunla birlikte gider. Ekranda hangi profil olursa olsun her otomasyon yine kendiliğinden başlar.",
+	"profiles.add_automation": "Otomasyon veya dizi ekle",
+	"profiles.turn_on_automations": "Bu profilin otomasyonlarını aç",
+	"profiles.sensitive_wait": "Hassas eylem içerenler senin onayını bekler."
 }

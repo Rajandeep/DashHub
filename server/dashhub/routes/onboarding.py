@@ -296,10 +296,12 @@ async def _apply(req, ids, profile=None, mode="add", packs=()):
         for pack, made_group in zip([pack for pack, mine in zip(packs, own) if mine] or chosen, groups):
             if pack.minimal:
                 made_group["bar"] = "swipe"
+    # The editor builds them, from its templates, for the profiles made here.
+    autos = {g["id"]: list(pack.autos) for pack, g in zip([p for p, mine in zip(packs, own) if mine] or chosen, groups) if pack.autos}
     default = groups[0]["id"] if groups else None
     # The first profile that fits wins. VS Code goes before Developer, which names every editor, and a game before the hours of the night.
     groups.sort(key=lambda g: (g.get("trigger") == "hours", len(g["apps"])))
-    out = {"pages": pages, "profile": group, "profiles": groups, "enabled": turned_on}
+    out = {"pages": pages, "profile": group, "profiles": groups, "enabled": turned_on, "autos": autos}
     if mode == "build":
         return out
     if mode == "replace":

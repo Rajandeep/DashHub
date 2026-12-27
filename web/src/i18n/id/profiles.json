@@ -24,7 +24,6 @@
 	"profiles.import_name": "Impor {name}",
 	"profiles.n_pages_n_items": "{pages} halaman, {items} item",
 	"profiles.older_deck_file": "format file lama",
-	"profiles.also_n_sequences_n_automations": "Juga {s} urutan dan {a} otomatisasi. Otomatisasi diimpor dalam keadaan dijeda.",
 	"profiles.missing_extensions": "Ekstensi yang tidak ada",
 	"profiles.missing_hint": "Item dari ekstensi ini ditampilkan sebagai tidak tersedia sampai Anda menambahkan atau mengaktifkan ekstensinya.",
 	"profiles.switched_off_until_you_check": "Dinonaktifkan sampai Anda memeriksanya",
@@ -87,5 +86,10 @@
 	"profiles.nav_own": "Profil ini punya pengaturan sendiri.",
 	"profiles.nav_follows": "Mengikuti pengaturan Tampilan.",
 	"profiles.move_up": "Naikkan",
-	"profiles.move_down": "Turunkan"
+	"profiles.move_down": "Turunkan",
+	"profiles.automations_and_sequences": "Otomatisasi dan urutan",
+	"profiles.automations_hint": "Semuanya ikut bersama profil ini saat Anda mengekspornya. Setiap otomatisasi tetap berjalan sendiri, apa pun profil yang sedang tampil.",
+	"profiles.add_automation": "Tambahkan otomatisasi atau urutan",
+	"profiles.turn_on_automations": "Aktifkan otomatisasi profil ini",
+	"profiles.sensitive_wait": "Yang berisi tindakan sensitif menunggu persetujuan Anda."
 }

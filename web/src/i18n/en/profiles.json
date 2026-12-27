@@ -24,7 +24,6 @@
 	"profiles.import_name": "Import {name}",
 	"profiles.n_pages_n_items": "{pages} pages, {items} items",
 	"profiles.older_deck_file": "older file format",
-	"profiles.also_n_sequences_n_automations": "Also {s} sequences and {a} automations. Automations arrive paused.",
 	"profiles.missing_extensions": "Missing extensions",
 	"profiles.missing_hint": "Items from these extensions show as unavailable until you add or turn on the extension.",
 	"profiles.switched_off_until_you_check": "Switched off until you check them",
@@ -87,5 +86,10 @@
 	"profiles.nav_own": "This profile has its own settings.",
 	"profiles.nav_follows": "Follows the settings in Appearance.",
 	"profiles.move_up": "Move up",
-	"profiles.move_down": "Move down"
+	"profiles.move_down": "Move down",
+	"profiles.automations_and_sequences": "Automations and sequences",
+	"profiles.automations_hint": "They travel with this profile when you export it. Each automation still starts on its own, whichever profile is on screen.",
+	"profiles.add_automation": "Add an automation or a sequence",
+	"profiles.turn_on_automations": "Turn on this profile's automations",
+	"profiles.sensitive_wait": "Those with sensitive actions wait for your approval."
 }

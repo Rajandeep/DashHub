@@ -800,5 +800,6 @@
 	"editor.ai_open": "Open a file",
 	"editor.ai_no_code": "There's no code in this text. Copy the whole code block your AI wrote.",
 	"editor.ai_cut": "This code is cut off or has a mistake. Ask your AI to send it again in full.",
-	"editor.ai_not_loaded": "The prompt couldn't be loaded. Reload the page and try again."
+	"editor.ai_not_loaded": "The prompt couldn't be loaded. Reload the page and try again.",
+	"editor.catalogue_autos": "Turn on its automations"
 }

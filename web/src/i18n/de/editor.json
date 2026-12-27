@@ -800,5 +800,6 @@
   "editor.ai_open": "Datei öffnen",
   "editor.ai_no_code": "In diesem Text ist kein Code. Kopiere den ganzen Codeblock deiner KI.",
   "editor.ai_cut": "Der Code ist abgeschnitten oder fehlerhaft. Bitte deine KI, ihn noch einmal vollständig zu senden.",
-  "editor.ai_not_loaded": "Der Prompt konnte nicht geladen werden. Lade die Seite neu und versuche es noch einmal."
+  "editor.ai_not_loaded": "Der Prompt konnte nicht geladen werden. Lade die Seite neu und versuche es noch einmal.",
+  "editor.catalogue_autos": "Seine Automatisierungen einschalten"
 }

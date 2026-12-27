@@ -13,6 +13,9 @@ export type Profile = Nav & {
 	anyFullscreen?: boolean;
 	exclude?: string[];
 	review?: boolean;
+	/** What travels with the profile when it is exported. */
+	automations?: string[];
+	sequences?: string[];
 	machine?: string;
 	only?: { conds: Cond[]; join?: "and" | "or" };
 	when?: { conds: Cond[]; join?: "and" | "or" };

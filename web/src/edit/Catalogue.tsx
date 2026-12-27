@@ -8,11 +8,13 @@ import { accentOf, api, backdrop, borrowWidgets, deck, lent, light, loadPlugins,
 import { NavDots, OPENS, PageGrid } from "../deck/Deck";
 import { LAST_EXTENSION } from "./Extensions";
 import { dialog, mutate, selected as selectedTile, tilesOf, undo } from "./model";
-import { Modal } from "./ui";
+import { attachAutomations } from "./packAutomations";
+import { blocking, TEMPLATES, usesOf } from "./templates";
+import { Modal, Switch } from "./ui";
 
 export type Need = { id: string; name: string; installed: boolean; enabled: boolean; setup: boolean };
 export type Template = { id: string; name: string; description: string; icon: string; tags: string[]; needs: Need[]; page: Page };
-export type Pack = { id: string; name: string; description: string; icon: string; pages: string[]; more: string[]; match: number; found?: string[]; program?: boolean; minimal?: boolean; opens?: { text: string; names: string[] } };
+export type Pack = { id: string; name: string; description: string; icon: string; pages: string[]; more: string[]; match: number; found?: string[]; program?: boolean; minimal?: boolean; autos?: string[]; opens?: { text: string; names: string[] } };
 export type CatalogueData = { profiles: Pack[]; templates: Template[] };
 export type Pick = { templates: string[]; pack?: string };
 
@@ -439,8 +441,9 @@ export function Catalogue({
 	asProfile?: boolean;
 	busy: boolean;
 	error: string;
-	onUse: (templates: Template[], pack?: string) => void;
+	onUse: (templates: Template[], pack?: string, automate?: boolean) => void;
 }) {
+	const [automate, setAutomate] = useState(true);
 	const [mode, setMode] = useState<Mode>(start);
 	const [query, setQuery] = useState("");
 	const [at, setAt] = useState<Record<Mode, string>>({ profiles: "", pages: "" });
@@ -512,6 +515,9 @@ export function Catalogue({
 	const item = pack ? (strip.find((x) => x.id === look) ?? strip[0]) : byId.get(current?.id ?? "");
 	const use = pack || picked.length ? templates(chosen) : item ? [item] : [];
 	const toProfile = pack || asProfile;
+	// Creating the profile turns on the extensions its pages use, so what only waits for that counts too.
+	const turnsOn = new Set(use.flatMap((x) => x.needs).filter((n) => n.installed && !n.enabled).map((n) => n.id));
+	const autos = TEMPLATES.filter((x) => pack?.autos?.includes(x.id) && blocking(usesOf(x)).every((p) => turnsOn.has(p.id) && !p.missing?.length));
 
 	const show = (id: string) => {
 		setAt({ ...at, [mode]: id });
@@ -664,6 +670,23 @@ export function Catalogue({
 							)}
 						</div>
 					)}
+						{autos.length > 0 && (
+							<div class="cat-autos">
+								<div class="field inline">
+									<span class="label">{t("editor.catalogue_autos")}</span>
+									<Switch checked={automate} label={t("editor.catalogue_autos")} onChange={setAutomate} />
+								</div>
+								<ul>
+									{autos.map((x) => (
+										<li key={x.id} title={t(`automate.tpl_${x.id}_desc`)}>
+											<Icon name={x.icon} size={14} />
+											<strong>{t(`automate.tpl_${x.id}`)}</strong>
+											<span class="hint">{t(`automate.tpl_${x.id}_desc`)}</span>
+										</li>
+									))}
+								</ul>
+							</div>
+						)}
 				</section>
 			)}
 			{current && (
@@ -690,7 +713,7 @@ export function Catalogue({
 						class="btn primary"
 						aria-busy={busy}
 						disabled={!use.length || (!rows.length && !(picked.length && !pack))}
-						onClick={() => busy || onUse(use, pack?.id)}>
+						onClick={() => busy || onUse(use, pack?.id, automate)}>
 						{!busy && <Icon name="plus" size={16} />}
 						{busy
 							? t("sounds.adding")
@@ -739,9 +762,9 @@ export function CatalogueState({ error, retry }: { error: string; retry: () => v
 	);
 }
 
-type Built = { pages: Page[]; profile: Profile | null; enabled: string[] };
+type Built = { pages: Page[]; profile: Profile | null; enabled: string[]; autos?: Record<string, string[]> };
 
-export async function addFromCatalogue(templates: string[], profile?: { pack?: string; name?: string; icon?: string }) {
+export async function addFromCatalogue(templates: string[], profile?: { pack?: string; name?: string; icon?: string }, automate = true) {
 	const out = await api<Built>("POST", "/api/admin/catalogue/apply", { templates, profile, mode: "build" });
 	if (out.enabled.length) await loadPlugins();
 	mutate((d) => {
@@ -761,6 +784,7 @@ export async function addFromCatalogue(templates: string[], profile?: { pack?: s
 		for (let n = 2, name = mine.name; names.has(mine.name); n++) mine.name = `${name} ${n}`;
 		profiles.splice(at < 0 ? profiles.length : at, 0, mine);
 		d.profiles = profiles;
+		attachAutomations(d, mine.id, out.autos?.[mine.id] ?? [], automate);
 	}, true);
 	return out;
 }
@@ -776,13 +800,14 @@ export function pickedLine(pick: Pick, data: CatalogueData | null) {
 export function useAdding(onDone: (out: Built) => void, name?: string) {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
-	const onUse = async (templates: Template[], pack?: string) => {
+	const onUse = async (templates: Template[], pack?: string, automate?: boolean) => {
 		setBusy(true);
 		setError("");
 		try {
 			const out = await addFromCatalogue(
 				templates.map((x) => x.id),
-				pack ? { pack } : name ? { name, icon: "layers" } : undefined
+				pack ? { pack } : name ? { name, icon: "layers" } : undefined,
+				automate
 			);
 			const { pages, packs } = kept.peek();
 			kept.value = pack ? { pages, packs: { ...packs, [pack]: undefined! } } : { pages: [], packs };

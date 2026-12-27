@@ -4415,6 +4415,29 @@ input.auto-name {
 	font-size: 12px;
 }
 
+.prof-items {
+	display: grid;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.prof-items li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.prof-items li > span {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .sd-note.html-asked {
 	flex-direction: column;
 	gap: 10px;
@@ -9029,6 +9052,42 @@ button.sm-key:active {
 
 .cat-back {
 	display: none;
+}
+
+.cat-autos {
+	display: grid;
+	flex: none;
+	gap: 6px;
+}
+
+.cat-autos ul {
+	display: grid;
+	gap: 2px;
+	max-height: 84px;
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	list-style: none;
+}
+
+.cat-autos li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	font-size: 13px;
+}
+
+.cat-autos li .icon,
+.cat-autos li strong {
+	flex: none;
+}
+
+.cat-autos li .hint {
+	overflow: hidden;
+	margin: 0;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .cat-stage {

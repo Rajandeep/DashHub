@@ -800,5 +800,6 @@
   "editor.ai_open": "파일 열기",
   "editor.ai_no_code": "이 글에는 코드가 없어요. AI가 쓴 코드 블록 전체를 복사하세요.",
   "editor.ai_cut": "코드가 잘렸거나 오류가 있어요. AI에게 전체를 다시 보내 달라고 하세요.",
-  "editor.ai_not_loaded": "프롬프트를 불러오지 못했어요. 페이지를 새로 고치고 다시 시도하세요."
+  "editor.ai_not_loaded": "프롬프트를 불러오지 못했어요. 페이지를 새로 고치고 다시 시도하세요.",
+  "editor.catalogue_autos": "이 프로필의 자동화 켜기"
 }

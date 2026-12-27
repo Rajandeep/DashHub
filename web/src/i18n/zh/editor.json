@@ -800,5 +800,6 @@
   "editor.ai_open": "打开文件",
   "editor.ai_no_code": "这段文字里没有代码。请复制 AI 写的整个代码块。",
   "editor.ai_cut": "代码不完整或有错误。请让 AI 重新完整发送一次。",
-  "editor.ai_not_loaded": "无法加载提示词。请刷新页面后重试。"
+  "editor.ai_not_loaded": "无法加载提示词。请刷新页面后重试。",
+  "editor.catalogue_autos": "开启它的自动化"
 }

@@ -800,5 +800,6 @@
   "editor.ai_open": "Otwórz plik",
   "editor.ai_no_code": "W tym tekście nie ma kodu. Skopiuj cały blok kodu, który napisała AI.",
   "editor.ai_cut": "Ten kod jest ucięty lub zawiera błąd. Poproś AI o ponowne wysłanie go w całości.",
-  "editor.ai_not_loaded": "Nie udało się wczytać promptu. Odśwież stronę i spróbuj ponownie."
+  "editor.ai_not_loaded": "Nie udało się wczytać promptu. Odśwież stronę i spróbuj ponownie.",
+  "editor.catalogue_autos": "Włącz jego automatyzacje"
 }

@@ -800,5 +800,6 @@
   "editor.ai_open": "Bestand openen",
   "editor.ai_no_code": "Er staat geen code in deze tekst. Kopieer het hele codeblok dat je AI schreef.",
   "editor.ai_cut": "Deze code is afgebroken of bevat een fout. Vraag je AI om hem opnieuw volledig te sturen.",
-  "editor.ai_not_loaded": "De prompt kon niet worden geladen. Laad de pagina opnieuw en probeer het nog eens."
+  "editor.ai_not_loaded": "De prompt kon niet worden geladen. Laad de pagina opnieuw en probeer het nog eens.",
+  "editor.catalogue_autos": "De automatiseringen aanzetten"
 }

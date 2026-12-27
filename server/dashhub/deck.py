@@ -193,6 +193,15 @@ def clean(cfg):
         if "also" in auto:
             auto["also"] = [t for t in auto["also"] if isinstance(t, dict)] if isinstance(auto["also"], list) else []
         auto.setdefault("actions", [])
+    # What travels with a profile when it is exported. It does not change when an automation runs.
+    for key in ("automations", "sequences"):
+        known = {x.get("id") for x in cfg[key]}
+        for profile in cfg["profiles"]:
+            ids = profile.get(key)
+            if kept := list(dict.fromkeys(i for i in ids if isinstance(i, str) and i in known)) if isinstance(ids, list) else []:
+                profile[key] = kept
+            else:
+                profile.pop(key, None)
     migrate_http(cfg)
     migrate_games(cfg)
     migrate_clocks(cfg)

@@ -24,7 +24,6 @@
 	"profiles.import_name": "Importuj {name}",
 	"profiles.n_pages_n_items": "Strony: {pages}, elementy: {items}",
 	"profiles.older_deck_file": "starszy format pliku",
-	"profiles.also_n_sequences_n_automations": "Do tego sekwencje: {s} i automatyzacje: {a}. Automatyzacje są dodawane jako wstrzymane.",
 	"profiles.missing_extensions": "Brakujące rozszerzenia",
 	"profiles.missing_hint": "Elementy z tych rozszerzeń są niedostępne, dopóki nie dodasz lub nie włączysz rozszerzenia.",
 	"profiles.switched_off_until_you_check": "Wyłączone do czasu sprawdzenia",
@@ -87,5 +86,10 @@
 	"profiles.nav_own": "Ten profil ma własne ustawienia.",
 	"profiles.nav_follows": "Używa ustawień z sekcji Wygląd.",
 	"profiles.move_up": "Przenieś w górę",
-	"profiles.move_down": "Przenieś w dół"
+	"profiles.move_down": "Przenieś w dół",
+	"profiles.automations_and_sequences": "Automatyzacje i sekwencje",
+	"profiles.automations_hint": "Są przenoszone razem z tym profilem podczas eksportu. Każda automatyzacja nadal uruchamia się sama, niezależnie od profilu na ekranie.",
+	"profiles.add_automation": "Dodaj automatyzację lub sekwencję",
+	"profiles.turn_on_automations": "Włącz automatyzacje tego profilu",
+	"profiles.sensitive_wait": "Te z wrażliwymi akcjami czekają na Twoje zatwierdzenie."
 }

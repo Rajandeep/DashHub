@@ -800,5 +800,6 @@
   "editor.ai_open": "Dosya aç",
   "editor.ai_no_code": "Bu metinde kod yok. Yapay zekânın yazdığı kod bloğunun tamamını kopyala.",
   "editor.ai_cut": "Bu kod yarım kalmış veya hatalı. Yapay zekândan tamamını yeniden göndermesini iste.",
-  "editor.ai_not_loaded": "İstem yüklenemedi. Sayfayı yenileyip tekrar dene."
+  "editor.ai_not_loaded": "İstem yüklenemedi. Sayfayı yenileyip tekrar dene.",
+  "editor.catalogue_autos": "Otomasyonlarını aç"
 }
