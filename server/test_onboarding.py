@@ -95,5 +95,31 @@ async def main():
         await refused({"templates": [], "packs": [first.id], "mode": "replace"})
 
 
+async def suggestions():
+    calls = {"steam": ("steam", True), "epic": ("epicgameslauncher", True), "obs": ("obs64", None), "discord": ("discord", True)}
+    page = web.Application()
+    page["host"], page["apps"] = host, []
+
+    async def ask(running=(), git=None):
+        with mock.patch.object(onboarding.focus, "running_names", return_value=set(running)), \
+                mock.patch.object(onboarding.shutil, "which", return_value=git), \
+                mock.patch.object(host.plugins["games"], "on_this_pc", return_value=[]):
+            return json.loads((await onboarding.setup_apps(make_mocked_request("GET", "/api/admin/setup/apps", app=page))).text)
+
+    off = await ask()
+    assert off["epic"]["suggested"] is False and off["gog"]["suggested"] is False, "a launcher this PC does not have starts off"
+    assert off["github"]["suggested"] is None and off["discord"]["suggested"] is None
+    on = await ask([name for name, _ in calls.values()], "git")
+    assert {pid: on[pid]["suggested"] for pid in calls} == {pid: wanted for pid, (_, wanted) in calls.items()}
+    assert on["obs"]["detected"] and on["github"]["suggested"], "OBS is found but left to its owner, git brings GitHub"
+    assert off["calendar"]["suggested"] and off["websites"]["suggested"] and "clips" not in off
+    host.disabled |= {"steam", "calendar", "discord"}
+    again = await ask(["steam", "discord"])
+    assert again["steam"]["suggested"], "a launcher installed since the last setup is ticked"
+    assert "calendar" not in again and again["discord"]["suggested"] is None, "what the owner turned off stays off"
+    host.disabled -= {"steam", "calendar", "discord"}
+
+
 asyncio.run(main())
+asyncio.run(suggestions())
 print(f"onboarding: ok ({first.id} + {second.id}, {wide.id} + {narrow.id})")

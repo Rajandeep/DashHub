@@ -508,7 +508,7 @@ def test_kept_pages_and_pc_actions(folder):
         assert not deck_module.BACKUP.exists(), "an empty page is not worth keeping"
         onboarding._keep(mine)
         template = {"pages": [{"id": "t", "widgets": [{"id": "x", "type": "clock"}]}]}
-        onboarding._applied["rev"] = deck_module.revision(template)
+        onboarding._applied["rev"] = onboarding._pages_rev(template)
         onboarding._keep(template)
         assert json.loads(deck_module.BACKUP.read_text())["pages"][0]["id"] == "a", "the template does not cover the owner's pages"
     finally:

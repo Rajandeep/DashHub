@@ -1,6 +1,7 @@
 import asyncio
 import functools
 import json
+import shutil
 import sys
 
 from aiohttp import web
@@ -118,6 +119,7 @@ async def _games(app):
         plugin = app["host"].plugins.get("games")
         try:
             app["games"] = await asyncio.to_thread(plugin.on_this_pc) if plugin else []
+            app["stores"] = getattr(plugin, "stores", set())
         except (OSError, RuntimeError, ValueError) as e:
             print(f"Games unavailable: {e}", flush=True)
             return []
@@ -135,6 +137,8 @@ async def setup_apps(req):
     running = await asyncio.to_thread(focus.running_names)
     plugged = await asyncio.to_thread(lambda: bool(streamdeck.attached(streamdeck.Hid())))
     detected = network_apps | ({"sonar"} if _sonar_detected(host, physical) else set()) | ({"streamdeck"} if plugged else set())
+    detected |= {"github"} if shutil.which("git") else set()
+    detected |= req.app.get("stores", set())
     detected |= ({"games"} if games else set()) | ({"simracing"} if catalogue.owned(catalogue.PACK_BY_ID["racing"], games) else set())
     available = starters.available(host)
     out = {}
@@ -149,8 +153,17 @@ async def setup_apps(req):
         match = next((a for a in installed if patterns and
                       (focus.app_name(a.get("process")) in patterns or focus.app_name(a.get("name")) in patterns)), None)
         usable = pid in available and (bool(starters.NEEDS_CONFIG.get(pid)) or plugin.opt_in)
-        out[pid] = {"detected": bool(match or running.intersection(patterns) or pid in detected),
-                    "configured": usable, "app": match and {"path": match["path"], "process": match.get("process", "")}}
+        found = bool(match or running.intersection(patterns) or pid in detected)
+        # What the setup ticks, or not, before anyone chooses. None leaves the extension as it is.
+        # A launcher that is off may only have been missing the last time, the others were turned off by their owner.
+        if pid in starters.STORES:
+            suggested = found if found or "games" in req.app else None
+        else:
+            suggested = True if found and pid not in starters.ASKED_FOR and pid not in host.disabled else None
+        out[pid] = {"detected": found, "suggested": suggested, "configured": usable, "app": match and {"path": match["path"], "process": match.get("process", "")}}
+    for pid in starters.EVERYDAY:
+        if pid in host.plugins and pid not in host.disabled:
+            out.setdefault(pid, {"detected": False, "configured": False, "app": None})["suggested"] = True
     return web.json_response(out, headers={"Cache-Control": "no-store"})
 
 
@@ -236,8 +249,13 @@ async def catalogue_widgets(req):
 _applied = {"rev": None}
 
 
+def _pages_rev(cfg):
+    """The setup adds the automations and the theme after the pages: they are not changes of the owner."""
+    return deck.revision([cfg["pages"], [{k: v for k, v in p.items() if k not in ("automations", "sequences", "review")} for p in cfg.get("profiles", [])]])
+
+
 def _keep(cfg):
-    if filled(cfg) and deck.revision(cfg) != _applied["rev"]:
+    if filled(cfg) and _pages_rev(cfg) != _applied["rev"]:
         deck.backup(cfg)
 
 
@@ -308,11 +326,11 @@ async def _apply(req, ids, profile=None, mode="add", packs=()):
         _keep(host.deck)
         cfg = {"pages": pages, "profiles": groups, **({"defaultProfile": default} if default else {})}
         host.set_deck(starters.restore(host.deck, cfg))
-        _applied["rev"] = deck.revision(host.deck)
+        _applied["rev"] = _pages_rev(host.deck)
     else:
         cfg = {**host.deck, "pages": [*host.deck["pages"], *pages], "profiles": [*host.deck.get("profiles", []), *groups]}
         host.set_deck(cfg)
-    return {**out, "deck": host.deck}
+    return {**out, "deck": host.deck, "rev": deck.revision(host.deck)}
 
 
 @routes.post("/api/admin/catalogue/apply")

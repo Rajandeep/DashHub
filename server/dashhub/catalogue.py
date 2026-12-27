@@ -2,6 +2,7 @@ import copy
 import re
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from . import deck, i18n, logic, starters, tiles
 from .focus import app_name
@@ -257,6 +258,10 @@ DAY_PAGES = (
     kit_page("my_apps", "core.tpl_my_apps", "core.tpl_my_apps_hint", "app", lambda k: k.my_apps()),
     # At most six large tiles each: the pages of the simple profiles.
     kit_page("calm_home", "core.tpl_calm_home", "core.tpl_calm_home_hint", "home", lambda k: k.calm_home()),
+    kit_page("calm_apps", "core.tpl_my_apps", "core.tpl_my_apps_hint", "app", lambda k: k.calm_apps()),
+    kit_page("calm_day", "core.tpl_calm_day", "core.tpl_calm_day_hint", "calendar", lambda k: k.calm_day()),
+    kit_page("calm_agents", "core.tpl_agents", "core.tpl_calm_agents_hint", "bot", lambda k: k.calm_agents(), primary="agents"),
+    kit_page("calm_controls", "core.tpl_calm_controls", "core.tpl_calm_controls_hint", "sliders", lambda k: k.calm_controls()),
     kit_page("calm_music", "core.tpl_calm_music", "core.tpl_calm_music_hint", "music", lambda k: k.calm_music()),
     Template("calm_lyrics", "core.tpl_calm_lyrics", "core.tpl_calm_lyrics_hint", "type", (
         tile("media.lyrics", 0, 0, 16, 8, style="fill", textSize="xl"), music(0, 8, 16, 2, "bar"))),
@@ -1362,8 +1367,8 @@ PACKS = (
     Pack("everyday", "core.pack_everyday", "core.pack_everyday_hint", "home", ("home", "sound", "pc_controls"),
          ("morning", "at_a_glance", "weather", "agenda", "music", "radio", "news", "laptop", "screen_time", "big_clock", "nightstand", "browser", "my_apps"),
          autos=("lockpause", "remindpc", "lowbatt")),
-    Pack("calm", "core.pack_calm", "core.pack_calm_hint", "home", ("calm_home", "calm_music"),
-         ("my_apps", "calm_lyrics", "calm_focus", "calm_play", "weather", "big_clock"), minimal=True,
+    Pack("calm", "core.pack_calm", "core.pack_calm_hint", "home", ("calm_home", "calm_apps", "calm_music", "calm_day", "calm_agents", "calm_controls"),
+         ("calm_lyrics", "calm_focus", "calm_play", "weather", "big_clock"), minimal=True,
          autos=("lockpause", "timerdone", "lowbatt")),
     Pack("calm_music", "core.pack_calm_music", "core.pack_calm_music_hint", "music", ("calm_music", "calm_lyrics"),
          ("spotify_library", "radio", "multiroom", "big_clock"), minimal=True),
@@ -1466,10 +1471,16 @@ PACK_BY_ID = {p.id: p for p in PACKS}
 HOMES = (("homeassistant", ("home_overview", "rooms", "climate")), ("googlehome", ("google_home", "lights")), ("hue", ("lights",)), ("wled", ("led_strips", "lights")))
 
 
+def codes():
+    """Whether a coding agent left its folder on this PC."""
+    return any((Path.home() / folder).is_dir() for folder in (".claude", ".codex", ".gemini", ".config/opencode"))
+
+
 def first_pages(pack, ctx):
     """The pages picked from the start in a profile. A smart home shows those the user has the devices for, and the apps picked in the first setup go along."""
     ready = [t for pid, pages in HOMES if pid in ctx.ready for t in pages] if pack.id == "smart_home" else ()
-    return [*(t for t in list(dict.fromkeys(ready))[:4] or pack.pages if offered(BY_ID[t], ctx)), *(["my_apps"] if ctx.chosen and not pack.program else [])]
+    return [*(t for t in list(dict.fromkeys(ready))[:4] or pack.pages if offered(BY_ID[t], ctx) and (t != "calm_agents" or codes())),
+            *(["my_apps"] if ctx.chosen and not pack.program and "calm_apps" not in pack.pages else [])]
 
 
 def watched(pack):

@@ -55,13 +55,15 @@ Download the latest installer from the Releases page: `DashHub_x.y.z_x64-setup.e
 On first launch, an assistant walks you through:
 
 1. the language: the same as your system by default, or one you pick
-2. the look: a theme, the colors, the corners and the navigation bar, with a live preview. Everything here is optional
-3. on Linux and macOS, the permissions DashHub needs there
-4. your screen: an Android phone or tablet, an iPhone or iPad, a Cast device, another browser, or a Stream Deck
-5. the apps you use. DashHub lists the programs on the PC and the services it knows. Each one you tick gets a button in the profiles you choose next, and its extension is turned on when there is one
-6. the profiles: simple ones with a few large tiles (Essentials, Just music, Quiet work, Just play), or more complete ones for gaming, streaming, Discord, work, your home and more. Essentials is ticked at the start, and the few settings a pick needs are asked right there
-7. more pages, if you want some
-8. connecting the screen: a QR code and the address to open, then one button to allow the device when it shows up. If nothing shows up after 20 seconds, the assistant lists what usually stops it: another Wi-Fi, a typo in the address, or the Windows firewall
+2. the style: **Complete** or **Minimal**. Complete is selected at the start, with the DashHub theme. Minimal starts with a plain black theme and gives you a few pages with large items (the time, your apps, your music and its lyrics, your day, your AI agents, quick controls), and the setup skips the steps about the profiles and the pages. You can also turn on the automations that come with it
+3. the theme, in both styles: twelve to choose from, then the colors, the corners and the navigation bar, with a live preview. Everything here is optional
+4. on Linux and macOS, the permissions DashHub needs there
+5. your screen: an Android phone or tablet, an iPhone or iPad, a Cast device, another browser, or a Stream Deck
+6. the apps you use. DashHub lists the programs on the PC and the services it knows. Each one you tick gets a button in the profiles you choose next, and its extension is turned on when there is one. The apps DashHub finds are ticked at the start: Discord, Steam, GitHub when Git is on the PC, and the game launchers you have. OBS and Streamlabs are left for you to tick. A launcher you don't have starts off. Everyday extensions such as Calendar, Websites, Weather, Reminders and Notes are ticked too
+7. the profiles: simple ones with a few large tiles (Essentials, Just music, Quiet work, Just play), or more complete ones for gaming, streaming, Discord, work, your home and more. Point at one to see its real pages. Everyday is ticked at the start
+8. more pages, if you want some, one theme at a time or all of them
+9. the settings: the extensions your picks use and that still need something, such as a token or an address, then the others that are on. The step doesn't show when nothing is missing
+10. connecting the screen: a QR code and the address to open, then one button to allow the device when it shows up. If nothing shows up after 20 seconds, the assistant lists what usually stops it: another Wi-Fi, a typo in the address, or the Windows firewall
 
 When the screen doesn't show up, check first that it is on the same network as the PC, and that this network is your own. On a guest, public or shared one (hotel, school, residence), devices use the same Wi-Fi but can't see each other: choose [Direct connection](#direct-connection), use your own router, or a USB cable for an Android device. A VPN on either side has the same effect. A Cast device that answers but shows nothing is often busy with Spotify, YouTube or another Cast.
 

@@ -719,7 +719,7 @@ export function QuickSettings({ p, only, bare }: { p: PluginInfo; only?: string[
 		.map((f) => (only && f.key === p.status_field && p.status_level && p.status_level !== "ok" && p.status ? { ...f, error: p.status } : f))
 		.map((f) => (bare ? { ...f, help: undefined } : f))
 		.map((f) => ({ ...f, saved: p.secrets_set?.includes(f.key) }))
-		.map((f) => (p.missing?.includes(f.key) ? { ...f, advanced: false } : f));
+		.map((f) => (p.missing?.includes(f.key) || (only && f.error) ? { ...f, advanced: false } : f));
 	const { draft, change, error } = useAutosave(p);
 	if (!fields.length) return null;
 	return (

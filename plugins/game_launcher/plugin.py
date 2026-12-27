@@ -941,6 +941,7 @@ class Games(_Images, Plugin):
         """The names of the games of every launcher, on or off, the last played first."""
         library, root = Library(), find_root()
         others, _ = library.others(root, [*SOURCES, "shortcut"], [], self._covers)
+        self.stores = {g["source"] for g in others} | ({"steam"} if root else set())
         return [g["name"] for g in merge(library.scan(root) if root else [], others) if g["id"] not in TOOLS | SOFTWARE]
 
     def _folder(self, gid):

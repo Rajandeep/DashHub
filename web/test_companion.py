@@ -269,6 +269,9 @@ def usb_guide(page, base):
     page.goto(f"{base}/setup")
     page.locator(".su-skipall").click()
     page.locator(".su-devices .su-key").first.click()
+    page.locator(".ways button").first.wait_for()
+    assert page.locator(".ways button strong").all_inner_texts() == ["With the app", "In the browser", "Direct connection", "With a USB cable", "Old device"]
+    assert page.locator(".ways button").first.get_attribute("aria-pressed") == "true", "Android starts with the app"
     page.get_by_role("button", name="With a USB cable").click()
     now = page.locator(".path-step.now")
     now.get_by_text("Get this PC ready").wait_for()

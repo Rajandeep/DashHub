@@ -868,7 +868,9 @@ def main():
                 if sys.platform == "darwin":
                     page.goto(f"{base}/setup")
                     page.get_by_role("button", name="Get started", exact=True).click()
-                    page.get_by_role("heading", name="Pick your look", exact=True).wait_for()
+                    page.locator(".su-styles .su-key", has_text="Complete").click()
+                    page.get_by_role("button", name="Continue", exact=True).click()
+                    page.get_by_role("heading", name="Pick your theme", exact=True).wait_for()
                     page.get_by_role("button", name="Continue", exact=True).click()
                     page.get_by_role("heading", name="macOS permissions", exact=True).wait_for()
                     page.get_by_role("button", name="Request access", exact=True).wait_for()

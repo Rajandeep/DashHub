@@ -5,8 +5,23 @@ DISCORD = ("discord.exe", "discord", "discordptb.exe", "discordcanary.exe", "dis
 OBS = ("obs64.exe", "obs32.exe", "obs.exe", "obs", "OBS.app", "obs studio", "com.obsproject.Studio")
 STREAMLABS = ("streamlabs obs.exe", "streamlabs desktop.exe", "streamlabs.exe", "streamlabs-desktop")
 STEAM = ("steam.exe", "steam", "Steam.app")
-LAUNCHERS = (*STEAM, "epicgameslauncher.exe", "epic games launcher", "galaxyclient.exe", "gog galaxy", "ea app", "eadesktop.exe", "ubisoft connect",
-             "battle.net.exe", "battle.net", "riotclientservices.exe", "riot client", "rockstar games launcher", "heroic", "lutris", "playnite")
+# The launchers, each with the extension that reads its games.
+STORES = {
+    "steam": STEAM,
+    "epic": ("epicgameslauncher.exe", "epic games launcher"),
+    "gog": ("galaxyclient.exe", "gog galaxy"),
+    "ea": ("ea app", "ea", "eadesktop.exe", "ealauncher.exe"),
+    "ubisoft": ("ubisoft connect", "ubisoftconnect.exe", "upc.exe"),
+    "battlenet": ("battle.net.exe", "battle.net", "battle.net launcher.exe"),
+    "riot": ("riotclientservices.exe", "riot client"),
+    "rockstar": ("rockstar games launcher",),
+    "heroic": ("heroic", "heroic games launcher"),
+    "lutris": ("lutris",),
+    "amazon": ("amazon games",),
+    "itch": ("itch",),
+    "xbox": (),  # Windows comes with its app: only its games tell
+}
+LAUNCHERS = (*(name for names in STORES.values() for name in names), "playnite")
 SLICERS = ("bambu-studio.exe", "bambu studio", "bambustudio.app", "orca-slicer.exe", "orcaslicer", "orcaslicer.app", "prusa-slicer.exe", "prusaslicer.app",
            "ultimaker-cura.exe", "ultimaker cura", "ultimaker cura.app", "creality print")
 EDITORS = ("code.exe", "code", "Visual Studio Code.app", "com.microsoft.VSCode", "code - insiders.exe", "code-insiders",
@@ -52,7 +67,12 @@ APPS = {
     "torrents": ("qbittorrent", "transmission", "transmission-qt"),
     "trello": ("trello",),
     "voicemeeter": ("voicemeeter", "voicemeeterpro", "voicemeeter8"),
+    **STORES,
 }
+# Found on the PC, but left for the owner to tick.
+ASKED_FOR = {"obs", "streamlabs"}
+# Useful to anyone, with no program to find first.
+EVERYDAY = ("calendar", "websites", "weather", "reminders", "notes", "notifications", "battery", "radio")
 
 NEEDS_CONFIG = {
     "discord": ("client_id",), "weather": ("city",), "streamlabs": ("token",),
@@ -197,17 +217,20 @@ class Kit:
 
     def shortcuts(self, y, height, count=3, width=4):
         """A row of apps. Without as many on this PC, keys that always work."""
-        spare = [("core.file_explorer", "folder", "windows.explorer"), ("core.screenshot", "camera", "windows.capture"), ("core.lock", "lock", "windows.lock")]
+        spare = [("core.file_explorer", "folder", "windows.explorer"), ("core.screenshot", "camera", "windows.capture"), ("core.lock", "lock", "windows.lock"), ("core.screen_off", "moon", "windows.screen_off")]
         apps = self.favourites(count)
         keys = [self.open(i * width, y, width, height, app) for i, app in enumerate(apps)]
         return [*keys, *(self.key(i * width, y, width, height, *spare[i - len(apps)]) for i in range(len(apps), count))]
 
-    def dock(self, y):
-        """The apps in a bar at the bottom. The library it opens them from is made when the page is added."""
-        apps = self.favourites(10) if "games" in self.enabled else []
-        return self.w("games.programs", 0, y, 12, 10 - y, layout="dock", names=False, tap="launch", count=20,
+    def programs(self, x, y, width, height, count, **props):
+        """The apps picked in the first setup, in one tile. The library it opens them from is made when the page is added."""
+        apps = self.favourites(count) if "games" in self.enabled else []
+        return self.w("games.programs", x, y, width, height, tap="launch", count=20,
                       apps=[{"id": f"app:{i}", "name": app["name"], "path": app["path"], "process": app["process"], "state": "ready", "fit": "logo"}
-                            for i, app in enumerate(apps)]) if len(apps) > 2 else None
+                            for i, app in enumerate(apps)], **props) if len(apps) > 2 else None
+
+    def dock(self, y):
+        return self.programs(0, y, 16, 10 - y, 10, layout="dock", names=False)
 
     def my_apps(self):
         apps = self.favourites(12)
@@ -224,32 +247,69 @@ class Kit:
         ]
 
     def calm_home(self):
-        weather, dock = "weather" in self.enabled, self.dock(8)
-        room = 8 if dock else 6
-        sound = {"direction": "h"} if dock else {"design": "rail", "direction": "v"}
+        dock = self.dock(7)
+        room = 7 if dock else 6
+        playing = {"join": "or", "conds": [when("media.has"), *([when("spotify.track")] if self.spotify else [])]}
         return [
-            self.clock(0, 0, 9, room - 2 if weather else room),
-            self.w("weather.now", 0, room - 2, 9, 2, showWhen=when("weather.icon"), giveTo="above") if weather else None,
-            # Who is talking during a call, the music the rest of the time.
+            self.clock(0, 0, 9, room),
+            # Who is in the call, else the song, else the weather. With none of them, the clock takes the whole page.
             self.stack(9, 0, 7, room,
-                       ("discord.voice", when("discord.channel"), {"design": "list"}) if self.discord else None,
-                       ("spotify.player" if self.spotify else "media.player", None, {"design": "ambient"}) if self.spotify or self.media else
-                       ("rings", None, {"metrics": ["cpu", "ram"], "design": "ring"})),
-            *([dock] if dock else self.shortcuts(6, 4) if self.pc else [self.w("timer", 0, 6, 12, 4, label="core.focus", minutes=25, mode="down")]),
-            self.volume(12, room, 4, 10 - room, **sound) if self.pc else self.rings(12, room, 4, 10 - room, "disk", design="ring"),
+                       ("discord.voice", when("discord.channel"), {"design": "faces", "names": True}) if self.discord else None,
+                       ("spotify.player" if self.spotify else "media.player", playing, {"design": "ambient"}) if self.spotify or self.media else None,
+                       ("weather.now", when("weather.icon"), {"textSize": "l"}) if "weather" in self.enabled else None)
+            if self.discord or self.spotify or self.media or "weather" in self.enabled else self.rings(9, 0, 7, room, "cpu", "ram", design="ring"),
+            *([dock] if dock else self.shortcuts(6, 4, 4) if self.pc else [self.w("timer", 0, 6, 16, 4, label="core.focus", minutes=25, mode="down")]),
         ]
 
+    def calm_apps(self):
+        grid = self.programs(0, 0, 16, 10, 15, layout="grid", names=True)
+        return [grid] if grid else self.my_apps()
+
     def calm_music(self):
-        return [self.player(0, 0, 16, 10, self.clock(0, 0, 16, 10), design="ambient")]
+        if not self.media:
+            return [self.player(0, 0, 16, 10, self.clock(0, 0, 16, 10), design="ambient")]
+        playing = when("media.has")
+        return [
+            self.w("media.player", 0, 0, 6, 10, design="ambient", showWhen=playing, giveTo="right"),
+            # Nothing plays: something to put on, or the time.
+            self.stack(6, 0, 10, 10, ("media.lyrics", playing, {"style": "dynamic"}),
+                       ("spotify.library", when("spotify.connected"), {"view": "recent"}) if self.spotify else None, ("clock", None, {})),
+        ]
+
+    def calm_controls(self):
+        if not self.pc:
+            return [self.rings(0, 0, 16, 10, "cpu", "ram", "disk", design="ring")]
+        return [
+            self.volume(0, 0, 8, 10, design="glass", direction="v"),
+            self.button(8, 0, 4, 5, "core.mic", "mic", {"do": "windows.mic_mute"}, rules=[state("core.mic_muted", when("windows.mic_muted"), icon="mic-off")]),
+            self.button(12, 0, 4, 5, "core.screenshot", "camera", {"do": "windows.capture"}),
+            self.button(8, 5, 4, 5, "core.lock", "lock", {"do": "windows.lock"}),
+            self.button(12, 5, 4, 5, "core.screen_off", "moon", {"do": "windows.screen_off"}),
+        ]
+
+    def calm_day(self):
+        planned = "calendar" in self.enabled
+        return [
+            self.w("calendar.agenda" if planned else "reminders.list", 0, 0, 9, 10, textSize="l", **({} if planned else {"add": False})),
+            self.w("reminders.list", 9, 0, 7, 6, add=False) if planned else self.clock(9, 0, 7, 6),
+            # Without a wireless device, the tile above takes the room.
+            self.w("battery.list", 9, 6, 7, 4, showWhen=when("battery.list.0"), giveTo="above"),
+        ]
+
+    def calm_agents(self):
+        return [
+            self.stack(0, 0, 9, 10, ("agents.sessions", when("agents.sessions.0"), {}), ("clock", None, {})),
+            self.w("agents.usage", 9, 0, 7, 10),
+        ]
 
     def calm_focus(self):
-        dock = self.dock(8)
-        room = 8 if dock else 6
+        dock = self.dock(7)
+        room = 7 if dock else 6
         return [
             self.w("pomodoro", 0, 0, 10, room, textSize="l"),
-            self.stack(10, 0, 6, room, ("calendar.next", when("calendar.next"), {"textSize": "l"}) if "calendar" in self.enabled else None, ("clock", None, {})),
-            *([dock] if dock else self.shortcuts(6, 4) if self.pc else [self.rings(0, 6, 12, 4, "cpu", "ram", "disk")]),
-            self.volume(12, room, 4, 10 - room, **({"direction": "h"} if dock else {"design": "rail", "direction": "v"})) if self.pc else self.clock(12, room, 4, 10 - room),
+            # Only there when something is planned. The timer takes the room the rest of the time.
+            self.w("calendar.next", 10, 0, 6, room, textSize="l", showWhen=when("calendar.next"), giveTo="left") if "calendar" in self.enabled else self.clock(10, 0, 6, room),
+            *([dock] if dock else self.shortcuts(6, 4, 4) if self.pc else [self.rings(0, 6, 16, 4, "cpu", "ram", "disk")]),
         ]
 
     def home(self):
