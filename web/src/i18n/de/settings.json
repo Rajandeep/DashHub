@@ -291,5 +291,9 @@
   "settings.theme_exact_hint": "DashHub passt eine Farbe nur an, wenn sie Text verdeckt oder zwei Bereiche verschwimmen lässt. Schalte es aus, um genau deine Farben zu behalten.",
   "settings.theme_exact_helped": "DashHub hat einige Farben angepasst, damit dieses Design lesbar bleibt.",
   "settings.theme_colors_screens": "Auf den Bildschirmen",
-  "settings.theme_colors_editor": "Im Editor"
+  "settings.theme_colors_editor": "Im Editor",
+  "settings.about_assistant": "Eine KI, die deine Seiten, Automatisierungen und Profile auf Wunsch erstellt und ändert. Öffne sie mit der Taste „KI“ im Editor.",
+  "settings.kw_assistant_provider": "ki ai chatgpt openai openrouter ollama lm studio lokales modell llm schlüssel",
+  "settings.kw_assistant_may": "ki ai berechtigung erlaubnis zugriff sicherheit",
+  "settings.kw_assistant_dictation": "stimme sprache spracheingabe diktieren mikrofon nemotron whisper sprechen"
 }

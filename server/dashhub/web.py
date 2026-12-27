@@ -756,11 +756,13 @@ async def _lifecycle(app):
     for keeper in app["casts"].values():
         keeper.stop()
     await app["ocr_install"].close()
+    await app["assistant"].close()
     await app["host"].stop()
     power.finished()
 
 
 def make_app(settings, managed=False):
+    from .assistant import Assistant
     from .vision_packs import OCRInstall
     from .routes.device_names import DeviceNames
     from .routes.vision import PREVIEW_STATE, PreviewState
@@ -786,6 +788,7 @@ def make_app(settings, managed=False):
     app["old_tablets"] = OldTablets(settings, app["host"].data, access)
     app["host"].managed = managed
     app["ocr_install"] = OCRInstall(app["host"].data)
+    app["assistant"] = Assistant(app["host"])
     app[PREVIEW_STATE] = PreviewState()
 
     app["updates"] = ServerUpdates() if settings.get("_server") else Updates(managed, lambda version: app["host"].notify(

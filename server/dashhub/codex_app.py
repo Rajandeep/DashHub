@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 
-from dashhub.xdg import clean_env
+from .xdg import clean_env
 
 
 def executable():

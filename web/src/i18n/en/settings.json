@@ -291,5 +291,9 @@
 	"settings.theme_exact_hint": "DashHub adjusts a color only when it hides text or blends two parts together. Turn it off to keep your exact colors.",
 	"settings.theme_exact_helped": "DashHub adjusted some colors to keep this theme readable.",
 	"settings.theme_colors_screens": "On the screens",
-	"settings.theme_colors_editor": "In the editor"
+	"settings.theme_colors_editor": "In the editor",
+	"settings.about_assistant": "An AI that builds and changes your pages, automations and profiles when you ask. Open it with the AI button in the editor.",
+	"settings.kw_assistant_provider": "ai chatgpt openai openrouter ollama lm studio local model llm key",
+	"settings.kw_assistant_may": "ai permission access safety",
+	"settings.kw_assistant_dictation": "voice speech microphone nemotron whisper talk"
 }

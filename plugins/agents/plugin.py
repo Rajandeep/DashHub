@@ -17,13 +17,13 @@ from datetime import datetime
 
 from aiohttp import web
 
-from dashhub import i18n, keyart, tiles
+from dashhub import codex_app, i18n, keyart, tiles
 from dashhub.api import Plugin, action, field
 from dashhub.paths import read_json, write_json
 from collections import Counter, OrderedDict
 
 from dashhub.xdg import clean_env
-from . import accounts, approvals, chats, codex_app, conversation, edits, pace, pictures, ponytail, quotas, sources, tools, workflows
+from . import accounts, approvals, chats, conversation, edits, pace, pictures, ponytail, quotas, sources, tools, workflows
 from .approval_hook import APPROVERS, TEST_COMMAND
 from .approval_hook import changes as relay_changes
 from .approval_hook import normalize as relay_normalize

@@ -119,6 +119,7 @@ const NAMES = {
 	key: "key-line",
 	window: "window-line",
 	sparkle: "sparkling-line",
+	openai: "openai-fill",
 	search: "search-line",
 	webcam: "webcam-line",
 	screenshot: "screenshot-2-line",

@@ -291,5 +291,9 @@
   "settings.theme_exact_hint": "DashHub zmienia kolor tylko wtedy, gdy ukrywa on tekst lub zlewa dwa obszary. Wyłącz, aby zachować dokładnie swoje kolory.",
   "settings.theme_exact_helped": "DashHub zmienił niektóre kolory, aby ten motyw pozostał czytelny.",
   "settings.theme_colors_screens": "Na ekranach",
-  "settings.theme_colors_editor": "W edytorze"
+  "settings.theme_colors_editor": "W edytorze",
+  "settings.about_assistant": "AI, która na twoją prośbę tworzy i zmienia strony, automatyzacje i profile. Otwórz ją przyciskiem AI w edytorze.",
+  "settings.kw_assistant_provider": "ai si chatgpt openai openrouter ollama lm studio lokalny model llm klucz",
+  "settings.kw_assistant_may": "ai si uprawnienia zgoda dostęp bezpieczeństwo",
+  "settings.kw_assistant_dictation": "głos mowa dyktowanie mikrofon nemotron whisper mówić"
 }

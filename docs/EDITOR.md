@@ -20,6 +20,20 @@ A button can run several actions in a row, branch on a condition, do something e
 
 Every integration lives in its own extension folder, and you turn each one on or off in the editor. DashHub's own extensions (sound, hardware, keyboard, mouse, computer...) are on from the start and can be turned off the same way. A simple extension is a Python file of about thirty lines: start from the template in [plugins/_template/](../plugins/_template/) and read [PLUGINS.md](PLUGINS.md).
 
+## The AI assistant
+
+The **AI** button, at the bottom right of the editor, opens a conversation about the page you are on. Ask it to redo the page, to build one from your Home Assistant devices, or to make a profile, an automation or a sequence. It reads the real names from your PC first, then changes the deck in front of you. One **Undo** takes back everything it did for a message.
+
+Choose the AI in **Settings → AI assistant**: your ChatGPT subscription, OpenAI, OpenRouter, Ollama, LM Studio, or any address that speaks the OpenAI format. Pick a model that can call tools, or it can only talk.
+
+With **Manual**, each change comes as a card that shows the result: the page drawn small, or what starts an automation and what it does, step by step. You accept or refuse. **Allow everything** lets it work without asking, actions and extensions included. Switch between the two under the message box or in the settings.
+
+With a ChatGPT subscription, the panel shows how much of your 5-hour and weekly limits is used. The ChatGPT sign-in doesn't give these numbers, so they come from the Codex app on this PC when it uses the same account.
+
+The microphone writes what you say. The first time, DashHub asks before it downloads a dictation model (Nemotron 3.5 by default, about 500 MB). In the settings you can change the model, remove it or install it again.
+
+What is sent, and to whom, is in [Privacy](PRIVACY.md#what-leaves-your-pc). To use an AI app outside DashHub instead, turn on the MCP extension.
+
 ## Import and export
 
 **Editor → Profiles → Export** saves a profile with its pages and the sequences they call, as a JSON file. **Export every page** saves the whole deck. The layout and the plain settings stay. Everything that could hold a secret is left out: header values, address parameters and any odd-looking part of an address path, request bodies, and the text of typed texts, commands and scripts. Whatever was left out shows up on import as a field to fill in again. The file isn't copied to your clipboard, and your own profile isn't changed.

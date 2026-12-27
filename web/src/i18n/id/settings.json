@@ -291,5 +291,9 @@
   "settings.theme_exact_hint": "DashHub hanya menyesuaikan warna yang menyembunyikan teks atau membuat dua bagian menyatu. Matikan untuk mempertahankan warna Anda persis apa adanya.",
   "settings.theme_exact_helped": "DashHub menyesuaikan beberapa warna agar tema ini tetap terbaca.",
   "settings.theme_colors_screens": "Di layar",
-  "settings.theme_colors_editor": "Di editor"
+  "settings.theme_colors_editor": "Di editor",
+  "settings.about_assistant": "AI yang membuat dan mengubah halaman, otomatisasi, dan profil saat Anda memintanya. Buka dengan tombol AI di editor.",
+  "settings.kw_assistant_provider": "ai kecerdasan buatan chatgpt openai openrouter ollama lm studio model lokal llm kunci",
+  "settings.kw_assistant_may": "ai izin akses keamanan",
+  "settings.kw_assistant_dictation": "suara ucapan dikte mikrofon mik nemotron whisper bicara"
 }

@@ -126,9 +126,14 @@ export function tourUrl(tour?: string) {
 	return url.toString();
 }
 
-export async function openTour(tour: string) {
+/** Waits for the changes on their way to be saved. False when they could not be. */
+export async function saved() {
 	while (saving.peek() === "saving") await new Promise((done) => setTimeout(done, 100));
-	if (saving.peek() === "error") return say(t("editor.not_saved"));
+	return saving.peek() !== "error";
+}
+
+export async function openTour(tour: string) {
+	if (!(await saved())) return say(t("editor.not_saved"));
 	location.assign(tourUrl(tour));
 }
 
@@ -170,6 +175,21 @@ function step(from: Deck[], to: Deck[]) {
 	pageIndex.value = Math.min(pageIndex.value, known.pages.length - 1);
 	count();
 	scheduleSave();
+	return true;
+}
+/** Makes one undo step of what the server changed by itself since `before`, and shows the page it added. */
+export function adopt(before: Deck) {
+	const now = deck.value;
+	if (!now || now === before || now === known) return false;
+	if (before !== known) past.length = 0;
+	past.push(before);
+	future.length = 0;
+	known = now;
+	stamp = 0;
+	const added = now.pages.findIndex((p) => onSurface(p) && !before.pages.some((x) => x.id === p.id));
+	pageIndex.value = added >= 0 ? added : Math.min(pageIndex.value, now.pages.length - 1);
+	if (!findWidget(now, selected.value)) selected.value = null;
+	count();
 	return true;
 }
 export const undo = () => step(past, future);

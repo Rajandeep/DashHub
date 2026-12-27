@@ -291,5 +291,9 @@
   "settings.theme_exact_hint": "DashHub past een kleur alleen aan als die tekst verbergt of twee delen laat samenvloeien. Zet dit uit om precies je eigen kleuren te houden.",
   "settings.theme_exact_helped": "DashHub heeft enkele kleuren aangepast om dit thema leesbaar te houden.",
   "settings.theme_colors_screens": "Op de schermen",
-  "settings.theme_colors_editor": "In de editor"
+  "settings.theme_colors_editor": "In de editor",
+  "settings.about_assistant": "Een AI die je pagina's, automatiseringen en profielen maakt en wijzigt als je erom vraagt. Open hem met de knop AI in de editor.",
+  "settings.kw_assistant_provider": "ai chatgpt openai openrouter ollama lm studio lokaal model llm sleutel",
+  "settings.kw_assistant_may": "ai toestemming toegang rechten veiligheid",
+  "settings.kw_assistant_dictation": "stem spraak dicteren microfoon nemotron whisper praten"
 }

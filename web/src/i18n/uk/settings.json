@@ -291,5 +291,9 @@
   "settings.theme_exact_hint": "DashHub змінює колір, лише якщо він приховує текст або зливає дві ділянки. Вимкніть, щоб залишити свої кольори без змін.",
   "settings.theme_exact_helped": "DashHub змінив деякі кольори, щоб ця тема залишалася читабельною.",
   "settings.theme_colors_screens": "На екранах",
-  "settings.theme_colors_editor": "У редакторі"
+  "settings.theme_colors_editor": "У редакторі",
+  "settings.about_assistant": "ШІ, який на ваше прохання створює і змінює сторінки, автоматизації та профілі. Відкрийте його кнопкою «ШІ» в редакторі.",
+  "settings.kw_assistant_provider": "ші ai нейромережа chatgpt openai openrouter ollama lm studio локальна модель llm ключ",
+  "settings.kw_assistant_may": "ші ai дозвіл доступ безпека",
+  "settings.kw_assistant_dictation": "голос мовлення диктування мікрофон говорити nemotron whisper"
 }

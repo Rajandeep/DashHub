@@ -730,7 +730,7 @@ export function CondList({
 	);
 }
 
-function branchesOf(a: Action): { branches: Branch[]; otherwise: Action[] | undefined } {
+export function branchesOf(a: Action): { branches: Branch[]; otherwise: Action[] | undefined } {
 	const branches: Branch[] =
 		Array.isArray(a.branches) && a.branches.length
 			? a.branches.map((b: Branch) => ({ join: b.join, conds: b.conds?.length ? b.conds : [blank()], then: b.then ?? [] }))

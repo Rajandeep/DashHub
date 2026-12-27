@@ -291,5 +291,9 @@
   "settings.theme_exact_hint": "O DashHub só ajusta uma cor quando ela esconde texto ou confunde duas áreas. Desative para manter suas cores exatas.",
   "settings.theme_exact_helped": "O DashHub ajustou algumas cores para manter este tema legível.",
   "settings.theme_colors_screens": "Nas telas",
-  "settings.theme_colors_editor": "No editor"
+  "settings.theme_colors_editor": "No editor",
+  "settings.about_assistant": "Uma IA que cria e muda suas páginas, automações e perfis quando você pede. Abra-a com o botão IA no editor.",
+  "settings.kw_assistant_provider": "ia inteligência artificial chatgpt openai openrouter ollama lm studio modelo local llm chave",
+  "settings.kw_assistant_may": "ia permissão permissões acesso segurança",
+  "settings.kw_assistant_dictation": "voz fala ditar ditado microfone nemotron whisper falar"
 }

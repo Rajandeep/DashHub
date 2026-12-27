@@ -291,5 +291,9 @@
   "settings.theme_exact_hint": "DashHub ajuste une couleur seulement si elle cache du texte ou confond deux zones. Désactive pour garder tes couleurs exactes.",
   "settings.theme_exact_helped": "DashHub a ajusté des couleurs pour que ce thème reste lisible.",
   "settings.theme_colors_screens": "Sur les écrans",
-  "settings.theme_colors_editor": "Dans l'éditeur"
+  "settings.theme_colors_editor": "Dans l'éditeur",
+  "settings.about_assistant": "Une IA qui crée et modifie tes pages, tes automatisations et tes profils quand tu le demandes. Ouvre-la avec le bouton IA de l'éditeur.",
+  "settings.kw_assistant_provider": "ia chatgpt openai openrouter ollama lm studio modèle local llm clé",
+  "settings.kw_assistant_may": "ia permission accès sécurité",
+  "settings.kw_assistant_dictation": "voix vocal parole micro nemotron whisper parler"
 }

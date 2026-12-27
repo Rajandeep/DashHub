@@ -291,5 +291,9 @@
   "settings.theme_exact_hint": "글자를 가리거나 두 부분을 구분하기 어렵게 만드는 색만 DashHub가 조정해요. 내 색을 그대로 쓰려면 꺼 주세요.",
   "settings.theme_exact_helped": "이 테마를 읽기 쉽게 유지하려고 DashHub가 일부 색을 조정했어요.",
   "settings.theme_colors_screens": "화면",
-  "settings.theme_colors_editor": "편집기"
+  "settings.theme_colors_editor": "편집기",
+  "settings.about_assistant": "요청하면 페이지, 자동화, 프로필을 만들고 바꿔 주는 AI예요. 편집기의 AI 버튼으로 여세요.",
+  "settings.kw_assistant_provider": "ai 인공지능 chatgpt 챗gpt openai openrouter ollama lm studio 로컬 모델 llm 키",
+  "settings.kw_assistant_may": "ai 권한 허용 접근 안전 보안",
+  "settings.kw_assistant_dictation": "음성 목소리 받아쓰기 마이크 말하기 nemotron whisper"
 }
