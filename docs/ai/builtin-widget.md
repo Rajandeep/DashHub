@@ -14,7 +14,7 @@ Use `docs/ai/custom-html-widget.md` when a user only wants a one-off tile (type 
 | `web/src/i18n/<lang>/hub.json`, all 16 langs (`de en es fr id it ja ko nb nl pl pt ru tr uk zh`) | every new key (`hub.*` in `hub.json`, `editor.*` in `editor.json`)                                                                                            |
 | `web/src/styles/deck.css`                                                                        | widget classes                                                                                                                                                |
 | `server/dashhub/widget_code.py` `CORE`                                                           | the type, else pasting or importing widget code refuses it (`core.widget_code_unknown_type`)                                                                  |
-| `plugins/mcp/plugin.py` `CORE`                                                                   | `"<type>": (w, h, "field list with value sets")` so AI agents over MCP can build it                                                                           |
+| `server/dashhub/deck_tools.py` `CORE`                                                                   | `"<type>": (w, h, "field list with value sets")` so AI agents over MCP can build it                                                                           |
 | `HUB_CREATOR.md` section 5 table                                                                 | row: type, default size, main fields                                                                                                                          |
 | `server/dashhub/keyart.py` `SUPPORT` (+ renderer dict ~l.922)                                    | optional: Stream Deck drawing. Absent means `static` card                                                                                                     |
 | `web/src/edit/Catalogue.tsx` `WIDGET_ICONS`                                                      | optional: preview icon override (falls back to meta `icon`)                                                                                                   |
@@ -121,7 +121,7 @@ registerWidget("meter", Meter);
 }
 ```
 
-Plus: imports in `hub.tsx` and `edit.tsx`, `hub.meter` + `hub.meter_keywords` in 16 `hub.json`, `"meter"` in `widget_code.py` `CORE`, MCP `CORE`, `HUB_CREATOR.md` row.
+Plus: imports in `hub.tsx` and `edit.tsx`, `hub.meter` + `hub.meter_keywords` in 16 `hub.json`, `"meter"` in `widget_code.py` `CORE`, `deck_tools.py` `CORE`, `HUB_CREATOR.md` row.
 
 ## Tests and checks
 
@@ -144,5 +144,5 @@ Plus: imports in `hub.tsx` and `edit.tsx`, `hub.meter` + `hub.meter_keywords` in
 - [ ] reads `data ?? state.value`, fallbacks for missing fields, timers gated by `useShown`
 - [ ] theme vars, `--ts`, container units, accessible labels
 - [ ] keys in all 16 langs, `test_i18n.py` passes
-- [ ] `widget_code.py` CORE, MCP CORE, `HUB_CREATOR.md`, optional keyart/catalogue
+- [ ] `widget_code.py` CORE, `deck_tools.py` CORE, `HUB_CREATOR.md`, optional keyart/catalogue
 - [ ] `pnpm --dir web check`, server tests above, `web/test_ui.py` green

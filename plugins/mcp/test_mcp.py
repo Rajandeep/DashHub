@@ -173,15 +173,18 @@ async def main():
     assert (await plugin._rpc(Req(None, key=key))).status == 400
     assert (await rpc("ping"))["result"] == {} and (await rpc("resources/list"))["error"]["code"] == -32601
     names = [t["name"] for t in (await rpc("tools/list"))["result"]["tools"]]
-    assert len(names) == len(mcp.TOOLS) == 26 and all(hasattr(plugin, f"tool_{name}") for name in names)
+    assert len(names) == len(mcp.TOOLS) == 27 and all(hasattr(plugin, f"tool_{name}") for name in names)
 
     plugin.config["access"] = "read"
-    assert len((await rpc("tools/list"))["result"]["tools"]) == 9 and (await call("press_button", id="a1"))[1] and not host.ran
+    assert len((await rpc("tools/list"))["result"]["tools"]) == 10 and (await call("press_button", id="a1"))[1] and not host.ran
     plugin.config["access"] = "use"
-    assert len((await rpc("tools/list"))["result"]["tools"]) == 13 and await fails("remove_widget", id="a1") and await fails("run_actions", actions=[{"do": "obs.scene"}])
+    assert len((await rpc("tools/list"))["result"]["tools"]) == 14 and await fails("remove_widget", id="a1") and await fails("run_actions", actions=[{"do": "obs.scene"}])
     plugin.config["access"] = "full"
 
     seen = (await call("get_deck"))[0]
+    worn = {"accent": "#0a84ff", "mode": "light", "look": {"name": "Minimaliste", "radius": 22, "css": "a{}", "author": "x"}}
+    assert deck_tools.theme_of({"theme": worn}) == {"name": "Minimaliste", "mode": "light", "accent": "#0a84ff", "radius": 22}
+    assert seen["theme"]["name"] == deck_tools.theme_of({"theme": {"look": "x"}})["name"] == "DashHub"
     assert seen["pages"][0]["size"] == [16, 10] and seen["pages"][0]["widgets"][1] == {"id": "a2", "type": "button", "at": [2, 0, 2, 2], "label": "Scene", "runs": ["flow.if", "obs.scene"]}
     assert (await call("get_page", page="main"))[0]["widgets"][4]["control"] == "windows.volume" and (await call("get_page", page="nope"))[1]
     assert (await call("get_state"))[0] == ["media", "vars"] and await call("get_state", path="media.queue.1") == ("y", False)
@@ -259,6 +262,36 @@ async def main():
     redone = (await call("add_widgets", page="Main", replace=True, widgets=[{"type": "clock", "id": "a1"}, {"type": "clock", "id": "a1"}, {"type": "clock", "id": "zz"}]))[0]
     assert len(host.deck["pages"][0]["widgets"]) == 3 and redone[0]["id"] == "a1" and len({w["id"] for w in redone} | {"zz"}) == 4
     assert await fails("add_widgets", page="Main", replace=True, widgets=[{"type": "nope"}])
+
+    hot = {"conds": [{"path": "media.title", "op": "contains", "value": "x"}]}
+    kids = [{"type": "obs.scenes", "showWhen": {"path": "media.title"}, "looks": [{**hot, "style": {"bg": "#2a1618"}}]}, {"type": "button", "actions": [{"do": "obs.scene"}]}]
+    living = {"type": "stack", "mode": "first", "x": 0, "y": 6, "w": 4, "h": 4, "children": kids}
+    made = (await call("add_widgets", page="Main", widgets=[living]))[0][0]
+    first, second = deck_tools.where(host.deck, made["id"])[1]["children"]
+    assert first["requires"] == second["requires"] == "obs" and first["id"] != second["id"]
+    for bad in ({**living, "children": []}, {**living, "children": [living]}, {**living, "children": [{"type": "hologram"}]},
+                {**living, "children": [{"type": "button", "actions": [{"do": "windows.run"}]}]}, {"type": "button", "holdSlider": {"control": "nope"}}):
+        assert await fails("add_widgets", page="Main", widgets=[{**bad, "x": 8, "y": 6, "w": 2, "h": 2}])
+    for bad in ({"showWhen": {"path": "media.title", "op": "is"}}, {"showWhen": {"path": "media.pos", "op": ">"}}, {"showWhen": {"conds": []}}, {"showWhen": "media.title"}, {"giveTo": "up"},
+                {"looks": [{**hot, "bg": "#fff"}]}, {"looks": [{"path": "media.title", "style": {"bg": "#fff"}}]}, {"looks": [{**hot, "style": {"bg": "url(//x)"}}]}, {"bg": "url(//x)"},
+                {"rules": [{"label": "On"}]}, {"rules": {"path": "media.title"}}):
+        assert await fails("update_widget", id=second["id"], changes=bad), bad
+    assert (await call("update_widget", id=second["id"], changes={"label": "Go", "showWhen": {"conds": [hot, hot["conds"][0]], "join": "or"}}))[0]["check"][0].startswith("The last child")
+    assert deck_tools.where(host.deck, second["id"])[1]["label"] == "Go" and await fails("update_widget", id=second["id"], changes={"x": 1})
+    assert not (await call("remove_widget", id=first["id"]))[1] and len(deck_tools.where(host.deck, made["id"])[1]["children"]) == 1
+    noted = (await call("update_widget", id=made["id"], changes={"children": [{"type": "text", "text": "{media.nope} {media.title} {obs.live} {vars.x}"}], "showWhen": {"path": "nope.x"}}))[0]["check"]
+    assert "media.nope, nope.x right now" in noted[0] and "hole" in noted[1] and len(noted) == 2
+
+    # The code an AI writes reaches no address: only the owner lifts that, and only for the code they saw.
+    page = (await call("add_widgets", page="Main", replace=True, widgets=[{"type": "html", "html": "<b>1</b>", "shared": False, "allow": ["https://x.example"]}]))[0][0]
+    code = lambda: deck_tools.where(host.deck, page["id"])[1]  # noqa: E731
+    assert code()["shared"] is True and "allow" not in code()
+    code().update(allow=["https://ok.example"], denied=["media.title"])
+    await call("update_widget", id=page["id"], changes={"w": 6, "allow": ["https://x.example"]})
+    assert code()["allow"] == ["https://ok.example"] and code()["w"] == 6
+    await call("update_widget", id=page["id"], changes={"html": "<b>2</b>"})
+    assert "allow" not in code() and code()["denied"] == ["media.title"] and code()["shared"] is True
+
     seq = (await call("save_sequence", name="Go live", actions=[{"do": "obs.scene"}]))[0]
     assert (await call("save_sequence", id=seq["id"], name="Live"))[0] == {**seq, "name": "Live"} and len(host.deck["sequences"]) == 1
     assert await fails("save_sequence", name="Empty") and await fails("save_sequence", id="zz", name="x") and await fails("save_sequence", name="x", actions=[{"do": "nope"}])

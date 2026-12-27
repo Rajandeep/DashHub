@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { t } from "../core/i18n";
 import { Icon } from "../core/icons";
+import type { Cond } from "../core/logic";
 import type { Profile } from "../core/profiles";
 import { allWidgets } from "../core/registry";
 import { actionMeta, controlMeta, deck, plugins, type Action, type Page, type Sequence, type Widget } from "../core/store";
@@ -126,11 +127,59 @@ function ProfileCard({ p }: { p: Profile }) {
 	);
 }
 
+/** One condition, or several with their join, as the conditions of a rule. */
+const whenText = (rule?: Cond) => condsText(rule?.conds ?? (rule?.path ? [rule] : []), rule?.join);
+
+/** What a widget does and when it changes. A stack lists its own widgets: a yes covers their actions too. */
+function WidgetLine({ w }: { w: Widget }) {
+	const shown = whenText(w.showWhen);
+	const slides = w.type === "button" && controlMeta.value.get(w.holdSlider?.control)?.label;
+	const changes = [...(Array.isArray(w.rules) && !w.cycle ? w.rules : []), ...(Array.isArray(w.looks) ? w.looks : [])];
+	const kids: Widget[] = w.type === "stack" && Array.isArray(w.children) ? w.children : [];
+	return (
+		<li>
+			<strong>{widgetName(w)}</strong>
+			{shown && (
+				<div class="hint">
+					{t("hub.show_only_if")} {shown}
+				</div>
+			)}
+			{Object.entries(GESTURES).map(
+				([key, label]) =>
+					!!w[key]?.length && (
+						<div key={key}>
+							{key !== "actions" && <span class="hint">{t(label)}</span>}
+							<Actions list={w[key]} />
+						</div>
+					)
+			)}
+			{slides && (
+				<div class="hint">
+					{t("logic.long_press")} · {slides}
+				</div>
+			)}
+			{changes.map((r, i) => (
+				<div key={i} class="hint assist-line">
+					{(r.style?.bg || r.color) && <span class="rule-swatch" style={{ background: r.style?.bg || r.color }} aria-hidden="true" />}
+					<span>{[r.name || r.label, whenText(r)].filter(Boolean).join(" · ")}</span>
+				</div>
+			))}
+			{kids.length > 0 && (
+				<ul class="assist-widgets assist-inside">
+					{kids.map((c) => (
+						<WidgetLine key={c.id} w={c} />
+					))}
+				</ul>
+			)}
+		</li>
+	);
+}
+
 function PageCard({ before, after }: { before?: Page | null; after?: Page | null }) {
 	const had = new Map(before?.widgets.map((w) => [w.id, JSON.stringify(w)]));
 	const kept = new Set(after?.widgets.map((w) => w.id));
 	const fresh = after?.widgets.filter((w) => had.get(w.id) !== JSON.stringify(w)) ?? [];
-	const again = new Set(fresh.map(widgetName));
+	const again = new Set(fresh.flatMap((w) => [w, ...(Array.isArray(w.children) ? w.children : [])]).map(widgetName));
 	const gone = before?.widgets.filter((w) => !kept.has(w.id) && !again.has(widgetName(w))) ?? [];
 	return (
 		<>
@@ -139,18 +188,7 @@ function PageCard({ before, after }: { before?: Page | null; after?: Page | null
 				<Part label={t("assistant.on_it")}>
 					<ul class="assist-widgets">
 						{fresh.map((w) => (
-							<li key={w.id}>
-								<strong>{widgetName(w)}</strong>
-								{Object.entries(GESTURES).map(
-									([key, label]) =>
-										!!w[key]?.length && (
-											<div key={key}>
-												{key !== "actions" && <span class="hint">{t(label)}</span>}
-												<Actions list={w[key]} />
-											</div>
-										)
-								)}
-							</li>
+							<WidgetLine key={w.id} w={w} />
 						))}
 					</ul>
 				</Part>

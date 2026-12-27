@@ -51,6 +51,7 @@ const TOOLS: [level: string, tool: string, does: string][] = [
 	["docs-mcp.look", "get_state", "docs-mcp.what_the_deck_shows_right_now"],
 	["docs-mcp.look", "list_actions", "docs-mcp.the_actions_a_button_can_run"],
 	["docs-mcp.look", "list_widget_types", "docs-mcp.the_widgets_a_page_can_hold"],
+	["docs-mcp.look", "get_examples", "docs-mcp.ready_made_pages_to_learn_from"],
 	["docs-mcp.look", "get_logic", "docs-mcp.the_sequences_automations_and_profiles_in"],
 	["docs-mcp.look", "get_options", "docs-mcp.the_real_values_a_setting_accepts"],
 	["docs-mcp.look", "list_extensions", "docs-mcp.every_extension_whether_it_is_on"],

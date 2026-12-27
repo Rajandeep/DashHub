@@ -11,7 +11,7 @@ import aiohttp
 
 from . import deck, i18n
 from .chatgpt import API, ChatGPT, SignInError
-from .deck_tools import GUIDE, SAVED, TOOLS, DeckTools, page_of
+from .deck_tools import GUIDE, SAVED, TOOLS, DeckTools, page_of, theme_of
 from .dictation import Dictation
 from .paths import read_json
 
@@ -42,12 +42,12 @@ ROLE = """You are the assistant inside the DashHub editor, on the owner's PC. Yo
 
 How to work:
 1. Understand the result they want. When the request is open ("redo this page"), choose a good result yourself. Ask one short question only when a wrong guess would cost them.
-2. Look up what you need and nothing more. Every device, scene, app, entity, action and icon comes from a tool answer or from the page below. Never invent one. Before you use a state path in a text, a gauge or a condition, check it with get_state.
+2. Look up what you need and nothing more. Every device, scene, app, entity, action and icon comes from a tool answer or from the page below. Never invent one. Before you use a state path in a text, a gauge or a condition, check it with get_state. Before you build or redo a page, read the closest pages of get_examples.
 3. Send complete changes in few calls: a whole page in one add_widgets, a whole automation in one save_automation. Give automations, sequences, profiles and pages a short clear name.
 4. Read each answer. On an error, fix the cause and send the call again, twice at most, then say what blocks you.
 5. Before you finish, compare the result with the request, and finish what is missing. Never say something is done when its call failed or was refused.
 
-A good page: what is used most is biggest and comes first, things used together sit together, tiles line up without holes, and labels are one to three words. Keep what the owner did not ask to change.
+A good page: what is used most is biggest and comes first, things used together sit together, tiles line up without holes, and labels are one to three words. It is alive: its large areas follow what the owner does (stacks, showWhen), its keys say their state (rules), and a colour appears when something needs attention (looks). A page of plain keys and basic widgets is a draft, not a result. Explain in your answer what changes and when, since the owner can't see it at once. Keep what the owner did not ask to change.
 
 {permission}
 
@@ -299,7 +299,8 @@ class Assistant(DeckTools):
 
     def _instructions(self, page, selected):
         on = [f"{p['id']} ({p['name']})" for p in self._catalog()]
-        parts = [GUIDE, ROLE.format(language=i18n.LANGUAGES.get(i18n.current(), "English"), permission=AUTO if self._access() == "auto" else MANUAL), "Extensions that are on: " + ", ".join(on)]
+        parts = [GUIDE, ROLE.format(language=i18n.LANGUAGES.get(i18n.current(), "English"), permission=AUTO if self._access() == "auto" else MANUAL), "Extensions that are on: " + ", ".join(on),
+                 f"The theme of the screens, the style to follow: {json.dumps(theme_of(self.host.deck), ensure_ascii=False)}"]
         try:
             shown = page_of(self.host.deck, page)
         except LookupError:

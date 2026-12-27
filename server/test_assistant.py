@@ -48,6 +48,9 @@ class Host:
     def manifest(self, admin):
         return {"plugins": []}
 
+    def visible(self, state, role):
+        return state
+
     def set_deck(self, cfg):
         self.deck = deck.clean(cfg)
 
@@ -154,6 +157,7 @@ async def talk(host, assistant, client, provider, base):
     assert [(e["type"], e.get("state")) for e in seen] == [("step", "run"), ("step", "done"), ("step", "run"), ("step", "done"), *[("text", None)] * 4, ("done", None)] and seen[-1]["changed"]
     system = provider.asked[-2][1]["messages"][0]
     assert system["role"] == "system" and '"id": "w1"' in system["content"] and "The widget selected on it: w1" in system["content"]
+    assert '{"name": "DashHub", "mode": "dark"' in system["content"], "the style to follow"
     roles = [m["role"] for m in provider.asked[-1][1]["messages"]]
     assert roles == ["system", "user", "assistant", "tool", "tool"] and "sk-secret" not in json.dumps(provider.asked[-1][1])
 

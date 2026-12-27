@@ -18,6 +18,7 @@ const STEPS: Record<string, string> = {
 	get_state: "state",
 	list_actions: "catalog",
 	list_widget_types: "catalog",
+	get_examples: "catalog",
 	get_options: "options",
 	list_extensions: "extensions",
 	get_extension: "extensions",

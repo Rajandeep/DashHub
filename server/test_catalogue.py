@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE))
 from aiohttp import web  # noqa: E402
 from aiohttp.test_utils import make_mocked_request  # noqa: E402
 
-from dashhub import catalogue, deck, i18n, starters, tiles  # noqa: E402
+from dashhub import catalogue, deck, deck_tools, i18n, starters, tiles  # noqa: E402
 from dashhub.host import Host  # noqa: E402
 from dashhub.routes import onboarding  # noqa: E402
 
@@ -451,5 +451,34 @@ async def routes():
         assert res["deck"]["profiles"][0]["pages"] == [res["deck"]["pages"][0]["id"]]
 
 
+async def examples():
+    """The pages an AI learns from: what it reads there, it can send back as it is."""
+    assert set(deck_tools.CORE) == CORE - {"dial", "system.stats"}, set(deck_tools.CORE) ^ CORE
+    host.set_deck(deck.empty())
+    tools = deck_tools.DeckTools()
+    tools.host, tools.undone, tools.saved, tools.notify, tools._level = host, [], None, mock.AsyncMock(), lambda: 2
+    listed = await tools.tool_get_examples()
+    assert len(listed) > 100 and "mixer" not in listed and listed["focus"].startswith(en["core.tpl_focus"] + ": ")
+    host.actions, host.controls = ({f"{p.id}.{name}": meta for p in host.plugins.values() for name, meta in p.declared(kind).items()} for kind in ("action", "control"))
+    ready = catalogue.Context(host, [])
+    ready.ready = ready.ready | set(host.plugins)
+    for template in catalogue.TEMPLATES:
+        page = catalogue.build(template, ready)[0]
+        for widget in page["widgets"]:
+            tools._checked({k: v for k, v in widget.items() if k != "id"}, {w["type"]: (1, 1) for w in tiles.of(page)}, {})
+    for tid in listed:
+        page = await tools.tool_get_examples(id=tid)
+        assert page["widgets"] and not any({"id", "requires", "apps"} & set(w) for w in tiles.of(page)), tid
+        host.set_deck({**deck.empty(), "pages": [{"id": "p", "name": "P", "icon": "grid", "cols": catalogue.COLS // 2, "rows": catalogue.ROWS // 2, "widgets": []}]})
+        if not page["extensions_to_turn_on"]:
+            await tools.tool_add_widgets("P", page["widgets"])
+    try:
+        await tools.tool_get_examples(id="nope")
+        raise AssertionError("an unknown example")
+    except LookupError:
+        pass
+
+
 asyncio.run(routes())
+asyncio.run(examples())
 print(f"catalogue: ok ({len(catalogue.TEMPLATES)} templates, {len(catalogue.PACKS)} profiles)")

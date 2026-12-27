@@ -8,8 +8,9 @@ from urllib.parse import quote
 
 import aiohttp
 
-from . import deck
+from . import deck, tiles
 from .logic import OPS
+from .widget_code import COLOR, FETCHES
 
 LEVELS = ["read", "use", "full"]
 MAX_TEXT = 40_000
@@ -20,12 +21,15 @@ TRIGGERS = ("time", "interval", "when", "change", "timer", "keys", "click", "sta
 
 # The widgets the web app draws itself (web/src/core/registry.ts): default width, default height, fields.
 CORE = {
-    "button": (2, 2, "label, icon, iconOn, iconSize s|m|l|fill, iconFit cover|contain, actions, holdActions, doubleActions, cycle (bool: each tap moves to the next rule), "
-                     "rules [{name, conds: [{path, op, value}], join and|or, label, icon, color, active}]"),
-    "slider": (2, 6, "control (a control id from list_actions), label, icon, design fill|glass|rail|seg, direction auto|v|h, showValue, swipePages (vertical: sideways swipe changes page, default true)"),
+    "button": (2, 2, "label, labels (up to 4 live texts [{text, pos auto|top|middle|bottom|top-left|top-right|bottom-left|bottom-right, size s|m|l|xl, color}], the first one is the label), showLabel, "
+                     "icon, iconOn, iconSize s|m|l|fill, iconFit cover|contain, bgOn, textColorOn, iconColorOn, actions, holdActions, holdTime (0.3 to 3 seconds), doubleActions, "
+                     "holdSlider ({control, direction v|h, ...params of the control}: hold the key, then drag to set a level. Not with holdActions), "
+                     "confirm, holdConfirm, doubleConfirm none|tap|pin, cycle (bool: each tap moves to the next rule), "
+                     "rules [{name, conds: [{path, op, value}], join and|or, label, label2, label3, label4, icon, color, active, confirm}]"),
+    "slider": (2, 6, "control (a control id from list_actions), label, icon, design fill|glass|rail|seg|knob, direction auto|v|h, showValue, swipePages (vertical: sideways swipe changes page, default true)"),
     "clock": (4, 2, "design digital|analog|hour|words|binary, zone (IANA name, empty for local time), label, seconds, date, hours 24|12 (empty follows the general setting)"),
     "worldclock": (4, 4, "zones [IANA names], hours 24|12 (empty follows the general setting)"),
-    "timer": (4, 2, "label, mode down|up, minutes"),
+    "timer": (4, 2, "label, mode down|up|date, minutes, until (for date: milliseconds since 1970)"),
     "pomodoro": (4, 2, "work, rest, long (minutes), rounds"),
     "value": (2, 2, "label, icon, text (with {state.path} placeholders), fit"),
     "text": (4, 2, "text (with {state.path} placeholders), size s|m|l, align left|center"),
@@ -42,8 +46,22 @@ CORE = {
     "rings": (4, 2, "metrics [cpu, ram, gpu, disk], design ring|card"),
     "web": (6, 4, "url, zoom, reload (minutes), interactive"),
     "stack": (4, 4, "mode swipe|rotate|first (first: the first child whose showWhen holds), every (seconds, for rotate), "
-                    "children [widgets without x, y, w, h, each with an optional showWhen {path, op, value} or {conds, join}]"),
+                    "children [widgets without x, y, w, h, each with its own looks and showWhen]"),
+    "gallery": (4, 4, "source photos|folder, photos [names already on the deck], folder, design slideshow|single|grid|carousel, every (seconds), effect fade|slide|zoom, fit cover|contain, shuffle"),
+    "video": (4, 3, "source videos|folder, videos, folder, design one|playlist, fit cover|contain, shuffle, sound"),
+    "html": (4, 4, "html (the inside of a page: tags, <style>, <script>, all inline, no network), actions (what its buttons run), transparent (no tile behind it). "
+                   "dashhub.on(s => ...) runs at each change with the state by full path: s['media.title']. Write each path whole, between quotes, and plan for a missing one. "
+                   "dashhub.press(1) runs the first of its actions. Colours: var(--text), var(--text-2), var(--accent-hi), var(--on-accent), var(--raise), var(--line). "
+                   "The root fills the tile (height:100%, box-sizing:border-box) and fits any size (clamp, %, flex). No storage, alert or form."),
 }
+EVERY = ("showWhen {path, op, value} or {conds, join}: the widget is there only while it holds. giveTo left|right|above|below: the neighbour that grows over its place meanwhile. "
+         "looks [{name, conds, join, style: {bg, textColor, iconColor, opacity, corners}}]: another style while its conditions hold, the first that holds wins. "
+         "bg (#1c3f6e, or transparent), textColor, iconColor, textSize s|m|l|xl, opacity 0.3 to 1, corners 0 to 40.")
+STYLE = {"bg", "textColor", "iconColor", "opacity", "corners"}
+COLOURS = ("bg", "textColor", "iconColor", "bgOn", "textColorOn", "iconColorOn", "color")
+# What the owner decided for the code of a Custom HTML widget. An AI never answers for them.
+TRUST = ("shared", "allow", "grants", "refused", "denied", "share")
+CONDITION = '{"path": "system.cpu", "op": ">", "value": 80} or {"conds": [...], "join": "and"}. Ops: ' + ", ".join(OPS)
 
 GUIDE = """DashHub turns a spare screen into a touch deck for this PC. This server lets you read that deck, use it and rebuild it.
 
@@ -59,11 +77,32 @@ State: what the extensions publish, such as media.title, obs.streaming or vars.<
 
 Conditions: {"conds": [{path, op, value}], "join": "and" or "or"}. Actions nest: {"do": "flow.if", "branches": [{"conds": [...], "then": [...]}], "else": [...]}, {"do": "flow.repeat", "times": 3, "actions": [...]}, {"do": "flow.delay", "ms": 500}.
 
+A living page. The deck is a screen that follows its owner, not a sheet of keys. For each large area of a page, ask whether its content is useful all day. If not, make it change:
+- stack with mode first: several widgets in one place, the first whose showWhen holds is on the screen. The controls of a call during a call, the player while music plays, the list of what is down when something is, else a clock or the weather. Its last child has no showWhen, so the place is never empty. mode swipe when the owner chooses, rotate only for things to glance at.
+- showWhen on any widget: it is there only while it is useful. A neighbour that shares a whole edge with it (same y and h, or same x and w) grows over its place.
+- looks on any widget but a stack: the tile changes colour when that means something. Red while the GPU is hot, amber while an answer is waited for, black at night.
+- rules on a button: label, icon and color follow the state, so the key says what is on and what the next tap does. The first rule that holds wins: put the most urgent first.
+- labels on a button, text on a value: live texts such as {media.title}, with one operation if needed: {vars.price * 1.2}.
+- one key, several jobs: a tap, a long press (holdActions), a double tap, or holdSlider to drag a level. flow.if lets one key start or stop. confirm asks before what can't be taken back.
+- charts, rings and gauges for numbers, html for a view no widget draws. Prefer the widgets of the extensions when they do it.
+Limits: keys pressed without looking (mic, volume, mute) never move and never sit in a stack that swipes. One to three areas that change are enough on a page. Leave colours to the theme, except bg on the one or two main keys and dark tints in looks: #2a1618 red, #2a2212 amber, #000000 night. A simple request, such as one more key, stays simple.
+
+{"type": "stack", "x": 0, "y": 0, "w": 9, "h": 6, "mode": "first", "children": [
+ {"type": "discord.voice", "design": "faces", "showWhen": {"path": "discord.channel", "op": "true"}},
+ {"type": "media.player", "design": "ambient", "showWhen": {"path": "media.playing", "op": "true"}},
+ {"type": "rings", "metrics": ["cpu", "gpu"], "design": "card", "looks": [{"name": "Hot", "conds": [{"path": "system.gpu_temp", "op": ">=", "value": 85}], "style": {"bg": "#2a1618"}}]}]}
+{"type": "button", "label": "Mic", "icon": "mic", "actions": [{"do": "discord.mute"}], "holdSlider": {"control": "discord.input", "direction": "h"},
+ "rules": [{"name": "Muted", "conds": [{"path": "discord.mute", "op": "true"}], "label": "Muted", "icon": "mic-off", "active": true}]}
+
+Style: the name and the colours of the theme (in get_deck) say what the owner likes. Let them guide the whole page, unless the owner asks for something else. A minimal theme calls for few large tiles, empty space, short labels or none and no colour of your own. A terminal one calls for digits, charts and compact tiles, a glass one for covers, photos and ambient designs. A name that says nothing of a style, such as a first name, gives only its colours. When mode is light, the tints in looks are pale: #f7dcdc red, #f6e7c6 amber. With hours, sun or system the screens go from light to dark: change iconColor there rather than bg.
+
+Common paths, when their extension is on: media.playing, discord.channel (in a call), discord.mute, meetings.in_call, obs.streaming, obs.recording, games.playing, system.focus (the app in front), system.cpu, system.gpu_temp, windows.muted, windows.mic_muted, clock.minute (minutes since midnight), clock.weekday, reminders.due_count, weather.is_day, vars.<name>. A wrong path gives no error, it only stays false: check yours with get_state.
+
 Sequence: a named list of actions that several buttons share, run with {"do": "flow.call", "sequence": "<id>"}. Automation: actions that run by themselves on a trigger. Profile: a set of pages a screen switches to, by itself or by hand. get_logic shows them all.
 
 Icons: names such as play, mic, volume, video, home, music. Reuse the ones list_actions and list_widget_types return.
 
-How to work: get_deck first, then list_actions and get_options for what the request needs, then add_widgets with several widgets at once to build a page. To redo a page, read it with get_page, then call add_widgets once with replace. For a page about one extension (a home, a stream), read its widgets with list_widget_types and its real devices with get_options, group them by room or use, and prefer its own widgets to plain buttons. Every change shows on the screens right away, and undo reverts your last change. An extension that is off has no actions: list_extensions shows it and configure_extension turns it on. Labels come in the language DashHub is set to: write your own labels in the user's language.""".replace("OPS", ", ".join(OPS))
+How to work: get_deck first. To build or redo a page, call get_examples and read the one or two closest to the request: pages made by hand, with their stacks, states and looks. Take their ideas and adapt them, don't copy them as they are. Then list_actions and get_options for what the request needs, then add_widgets with several widgets at once to build a page. To redo a page, read it with get_page, then call add_widgets once with replace. For a page about one extension (a home, a stream), read its widgets with list_widget_types and its real devices with get_options, group them by room or use, and prefer its own widgets to plain buttons. Every change shows on the screens right away, and undo reverts your last change. An extension that is off has no actions: list_extensions shows it and configure_extension turns it on. Labels come in the language DashHub is set to: write your own labels in the user's language.""".replace("OPS", ", ".join(OPS))
 
 
 def tool(level, name, description, properties=None, required=(), **hints):
@@ -76,7 +115,7 @@ def text(description):
 
 
 PAGE, WIDGET = text("A page id or its exact name."), text("A widget id from get_deck.")
-A_WIDGET = {"type": "object", "description": "type plus its fields. Optional x, y, w, h."}
+A_WIDGET = {"type": "object", "description": "type plus its fields, and showWhen, looks or bg as any widget. Optional x, y, w, h."}
 CONDS = {"type": "object", "description": '{"conds": [{"path": "system.cpu", "op": ">", "value": "80"}], "join": "and"}'}
 TRIGGER = {"type": "object", "description": "kind plus its fields. time: at (HH:MM), days ([1-7], 1 is Monday, empty for every day). interval: every (minutes). "
            "when: conds, join, hold (seconds they stay true). change: path. timer: timer (a timer widget id). start: when DashHub starts. "
@@ -95,6 +134,8 @@ TOOLS = [
          {"search": text("Words to look for in ids and names."), "extension": text("An extension id such as obs or media.")}),
     tool("read", "list_widget_types", "The widget types a page can hold. With an extension id: that extension's widgets with every field, "
          "plus its ready-made widgets you can pass to add_widgets as they are.", {"extension": text("An extension id.")}),
+    tool("read", "get_examples", "Ready-made pages designed by hand for this PC. Without an id: every id with what the page is for. With one: its widgets, as add_widgets takes them. "
+         "Read one before you build a page.", {"id": text("An id from the list.")}),
     tool("read", "get_options", "The values a param accepts right now (scenes, devices, apps, entities), for params marked options.",
          {"of": text("An action id, a control id, a widget type or an extension id (for its settings)."), "field": text("The param key."),
           "values": {"type": "object", "description": "Other params already chosen, when the list depends on them."},
@@ -116,7 +157,7 @@ TOOLS = [
          {"page": PAGE, "widgets": {"type": "array", "items": A_WIDGET},
           "replace": {"type": "boolean", "description": "Clear the page first, to redo it in one go. A widget sent with the id it had keeps it."}},
          ["page", "widgets"], destructiveHint=False),
-    tool("full", "update_widget", "Change fields of a widget, move it, resize it or send it to another page. A field set to null is removed.",
+    tool("full", "update_widget", "Change fields of a widget, also one inside a stack, move it, resize it or send it to another page. A field set to null is removed.",
          {"id": WIDGET, "changes": {"type": "object", "description": "Only the fields to change."}, "page": text("Move it to this page.")},
          ["id", "changes"], destructiveHint=False),
     tool("full", "remove_widget", "Remove a widget from the deck.", {"id": WIDGET}, ["id"], destructiveHint=True),
@@ -184,11 +225,53 @@ def free(page, w, h):
                  if not clash(page, {"x": x, "y": y, "w": w, "h": h})), None)
 
 
+def well_formed(cond):
+    if not isinstance(cond, dict):
+        return False
+    if "conds" in cond:
+        return isinstance(cond["conds"], list) and bool(cond["conds"]) and all(map(well_formed, cond["conds"]))
+    op = cond.get("op", "true")
+    return isinstance(cond.get("path"), str) and bool(cond["path"]) and op in OPS and (op in ("true", "false") or cond.get("value") is not None)
+
+
+def read_paths(node):
+    """The state paths a widget reads, in its conditions, its texts and its charts."""
+    if isinstance(node, list):
+        for item in node:
+            yield from read_paths(item)
+    elif isinstance(node, dict):
+        if isinstance(node.get("path"), str) and ("op" in node or node.get("type") in CORE):
+            yield node["path"]
+        for key, value in node.items():
+            if key in ("showWhen", "conds", "looks", "rules"):
+                yield from (c["path"] for c in (value if isinstance(value, list) else [value]) if isinstance(c, dict) and isinstance(c.get("path"), str))
+            if isinstance(value, str) and key != "html":
+                yield from re.findall(r"\{([a-z]\w*(?:\.[\w-]+)+)", value)
+            else:
+                yield from read_paths(value)
+
+
+def beside(a, b):
+    """Whether two widgets share a whole edge: only then does one grow over the place of the other."""
+    return ((a["y"], a["h"]) == (b["y"], b["h"]) and (a["x"] + a["w"] == b["x"] or b["x"] + b["w"] == a["x"])
+            or (a["x"], a["w"]) == (b["x"], b["w"]) and (a["y"] + a["h"] == b["y"] or b["y"] + b["h"] == a["y"]))
+
+
+def theme_of(cfg):
+    """The theme of the screens, by the name the owner knows it by."""
+    theme = cfg.get("theme") or {}
+    look = theme["look"] if isinstance(theme.get("look"), dict) else {}
+    return {"name": str(look.get("name") or "DashHub")[:40], "mode": theme.get("mode") or "dark", "accent": theme.get("accent"),
+            **{k: look[k] for k in ("dark", "light", "font", "radius") if k in look}}
+
+
 def where(cfg, wid):
+    """A widget with its page and the list that holds it: the page's own, or the children of a stack."""
     for page in cfg["pages"]:
-        for widget in page["widgets"]:
-            if widget["id"] == wid:
-                return page, widget
+        for around in (page["widgets"], *(w["children"] for w in page["widgets"] if w.get("children"))):
+            for widget in around:
+                if widget["id"] == wid:
+                    return page, widget, around
     raise LookupError(f"No widget has the id {wid}. Call get_deck for the current ones.")
 
 
@@ -233,7 +316,7 @@ class DeckTools:
 
         def short(w):
             out = {"id": w["id"], "type": w["type"], "at": [w.get(k) for k in ("x", "y", "w", "h")]}
-            for key in ("label", "name", "control"):
+            for key in ("label", "name", "control", "showWhen"):
                 if w.get(key):
                     out[key] = w[key]
             if w.get("actions"):
@@ -242,7 +325,7 @@ class DeckTools:
                 out["children"] = [short(c) for c in w["children"]]
             return out
 
-        return {"access": LEVELS[self._level()],
+        return {"access": LEVELS[self._level()], "theme": theme_of(cfg),
                 "pages": [{"id": p["id"], "name": p["name"], "icon": p["icon"], "size": [p["cols"] * 2, p["rows"] * 2],
                            "widgets": [short(w) for w in p["widgets"]]} for p in cfg["pages"]],
                 "variables": self.host.state.get("vars") or {},
@@ -295,12 +378,36 @@ class DeckTools:
 
     async def tool_list_widget_types(self, extension=""):
         if not extension:
-            return {"core": {kind: {"size": [w, h], "fields": fields} for kind, (w, h, fields) in CORE.items()},
+            return {"every_widget": EVERY, "core": {kind: {"size": [w, h], "fields": fields} for kind, (w, h, fields) in CORE.items()},
                     "extensions": {p["id"]: [f"{w['type']}: {w['label']}" for w in p["widgets"]] for p in self._catalog() if p["widgets"]}}
         p = self._extension(extension)
         return {"widgets": [{"type": w["type"], "name": w["label"], "size": [w.get("w", 4), w.get("h", 2)], "fields": [brief(f) for f in w["fields"]]}
                             for w in p["widgets"]],
                 "ready_made": [x["widget"] for x in p["presets"] if not x.get("hidden") and isinstance(x.get("widget"), dict)]}
+
+    async def tool_get_examples(self, id=""):
+        from . import catalogue
+
+        ctx = catalogue.Context(self.host)
+        pages = {t.id: t for t in catalogue.TEMPLATES if catalogue.offered(t, ctx)}
+        if not id:
+            return {t.id: f"{ctx.label(t.name)}: {ctx.label(t.hint)}" for t in pages.values()}
+        if id not in pages:
+            raise LookupError(f"No example is called {id}. Call get_examples without an id for the list.")
+        page, needs = catalogue.build(pages[id], ctx)
+
+        def on(widget):
+            plugin = self.host.plugins.get(widget.get("requires"))
+            return not plugin or self.host.enabled(plugin)
+
+        def plain(widget):
+            out = {k: v for k, v in widget.items() if k not in ("id", "requires", "apps")}
+            if kids := widget.get("children"):
+                out["children"] = [plain(child) for child in kids if on(child) or child is kids[-1]]
+            return out
+
+        return {"name": page["name"], "icon": page["icon"], "widgets": [plain(w) for w in page["widgets"]],
+                "extensions_to_turn_on": [need["id"] for need in needs if not need["enabled"]]}
 
     async def tool_get_options(self, of, field, values=None, search=""):
         catalog = self._catalog()
@@ -350,7 +457,7 @@ class DeckTools:
         return self._ran(await self.host.run(chosen), f"Pressed {widget.get('label') or id}.")
 
     async def tool_set_slider(self, id, percent):
-        _, widget = where(self.host.deck, id)
+        widget = where(self.host.deck, id)[1]
         if widget.get("control") not in self.host.controls or widget.get("review"):
             raise LookupError("This widget is not a working slider.")
         await self.host.set_control(deck.with_others(self.host.deck, id, widget), float(percent) / 100)
@@ -370,11 +477,15 @@ class DeckTools:
         self.notify(title[:120], str(body or "")[:500], sticky=bool(sticky), page=page_of(self.host.deck, page)["id"] if page else None)
         return "Shown."
 
+    def _exists(self, kind, name):
+        # A server only starts an extension once a page uses it: until then its actions are in the list, not in the registry.
+        return name in getattr(self.host, kind) or any(name == x["id"] for p in self._catalog() for x in p[kind])
+
     def _known(self, actions):
         if not isinstance(actions, list) or not all(isinstance(a, dict) for a in actions):
             raise ValueError('Actions are a list of objects such as {"do": "media.toggle"}.')
         for a in deck.walk(actions):
-            if a.get("do") not in self.host.actions:
+            if not self._exists("actions", a.get("do")):
                 raise LookupError(f"No action is called {a.get('do')}. Call list_actions. Its extension may be off: see list_extensions.")
 
     async def tool_run_actions(self, actions):
@@ -390,21 +501,93 @@ class DeckTools:
 
     def _sizes(self, widgets):
         sizes = {k: v[:2] for k, v in CORE.items()}
-        if any(w.get("type") not in sizes for w in widgets if isinstance(w, dict)):
+        if any(w.get("type") not in sizes for w in tiles.of({"widgets": widgets})):
             sizes.update({w["type"]: (w.get("w", 4), w.get("h", 2)) for p in self._catalog() for w in p["widgets"]})
         return sizes
 
-    def _ready(self, widget, page, sizes):
+    def _living(self, widget, before):
+        """What makes a widget change with the state. A mistake there shows nowhere: the condition only stays false."""
+        def new(key):
+            return widget[key] if widget.get(key) and widget[key] != before.get(key) else None
+
+        if (shown := new("showWhen")) and not well_formed(shown):
+            raise ValueError("showWhen is a condition: " + CONDITION)
+        if new("giveTo") and widget["giveTo"] not in ("left", "right", "above", "below"):
+            raise ValueError("giveTo is left, right, above or below.")
+        looks, rules = new("looks") or [], new("rules") or []
+        if not isinstance(looks, list) or not all(well_formed(x) and "conds" in x and isinstance(x.get("style"), dict) and x["style"] and not set(x["style"]) - STYLE for x in looks):
+            raise ValueError('looks are a list of {"name": "Hot", "conds": [{"path": "system.gpu_temp", "op": ">=", "value": 85}], "style": {"bg": "#2a1618"}}. '
+                             f"A style takes {', '.join(sorted(STYLE))}.")
+        if not isinstance(rules, list) or not all(isinstance(x, dict) and (widget.get("cycle") or well_formed(x)) for x in rules):
+            raise ValueError('rules are a list of {"name": "Muted", "conds": [{"path": "discord.mute", "op": "true"}], "icon": "mic-off", "active": true}. Ops: ' + ", ".join(OPS))
+        for part in (widget, *(x["style"] for x in looks), *rules):
+            for key in COLOURS:
+                value = part.get(key)
+                if value and value != before.get(key) and not (isinstance(value, str) and COLOR.fullmatch(value) and not FETCHES.search(value)):
+                    raise ValueError(f"{key} is a colour such as #1c3f6e.")
+
+    def _checked(self, widget, sizes, old, inside=False):
+        """The widget as the deck keeps it, or an error that says what to fix. `old` holds the widgets it may come from, by id."""
         if not isinstance(widget, dict):
             raise ValueError("A widget is an object with a type and its fields.")
-        kind = widget.get("type")
+        kind, wid = widget.get("type"), widget.get("id")
         if kind not in sizes:
             raise LookupError(f"No widget type is called {kind}. Call list_widget_types. Its extension may be off: see list_extensions.")
+        if inside and kind == tiles.STACK:
+            raise ValueError("A stack can't hold another stack.")
+        before = old.pop(wid, None) if isinstance(wid, str) else None
+        widget = {**widget, "id": wid if before else deck.new_id()}
+        before = before or {}
         for key in PRESSES.values():
             if key in widget:
                 self._known(widget[key])
-        if kind == "slider" and widget.get("control") not in self.host.controls:
-            raise LookupError(f"No control is called {widget.get('control')}. list_actions marks the ones a slider can drive.")
+        held = widget.get("holdSlider")
+        for control in ([widget.get("control")] if kind == "slider" else []) + ([held.get("control") if isinstance(held, dict) else held] if held else []):
+            if not self._exists("controls", control):
+                raise LookupError(f"No control is called {control}. list_actions marks the ones a slider can drive.")
+        self._living(widget, before)
+        if kind == "html":
+            same = "html" in before and before["html"] == widget.get("html")
+            kept = before if same else {"shared": True, **({"denied": before["denied"]} if "denied" in before else {})}
+            widget = {**{k: v for k, v in widget.items() if k not in TRUST}, **{k: kept[k] for k in TRUST if k in kept}}
+        if kind == tiles.STACK:
+            kids = widget.get("children")
+            if not isinstance(kids, list) or not kids:
+                raise ValueError("A stack needs children: a list of widgets without x, y, w and h.")
+            widget["children"] = [self._checked(child, sizes, old, inside=True) for child in kids]
+        owner = widget.get("control") if kind == "slider" else next((a.get("do") for a in widget.get("actions") or []), "") if kind == "button" else kind
+        owner = self.host.plugins.get(str(owner).split(".")[0])
+        return {**widget, **({"requires": owner.id} if owner and not owner.builtin and "requires" not in widget else {})}
+
+    def _notes(self, page, widgets):
+        """What works but may not do what was meant."""
+        notes, state = [], self.host.visible(self.host.state, "view")
+
+        def missing(path):
+            node, parts = state, path.split(".")
+            for i, part in enumerate(parts):
+                if not isinstance(node, dict):
+                    return node is not None and not isinstance(node, list)
+                if part not in node:
+                    # An extension nothing used so far has not published yet.
+                    return i > 0 or part.split("_")[0] not in self.host.plugins
+                node = node[part]
+            return False
+
+        paths = sorted({p for p in read_paths(widgets) if p.split(".")[0] not in ("vars", "run", "loop", "flow", "states") and missing(p)})
+        if paths:
+            notes.append(f"Nothing is at {', '.join(paths[:10])} right now. Check the spelling with get_state, unless the value only exists at times.")
+        for w in widgets:
+            name = w.get("label") or w["type"]
+            if w["type"] == tiles.STACK and w.get("mode") == "first" and w["children"][-1].get("showWhen"):
+                notes.append(f"The last child of the stack at x {w['x']}, y {w['y']} has a showWhen: its place stays empty when no condition holds.")
+            if w.get("showWhen") and not any(beside(w, o) for o in page["widgets"] if o is not w):
+                notes.append(f"No neighbour shares a whole edge with {name} at x {w['x']}, y {w['y']}: it leaves a hole while it is hidden.")
+        return notes
+
+    def _ready(self, widget, page, sizes, old):
+        widget = self._checked(widget, sizes, old)
+        kind = widget["type"]
         w, h = (int(widget.get(key, default)) for key, default in zip("wh", sizes[kind]))
         spot = {"x": int(widget["x"]), "y": int(widget["y"])} if "x" in widget and "y" in widget else free(page, w, h)
         size = f"{page['cols'] * 2}x{page['rows'] * 2}"
@@ -414,30 +597,26 @@ class DeckTools:
             hint = free(page, w, h)
             raise ValueError(f"A {w}x{h} widget at x {spot['x']}, y {spot['y']} overlaps another one or leaves the page ({size}). "
                              + (f"x {hint['x']}, y {hint['y']} is free." if hint else "Nothing that size fits on this page."))
-        owner = widget.get("control") if kind == "slider" else next((a.get("do") for a in widget.get("actions") or []), "") if kind == "button" else kind
-        owner = self.host.plugins.get(str(owner).split(".")[0])
-        return {**widget, **spot, "w": w, "h": h, **({"requires": owner.id} if owner and not owner.builtin and "requires" not in widget else {})}
+        return {**widget, **spot, "w": w, "h": h}
 
     async def tool_add_widgets(self, page, widgets, replace=False):
         if not isinstance(widgets, list) or not widgets:
             raise ValueError("widgets is a list with at least one widget.")
         cfg = copy.deepcopy(self.host.deck)
-        target, added, sizes, kept = page_of(cfg, page), [], self._sizes(widgets), set()
+        target, added, sizes, old = page_of(cfg, page), [], self._sizes(widgets), {}
         if replace:
-            kept = {w["id"] for w in target["widgets"]}
+            old = {w["id"]: w for w in tiles.of(target)}
             target["widgets"] = []
         for widget in widgets:
-            ready = self._ready({k: v for k, v in widget.items() if k != "id"} if isinstance(widget, dict) else widget, target, sizes)
-            wid = widget.get("id") if isinstance(widget.get("id"), str) and widget["id"] in kept else deck.new_id()
-            kept.discard(wid)
-            added.append({**ready, "id": wid})
+            added.append(self._ready(widget, target, sizes, old))
             target["widgets"].append(added[-1])
         self._save(cfg)
-        return [{k: w[k] for k in ("id", "type", "label", "x", "y", "w", "h") if k in w} for w in added]
+        placed, notes = [{k: w[k] for k in ("id", "type", "label", "x", "y", "w", "h") if k in w} for w in added], self._notes(target, added)
+        return {"added": placed, "check": notes} if notes else placed
 
     async def tool_update_widget(self, id, changes, page=None):
         cfg = copy.deepcopy(self.host.deck)
-        home, widget = where(cfg, id)
+        home, widget, around = where(cfg, id)
         if not isinstance(changes, dict) or changes.get("type") not in (None, widget["type"]):
             raise ValueError("changes holds the fields to change. A widget keeps its type: remove it and add another one instead.")
         target = page_of(cfg, page) if page else home
@@ -445,15 +624,24 @@ class DeckTools:
         if target is not home and not {"x", "y"} <= set(changes):
             merged.pop("x", None)
             merged.pop("y", None)
-        home["widgets"].remove(widget)
-        target["widgets"].append(self._ready(merged, target, self._sizes([merged])))
+        sizes, old = self._sizes([merged]), {w["id"]: w for w in tiles.of({"widgets": [widget]})}
+        if around is not home["widgets"]:
+            if page or {"x", "y", "w", "h"} & set(changes):
+                raise ValueError("This widget is inside a stack, which gives it its place. Move or resize the stack.")
+            done = around[around.index(widget)] = self._checked(merged, sizes, old, inside=True)
+            notes = self._notes(home, [w for w in home["widgets"] if w.get("children") is around])
+        else:
+            around.remove(widget)
+            done = self._ready(merged, target, sizes, old)
+            target["widgets"].append(done)
+            notes = self._notes(target, [done])
         self._save(cfg)
-        return target["widgets"][-1]
+        return {**done, "check": notes} if notes else done
 
     async def tool_remove_widget(self, id):
         cfg = copy.deepcopy(self.host.deck)
-        page, widget = where(cfg, id)
-        page["widgets"].remove(widget)
+        page, widget, around = where(cfg, id)
+        around.remove(widget)
         self._save(cfg)
         return f"Removed from {page['name']}."
 
