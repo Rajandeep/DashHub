@@ -16,10 +16,12 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/room/loop.webp" alt="A finger taps a phone next to a PC. The song changes on both, Elden Ring opens on the PC, the desk light goes off, then Claude Code gets its permission" width="100%">
+  <img src="docs/media/room/loop.webp" alt="A phone on its side in front of a PC. It shows the time and the song, then the lyrics word by word, then eight apps. A tap opens Elden Ring on the PC, and a slider turns the volume down" width="100%">
 </p>
 
 DashHub runs on your PC and puts your music, games, Discord, lights and AI agents on another screen, over your own network. Tap the phone and the PC reacts. There is no account to create, and if you were about to buy a Stream Deck, try the phone in your drawer first.
+
+It starts simple: the time, your apps, the song that's playing. The rest waits in the editor until you want it.
 
 <p align="center">
   <a href="https://dashhub.alexistb.com"><strong>Website</strong></a> ·
@@ -44,6 +46,10 @@ DashHub runs on your PC and puts your music, games, Discord, lights and AI agent
   <img src="https://img.shields.io/badge/screens-Android%202.3%2B%20%7C%20Nest%20Hub%20%7C%20Chromecast%20%7C%20any%20browser-555?style=flat-square" alt="Android 2.3 and later, Nest Hub, Chromecast, any browser">
 </p>
 
+<img src="docs/media/room/themes.webp" alt="Five screens, each with its own theme and layout: a cream planner in a serif font and a purple game library on tablets, green terminal text and a coral music player on phones, and a sky blue phone with friends in a call" width="100%">
+
+Five themes, five layouts. You choose the colors, the font and the corners, and you can make as many themes as you like. The theme you pick covers all your screens at once.
+
 ## Get started
 
 On Windows, in PowerShell:
@@ -60,13 +66,13 @@ curl -fsSL https://raw.githubusercontent.com/alexistb2904/DashHub/main/install.s
 
 The script downloads the latest release, checks its SHA-256 checksum and installs it for your account. Run it again to update. You can also download an installer from the [Releases page](https://github.com/alexistb2904/DashHub/releases/latest): `DashHub_x.y.z_x64-setup.exe` for Windows, or a `.deb`, a `.rpm` or an AppImage for Linux. A macOS build exists too, with fewer integrations.
 
-On first launch, an assistant finds your screen, connects the apps you pick and builds your first pages. [Install and first launch](docs/SETUP.md) walks through it and lists the install script's options.
+On first launch, pick **Minimal** for a few pages with large items, or **Complete** for more on every page. An assistant then finds your screen, connects the apps you use and builds the pages. [Install and first launch](docs/SETUP.md) walks through it and lists the install script's options.
 
 Then put it on a screen: install the [Android app](docs/ANDROID.md), cast to a Nest Hub, or open the address DashHub shows in a browser.
 
 ## Use any screen you have
 
-<img src="docs/media/room/screens.webp" alt="The same DashHub on an Android phone, a tablet and a Google Nest Hub. Each one shows its own page" width="100%">
+<img src="docs/media/room/screens.webp" alt="DashHub on two phones, a tablet and a Google Nest Hub. Each one shows its own page: the clock and the song, the lyrics, a smart home with its camera, and the apps" width="100%">
 
 | Screen                                            | How it connects                                                                   |
 | :------------------------------------------------ | :-------------------------------------------------------------------------------- |
@@ -75,11 +81,11 @@ Then put it on a screen: install the [Android app](docs/ANDROID.md), cast to a N
 | **iPad, iPhone, Echo Show, laptop, Raspberry Pi** | The address DashHub shows, opened in the browser                                  |
 | **Google Nest Hub, Chromecast**                   | One click in DashHub, with no jailbreak or custom firmware                        |
 
-Each screen can show its own pages, and you choose whether it can only view or also control. [Screens](docs/SCREENS.md) lists the devices that were tested.
+Hold a phone on its side or upright: the page fits the screen either way. Each screen can show its own pages, and you choose whether it can only view or also control. [Screens](docs/SCREENS.md) lists the devices that were tested.
 
 ### Pair a phone with a QR code
 
-<img src="docs/media/room/pair.webp" alt="The pairing window of DashHub on a laptop with its QR code, next to a phone that already shows apps, the PC volume and the processor load" width="100%">
+<img src="docs/media/room/pair.webp" alt="A phone held up to a PC. The PC shows the DashHub pairing code, and the same code is in the phone's camera, ready to scan" width="100%">
 
 Install the app, scan the code your PC shows, and the phone becomes a full-screen deck over Wi-Fi. USB and ADB over Wi-Fi are there if you want a wired panel. The screen can stay awake while it charges, then dim to a clock or go black when nobody touches it. From the PC you see each phone's battery and set its brightness, standby and volume. On a tablet that stays on the desk, DashHub can be the Android Home app.
 
@@ -87,25 +93,25 @@ Install the app, scan the code your PC shows, and the phone becomes a full-scree
 
 ### Launch games, change the volume, lock the PC
 
-<img src="docs/media/room/phone.webp" alt="A phone on a desk with the icons of Spotify, Discord, Steam and Elden Ring, the PC volume, the processor and memory load, and keys to lock the PC or put it to sleep" width="100%">
+<img src="docs/media/room/phone.webp" alt="A phone on a stand used as a deck: the PC volume, the time, the song that is playing, a dock of eight apps such as Spotify, Steam and Elden Ring, and keys for the mic, a screenshot, the lock and sleep" width="100%">
 
 A key can open an app or a game, send a hotkey, run a command, or do several things in a row. Faders set the volume of the PC, of each app or of Discord. There are pages for processor and graphics load, windows and saved window layouts, and a live dash for F1, Forza, Assetto Corsa and iRacing.
 
 ### Keep Discord and your music in sight
 
-<img src="docs/media/room/discord.webp" alt="Discord on a phone and on a tablet: who is talking, the messages of a channel, keys for the mic and the headset, and the song that is playing" width="100%">
+<img src="docs/media/room/discord.webp" alt="A Discord page on a tablet: the voice channels, the people in the call, the text chat, the song that is playing, and keys to mute, deafen, share the screen and leave" width="100%">
 
 See who's talking, mute, deafen and read a text channel without leaving your game. The player shows the cover, the controls and the lyrics, in time with the song word by word.
 
 ### Answer Claude Code and Codex from the sofa
 
-<img src="docs/media/room/agents.webp" alt="Claude Code waits for a permission on a laptop. The same question is on the phone, with Allow and Deny" width="100%">
+<img src="docs/media/room/agents.webp" alt="Claude Code waits for a permission on a PC. The same question is on the phone, with Allow and Deny, next to the usage left for each agent" width="100%">
 
 DashHub follows Claude Code, Codex, GitHub Copilot CLI, Cursor and eighteen other agents through their hooks. When one that supports it asks for permission, the request shows on your phone and you allow or deny it there. Each session also shows its live diffs, and a tile tracks your usage limits. See [AI agents](docs/AI_AGENTS.md).
 
 ### Run your home
 
-<img src="docs/media/room/home.webp" alt="A phone with the desk light, the heating and the door lock, next to a Nest Hub with the porch camera, the thermostats, the alarm and a shopping list" width="100%">
+<img src="docs/media/room/home.webp" alt="A phone with the heating and the lights of a living room, next to a Nest Hub with the porch camera, the front door and the garage" width="100%">
 
 Lights, heating, blinds, doors and cameras come from Home Assistant. Google Home, Sonos, TVs and most smart lights also work without it.
 
@@ -133,19 +139,17 @@ The graphics card does the work, and nothing is written to the disk until you sa
 
 ### Automate the rest
 
-<img src="docs/media/room/automations.webp" alt="The automation editor asks what should start it: a key, a mouse button, a set time, a timer, an app that comes to the front, a value or a condition" width="100%">
+<img src="docs/media/room/automations.webp" alt="A phone with four keys, Movie night lit in blue. The PC behind shows what that key does: turn off a light, open an app, set the Sonos volume and deafen Discord" width="100%">
 
-Pick what starts it, such as a shortcut, a time, an app that comes to the front or a value, then what it does. One automation can turn the lights off, open Jellyfin and set the Sonos volume for a film. There are more than two hundred actions to pick from, and automations run on the PC even when no screen is open.
+Pick what starts it, such as a shortcut, a time, an app that comes to the front or a value, then what it does. One automation can turn the lights off, open Jellyfin and set the Sonos volume for a film. There are more than two hundred actions to pick from, and automations run on the PC even when no screen is open. Ready-made profiles bring their own, and a switch decides if they come along.
 
 ## Make it yours
 
-<img src="docs/media/room/editor.webp" alt="The DashHub editor on a laptop, with its library of widgets and a page being built. The phone next to it shows the music player" width="100%">
+<img src="docs/media/room/editor.webp" alt="The DashHub editor on a PC with a simple page: the time, the song and a row of apps. The phone in front shows the same page" width="100%">
 
 Drag keys and widgets on a page, and the phone changes while you edit. Ready-made profiles cover gaming, streaming, sim racing, office work, music and the smart home, and programs such as Photoshop, Premiere Pro, Blender, Figma, VS Code and Minecraft. A program's profile opens by itself when the program comes to the front. See [The editor](docs/EDITOR.md) and [Button logic](docs/LOGIC.md), or [try the editor in your browser](https://dashhub.alexistb.com/demo/editor.html).
 
-<img src="docs/media/room/themes.webp" alt="DashHub in three themes: green on a phone, light on a tablet and gold on a Nest Hub" width="100%">
-
-Pick a theme and an accent colour, set the hours, or let it follow the sun.
+Pick a theme and an accent color, set the hours, or let it follow the sun. A theme never moves your navigation bar without asking.
 
 ## More than 50 extensions, all free
 <img width="100%" alt="The icons of 27 apps and games that work with DashHub, such as Spotify, Discord, Steam, Home Assistant, Claude Code, Minecraft and YouTube" src="https://github.com/user-attachments/assets/1996135a-3498-4889-8942-f1cebbd574cd" />

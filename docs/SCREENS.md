@@ -1,10 +1,10 @@
 # Screens
 
-<img src="media/every-screen.webp" alt="A desk at night: a game on the PC monitor, and DashHub on a Nest Hub, a phone and a tablet around the keyboard" width="100%">
+<img src="media/every-screen.webp" alt="A white desk with a game on the PC monitor, and DashHub on a Nest Hub, a phone and a tablet around the keyboard" width="100%">
 
 Your game stays on the monitor while the music, the voice channel and the mixer sit on the screens around it. Each screen can show its own profile.
 
-<img src="media/screens.webp" alt="DashHub on a tablet, a Nest Hub and a phone at the same time" width="100%">
+<img src="media/screens.webp" alt="DashHub on a tablet, a Nest Hub and two phones at the same time" width="100%">
 
 DashHub was designed on a first-generation Nest Hub: a 1024 × 600 touch screen. Any screen that can load a web page works too, and the grid stretches to fill it. Landscape works best.
 

@@ -73,7 +73,7 @@ A screen needs a recent browser: Chrome or Edge 95, Firefox 121, Safari 15.4 (iO
 
 The starter pages use the extensions you enabled. You can skip the app steps and connect them later in the editor's **Extensions** panel.
 
-<img src="media/themes.webp" alt="The same DashHub page split in two: dark on the left, light on the right" width="100%">
+<img src="media/themes.webp" alt="The same DashHub page on two phones, dark on the left and light on the right" width="100%">
 
 A theme sets the colors, the font, the corners, the buttons and the navigation bar, and you can edit all of it. The editor can have its own background, handy when the screens are pure black. In a color picker, **Transparent** removes the background of the tiles or of the page. If a theme's colors hide some text or blend two parts together, DashHub adjusts them just enough to keep everything readable. Turn off **Keep everything readable** in the theme to keep its exact colors on your screens. The editor itself always stays readable.
 
