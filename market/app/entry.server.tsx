@@ -5,7 +5,7 @@ import { isbot } from "isbot";
 import type { RenderToPipeableStreamOptions } from "react-dom/server";
 import { renderToPipeableStream } from "react-dom/server";
 import type { EntryContext, HandleErrorFunction } from "react-router";
-import { ServerRouter } from "react-router";
+import { isRouteErrorResponse, ServerRouter } from "react-router";
 import { env } from "../server/env";
 import { init } from "../server/init";
 import { markdownFor } from "../server/seo";
@@ -60,6 +60,8 @@ export function securityHeaders(headers: Headers, nonce: string) {
 }
 
 export const handleError: HandleErrorFunction = (error, { request }) => {
+	// The request log already has its line for a page that doesn't exist.
+	if (isRouteErrorResponse(error) && error.status === 404) return;
 	if (!request.signal.aborted) console.error(`${request.method} ${new URL(request.url).pathname} failed:`, error);
 };
 
