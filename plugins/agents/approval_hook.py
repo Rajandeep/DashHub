@@ -11,6 +11,13 @@ CLINE = {"TaskStart": "taskStart", "TaskResume": "taskResume", "TaskCancel": "ta
 CLINE_NAMES = {"TaskStart": "SessionStart", "TaskResume": "SessionStart", "TaskCancel": "Interrupt", "TaskComplete": "Stop"}
 CURSOR_ASKS = {"beforeShellExecution", "beforeMCPExecution"}
 REPLY_WAIT = 310
+ANSWER_WAIT = 3605
+QUESTION_WAIT = 595
+# Agents whose hook before a tool can stop their question and hand the answer to the model instead. Gemini CLI shows the
+# question before it calls the hook, and a Cline hook that stops a call stops the whole task.
+QUESTIONERS = {"codex", "copilot", "cursor", "muse", "antigravity", "hermes", "grok", "kimi", "vibe", "commandcode", "droid", "auggie", "pi"}
+# The whole name, so the "ask_question" of an MCP server is not taken for one. message_user is Codex's own group, ui is Vibe's.
+QUESTION_TOOL = re.compile(r"((message_user|ui)[^a-z]+)?(ask[-_]?user([-_]?questions?)?|ask[-_]?questions?|request_user_input(_async)?|questions?|questionnaire|clarify)", re.I)
 TEST_COMMAND = re.compile(r"\b(pytest|py\.test|unittest|jest|vitest|mocha|cargo test|go test|dotnet test|npm (run )?test|yarn test|"
                           r"pnpm test|make test|rspec|phpunit|gradlew test)\b")
 # A count above zero ("1 failed", "Failed: 2", "failures=1"), FAILED lines, a traceback or a non-zero exit. "0 errors" passes.
@@ -21,6 +28,10 @@ MAX_DIFF = 200_000
 MAX_EVENT = 1_500_000
 ALIASES = {"CommandLine": "command", "FilePath": "file_path", "Path": "path", "Url": "url", "Query": "query",
            "Pattern": "pattern"}
+
+
+def asks_user(tool):
+    return bool(QUESTION_TOOL.fullmatch(str(tool)))
 
 
 def first(*values):
@@ -217,6 +228,18 @@ def cursor_request(event, name):
     return event
 
 
+def told(agent, text):
+    """The answer to a question, as the reason of the hook that stops the tool: the one text of a hook the model reads."""
+    if agent in ("hermes", "pi"):
+        return {"answer": text}
+    if agent in ("grok", "vibe", "antigravity"):
+        return {"decision": "deny", "reason": text}
+    if agent == "cursor":
+        return {"permission": "deny", "user_message": text, "agent_message": text}
+    decision = {"permissionDecision": "deny", "permissionDecisionReason": text}
+    return decision if agent in ("copilot", "muse") else {"hookSpecificOutput": {"hookEventName": "PreToolUse", **decision}}
+
+
 def reply(agent, name, result):
     if name == "Reply":
         return result if isinstance(result, dict) and result.get("decision") == "block" and result.get("reason") else None
@@ -268,8 +291,8 @@ def main(*args):
         event, name = cursor_request(event, name), "PermissionRequest"
     if agent == "cline":
         event, name = cline_event(event, name)
-    asking, unblocking = name == "reply", name == "unblock"
-    event = normalize(event, "" if name in ("event", "reply", "unblock") else name)
+    asking, unblocking = name in ("reply", "answer"), name == "unblock"
+    event = normalize(event, "" if name in ("event", "reply", "answer", "unblock") else name)
     if agent == "antigravity" and event["hook_event_name"] == "PreToolUse" and event["tool_name"] in ANTIGRAVITY_ASKS:
         event["hook_event_name"] = "PermissionRequest"
     if machine.startswith("wsl:"):
@@ -279,9 +302,12 @@ def main(*args):
             event["config_dir"] = os.environ[variable][:1024]
     event.setdefault("entrypoint", os.environ.get("CLAUDE_CODE_ENTRYPOINT", ""))
     approval = event["hook_event_name"] == "PermissionRequest" and agent in APPROVERS
+    # Only a hook installed with --hold is given the time to wait for an answer, and has its output read.
+    question = "--hold" in args and (event["hook_event_name"] == "PreToolUse" and agent in QUESTIONERS and asks_user(event["tool_name"])
+                                     or event["hook_event_name"] == "Elicitation" and agent == "claude")
     result = None
-    wait = REPLY_WAIT if asking else 605 if event["tool_name"] in ASKS or approval and agent == "claude" else 48 if agent != "antigravity" else 55
-    path = f"/p/agents/{agent}-{name}" if asking or unblocking else f"/p/agents/{agent}-approval" if approval else f"/p/agents/{agent}"
+    wait = QUESTION_WAIT if question else ANSWER_WAIT if name == "answer" or approval and agent == "claude" else REPLY_WAIT if asking else 605 if event["tool_name"] in ASKS else 48 if agent != "antigravity" else 55
+    path = f"/p/agents/{agent}-{name}" if asking or unblocking else f"/p/agents/{agent}-question" if question else f"/p/agents/{agent}-approval" if approval else f"/p/agents/{agent}"
     body = json.dumps(event)
     if len(body) > MAX_EVENT:
         # The server refuses a larger request, and the whole edit would be lost with it.
@@ -294,7 +320,7 @@ def main(*args):
     try:
         # Windows takes the whole timeout to say that a local port is closed, and the agent waits for this hook.
         with socket.create_connection(address, 0.3) as link:
-            link.settimeout(wait if approval or asking else 2)
+            link.settimeout(wait if approval or asking or question else 2)
             link.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             link.sendall((head + body).encode("ascii"))
             answer = b""
@@ -304,10 +330,20 @@ def main(*args):
                 length = re.search(rb"(?i)\r\ncontent-length:\s*(\d+)", top)
                 if end and length and len(content) >= int(length[1]):
                     break
-        if (approval or asking or unblocking) and re.match(rb"HTTP/1\.\d 200 ", answer):
+        if (approval or asking or unblocking or question) and re.match(rb"HTTP/1\.\d 200 ", answer):
             result = json.loads(answer.partition(b"\r\n\r\n")[2])
     except (OSError, ValueError):
         pass
+    if question and isinstance(result, dict) and result.get("answer"):
+        print(json.dumps(told(agent, str(result["answer"]))))
+        return
+    if name == "answer":
+        if isinstance(result, dict) and result.get("answer"):
+            # Exit code 2 of an asyncRewake hook starts a new turn, with this text for Claude.
+            sys.stderr.buffer.write(str(result["answer"]).encode())
+            sys.stderr.flush()
+            sys.exit(2)
+        return
     output = reply(agent, "Reply" if asking else event["hook_event_name"], result)
     if output is not None:
         print(json.dumps(output))

@@ -163,9 +163,10 @@ assert all(s["state"] == "installed" for s in install.hook_status(port).values()
 assert install.hook_status(port + 1)["gemini"]["state"] == "outdated"
 installed = json.loads(claude.read_text("utf-8"))["hooks"]["Stop"]
 assert installed[0] == {"hooks": [foreign]} and len(installed) == 2, installed
-waiting, quick = installed[1]["hooks"][1], installed[1]["hooks"][0]
+quick, waiting, answering = installed[1]["hooks"]
 assert quick["async"] is True and "async" not in waiting and waiting["timeout"] > 300 and waiting["command"].endswith(" reply"), installed
-assert all("async" in h for e, groups in json.loads(claude.read_text("utf-8"))["hooks"].items() if e not in ("Stop", "PermissionRequest")
+assert answering["async"] is answering["asyncRewake"] is True and answering["timeout"] > 3600 and answering["command"].endswith(" answer")
+assert all("async" in h for e, groups in json.loads(claude.read_text("utf-8"))["hooks"].items() if e not in ("Stop", "PermissionRequest", "Elicitation")
            for g in groups for h in g["hooks"] if install.owned_hook(h))
 cursor_hooks = json.loads(install.config_path("cursor").read_text("utf-8"))
 assert cursor_hooks["version"] == 1
@@ -597,6 +598,8 @@ async def real_scripts():
             return answer
         if sid == "granted":
             return web.json_response({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}})
+        if sid == "picked":
+            return web.json_response({"answer": "Décoder"})
         if sid == "refused":
             return web.json_response(decided("allow"), status=403)
         return web.json_response({"ok": True, "language": "fr" if sid == "week" else "en"})
@@ -636,6 +639,9 @@ async def real_scripts():
     for start in (("-I",), frozen):
         line = await run("week", script="statusline.py", args=(port,), start=start, model="Opus Ł 模 Á", rate_limits={"seven_day": {"used_percentage": 12}})
         assert line == "Opus Ł 模 Á  7 j: 12 %", line
+    for start in (("-I",), frozen):
+        assert await run("picked", "Stop", args=("claude", port, "answer"), start=start, code=2) == "Décoder"
+        assert await run("plain", "Stop", args=("claude", port, "answer"), start=start) == ""
     outside = "../../server/dashhub/paths.py"
     assert await run("other", script=outside, start=frozen) == "server"
     assert (await run("other", script=outside, start=("-m", "dashhub", "--script"), code=1)).startswith("Unknown script")
