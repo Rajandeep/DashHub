@@ -13,6 +13,8 @@ from aiohttp import web
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "server"))
 os.environ.setdefault("DASHHUB_DATA", tempfile.mkdtemp())
+from dashhub import deck_tools  # noqa: E402
+
 spec = importlib.util.spec_from_file_location("mcp_plugin", HERE / "plugin.py")
 mcp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mcp)
@@ -171,12 +173,12 @@ async def main():
     assert (await plugin._rpc(Req(None, key=key))).status == 400
     assert (await rpc("ping"))["result"] == {} and (await rpc("resources/list"))["error"]["code"] == -32601
     names = [t["name"] for t in (await rpc("tools/list"))["result"]["tools"]]
-    assert len(names) == len(mcp.TOOLS) == 21 and all(hasattr(plugin, f"tool_{name}") for name in names)
+    assert len(names) == len(mcp.TOOLS) == 26 and all(hasattr(plugin, f"tool_{name}") for name in names)
 
     plugin.config["access"] = "read"
-    assert len((await rpc("tools/list"))["result"]["tools"]) == 8 and (await call("press_button", id="a1"))[1] and not host.ran
+    assert len((await rpc("tools/list"))["result"]["tools"]) == 9 and (await call("press_button", id="a1"))[1] and not host.ran
     plugin.config["access"] = "use"
-    assert len((await rpc("tools/list"))["result"]["tools"]) == 12 and await fails("remove_widget", id="a1") and await fails("run_actions", actions=[{"do": "obs.scene"}])
+    assert len((await rpc("tools/list"))["result"]["tools"]) == 13 and await fails("remove_widget", id="a1") and await fails("run_actions", actions=[{"do": "obs.scene"}])
     plugin.config["access"] = "full"
 
     seen = (await call("get_deck"))[0]
@@ -224,8 +226,8 @@ async def main():
     added = (await call("add_widgets", page="Main", widgets=[
         {"type": "button", "id": "a1", "label": "Live", "actions": [{"do": "obs.scene", "scene": "Live"}]}, {"type": "obs.scenes"}, {"type": "clock", "x": 12, "y": 8}]))[0]
     assert [(w["x"], w["y"], w["w"], w["h"]) for w in added] == [(10, 0, 2, 2), (0, 2, 8, 4), (12, 8, 4, 2)] and added[0]["id"] != "a1"
-    stored = mcp.where(host.deck, added[0]["id"])[1]
-    assert stored["requires"] == "obs" and "requires" not in mcp.where(host.deck, added[2]["id"])[1] and start == DECK
+    stored = deck_tools.where(host.deck, added[0]["id"])[1]
+    assert stored["requires"] == "obs" and "requires" not in deck_tools.where(host.deck, added[2]["id"])[1] and start == DECK
     assert host.manifests == 1, "the slow list of every extension is built once for all the widgets"
     assert await fails("add_widgets", page="Main", widgets=[{"type": "clock"}, {"type": "button", "actions": [{"do": "windows.run"}]}])
     for bad in ({"type": "hologram"}, {"type": "slider", "control": "nope"}, {"type": "clock", "x": 1, "y": 1}, {"type": "clock", "x": 14, "y": 0},
@@ -252,6 +254,33 @@ async def main():
     await call("add_page", name="Mine")
     host.deck = copy.deepcopy(host.deck)
     assert (await call("undo"))[1] and len(host.deck["pages"]) == 2
+
+    host.deck = {**copy.deepcopy(DECK), "sequences": [], "automations": [], "profiles": []}
+    redone = (await call("add_widgets", page="Main", replace=True, widgets=[{"type": "clock", "id": "a1"}, {"type": "clock", "id": "a1"}, {"type": "clock", "id": "zz"}]))[0]
+    assert len(host.deck["pages"][0]["widgets"]) == 3 and redone[0]["id"] == "a1" and len({w["id"] for w in redone} | {"zz"}) == 4
+    assert await fails("add_widgets", page="Main", replace=True, widgets=[{"type": "nope"}])
+    seq = (await call("save_sequence", name="Go live", actions=[{"do": "obs.scene"}]))[0]
+    assert (await call("save_sequence", id=seq["id"], name="Live"))[0] == {**seq, "name": "Live"} and len(host.deck["sequences"]) == 1
+    assert await fails("save_sequence", name="Empty") and await fails("save_sequence", id="zz", name="x") and await fails("save_sequence", name="x", actions=[{"do": "nope"}])
+    auto = (await call("save_automation", name="Evening", trigger={"kind": "time", "at": "18:00"}, actions=[{"do": "obs.scene"}], only={"conds": [{"path": "system.cpu", "op": "<", "value": "5"}]}))[0]
+    assert (await call("save_automation", id=auto["id"], enabled=False))[0]["enabled"] is False
+    for trigger in ({"kind": "time", "at": "25:00"}, {"kind": "interval", "every": 0}, {"kind": "when", "conds": []}, {"kind": "when", "conds": [{"path": "a", "op": "~"}]},
+                    {"kind": "change"}, {"kind": "keys", "keys": " "}, {"kind": "vision"}, "time"):
+        assert await fails("save_automation", name="Bad", trigger=trigger, actions=[{"do": "obs.scene"}])
+    assert await fails("save_automation", name="Bad", trigger={"kind": "start"}, actions=[{"do": "obs.scene"}], only={"conds": "x"})
+    profile = (await call("save_profile", name="Stream", pages=["main"], trigger="hours", **{"from": "18:00", "to": "20:00"}))[0]
+    assert profile["pages"] == ["p1"] and (await call("save_profile", id=profile["id"], icon="video"))[0]["trigger"] == "hours"
+    for bad in ({"pages": ["Nope"]}, {"pages": ["Main"], "nope": 1}, {"pages": ["Main"], "trigger": "magic"}, {}):
+        assert await fails("save_profile", name="Bad", **bad)
+    logic = (await call("get_logic"))[0]
+    assert [len(logic[k]) for k in ("sequences", "automations", "profiles")] == [1, 1, 1] and (await call("get_deck"))[0]["profiles"][0]["name"] == "Stream"
+    assert (await call("remove_saved", kind="automation", id=auto["id"]))[0] == "Removed Evening." and not host.deck["automations"]
+    assert await fails("remove_saved", kind="automation", id=auto["id"]) and await fails("remove_saved", kind="pages", id="p1")
+
+    assert await call("get_options", of="obs.scene", field="scene", search="liv") == ([{"value": "Live", "label": "Live"}], False)
+    assert await call("get_options", of="obs.scene", field="scene", search="nothing") == ([], False)
+    plugin.max_options = 0
+    assert "1 others" in (await call("get_options", of="obs.scene", field="scene"))[0]["more"]
 
     assert (await call("configure_extension", id="mcp", enabled=False))[1] and not host.toggled
     assert (await call("configure_extension", id="obs", settings={"nope": 1}))[1] and (await call("configure_extension", id="nope"))[1] and not host.toggled

@@ -76,7 +76,7 @@
 	"docs-mcp.the_ai_can": "La IA puede",
 	"docs-mcp.read_your_deck_your_extensions_and": "Leer tu panel, tus extensiones y lo que muestran tus pantallas. No cambia ni ejecuta nada.",
 	"docs-mcp.all_of_the_above_plus_press": "Todo lo anterior, y además pulsar los botones que has colocado, mover tus controles deslizantes, fijar variables y mostrar avisos.",
-	"docs-mcp.all_of_the_above_plus_add": "Todo lo anterior, y además añadir, editar y quitar widgets y páginas, ejecutar cualquier acción y activar extensiones o cambiar sus ajustes.",
+	"docs-mcp.all_of_the_above_plus_add": "Todo lo anterior, y además añadir, editar y quitar widgets, páginas, perfiles, automatizaciones y secuencias, ejecutar cualquier acción y activar extensiones o cambiar sus ajustes.",
 	"docs-mcp.at_the_last_level_the_ai": "En el último nivel, la IA puede ejecutar cualquier acción de DashHub, incluidas abrir apps y ejecutar comandos en tu PC. Elígelo cuando quieras que la IA cree tu panel, y vuelve a un nivel inferior si solo quieres que use lo que has creado.",
 	"docs-mcp.each_level_can_do_everything_the": "Cada nivel puede hacer todo lo de los niveles anteriores, más lo que se indica en él.",
 	"docs-mcp.the_extension_is_off_until_you": "La extensión está desactivada hasta que la actives, y tú eliges el nivel.",
@@ -87,7 +87,6 @@
 	"docs-mcp.every_change_the_ai_makes_to": "Todos los cambios de la IA en el panel se pueden deshacer: pídele que deshaga, hasta 20 cambios atrás. Cuando edites el panel tú, sus cambios anteriores ya no se podrán deshacer así.",
 	"docs-mcp.nothing_goes_through_this_site_the": "Nada pasa por esta web. La app de IA habla directamente con DashHub, en tu PC.",
 	"docs-mcp.it_cant_change_which_page_a": "No puede cambiar la página que muestra una pantalla. Puede mostrar un aviso que abre una página al tocarlo.",
-	"docs-mcp.it_doesnt_create_or_edit_automations": "No crea ni edita automatizaciones ni secuencias. Puede ver sus nombres.",
 	"docs-mcp.it_cant_sign_in_to_an": "No puede iniciar sesión en una extensión por ti. Extensiones como Discord o Twitch siguen necesitándote para ese paso.",
 	"docs-mcp.live_values_such_as_the_song": "Los valores en vivo, como la canción que suena, solo se actualizan mientras una pantalla muestra el panel.",
 	"docs-mcp.the_ai_app_says_dashhub_refused": "La app de IA dice que DashHub la ha rechazado",
@@ -101,5 +100,10 @@
 	"docs-mcp.my_changes_in_the_editor_disappeared": "Mis cambios en el editor han desaparecido",
 	"docs-mcp.the_editor_and_the_ai_both": "El editor y la IA guardan el panel entero. Si el editor estaba abierto mientras la IA trabajaba, recárgalo antes de editar, para partir de su versión.",
 	"docs-mcp.still_stuck": "¿Sigue sin funcionar?",
-	"docs-mcp.look_at_the_other_questions_and": "Mira las demás <0>preguntas y respuestas</0> o <1>abre una incidencia en GitHub</1>. No incluyas la clave en lo que publiques."
+	"docs-mcp.look_at_the_other_questions_and": "Mira las demás <0>preguntas y respuestas</0> o <1>abre una incidencia en GitHub</1>. No incluyas la clave en lo que publiques.",
+	"docs-mcp.the_sequences_automations_and_profiles_in": "Tus secuencias, automatizaciones y perfiles, completos.",
+	"docs-mcp.create_or_change_a_sequence": "Crear una secuencia o cambiar una.",
+	"docs-mcp.create_or_change_an_automation": "Crear una automatización o cambiar una.",
+	"docs-mcp.create_or_change_a_profile": "Crear un perfil o cambiar uno.",
+	"docs-mcp.remove_a_sequence_an_automation_or": "Quitar una secuencia, una automatización o un perfil. Las páginas de un perfil se quedan."
 }
