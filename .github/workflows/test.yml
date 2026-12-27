@@ -6,6 +6,7 @@ name: test
 on:
     push:
         branches: [main]
+        paths-ignore: ["docs/**", "market/app/**", "market/server/**", "README.md"]
     pull_request:
     workflow_call:
     workflow_dispatch:
@@ -14,8 +15,8 @@ permissions:
     contents: read
 
 concurrency:
-    group: regression-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
-    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    group: regression-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || 'push' }}
+    cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
     test:
@@ -81,21 +82,7 @@ jobs:
               # PowerShell would only report the last command of the list.
               shell: bash
               run: |
-                  node --test web/tests/dynamicLyrics.test.mjs
-                  node --test web/tests/search.test.mjs
-                  node --test web/tests/macro.test.mjs
-                  node --test web/tests/groups.test.mjs
-                  node --test web/tests/covers.test.mjs
-                  node --test web/tests/idle.test.mjs
-                  node --test web/tests/layout.test.mjs
-                  node --test web/tests/oldColors.test.mjs
-                  node --test web/tests/displayFailover.test.mjs
-                  node --test web/tests/theme.test.mjs
-                  node --test web/tests/ambient.test.mjs
-                  node --test web/tests/correction.test.mjs
-                  node --test web/tests/markdown.test.mjs
-                  node --test web/tests/looks.test.mjs
-                  node --test web/tests/htmlManifest.test.mjs
+                  node --test "web/tests/*.test.mjs"
                   python packaging/test_all.py web/test_ui.py web/test_tour.py web/test_layouts.py web/test_dynamic_lyrics.py web/test_player_sizes.py web/test_catalogue.py web/test_widget_setup.py
 
             - name: Clip engine (Windows)

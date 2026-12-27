@@ -4,6 +4,7 @@ name: test macOS
 on:
     push:
         branches: [main]
+        paths-ignore: ["docs/**", "market/app/**", "market/server/**", "README.md"]
     pull_request:
     workflow_dispatch:
 
@@ -87,10 +88,11 @@ jobs:
                   python smoke.py target/release/dashhub-clip
             - name: Notifications regression test
               run: python plugins/notifications/test_notifications.py
-            - name: Hub and editor in WebKit
-              run: python web/test_ui.py webkit || python web/test_ui.py webkit
-            - name: Bundle Python server
-              run: python packaging/build.py --skip-web
+            - name: Hub and editor in WebKit, while the Python server is bundled
+              run: |
+                  python web/test_ui.py webkit > "$RUNNER_TEMP/webkit.log" 2>&1 & webkit=$!
+                  python packaging/build.py --skip-web
+                  wait "$webkit" && cat "$RUNNER_TEMP/webkit.log" || { cat "$RUNNER_TEMP/webkit.log"; python web/test_ui.py webkit; }
             - name: Bundled server lifecycle
               run: python packaging/test_bundle.py
             - uses: dtolnay/rust-toolchain@stable
