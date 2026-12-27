@@ -67,7 +67,7 @@ function pending(d: Deck, p: Profile) {
 		}
 	}
 	const read = JSON.stringify([widgets, autos, actions]);
-	const apis = (d.apis ?? []).filter((x) => x.review && read.includes(`api.${x.name}`));
+	const apis = (d.apis ?? []).filter((x) => x.review && (read.includes(`api.${x.name}`) || actions.some((a) => a.do?.startsWith("api.") && a.source === x.name)));
 	return { widgets: widgets.filter((w) => w.review), actions: actions.filter((a) => a.review), apis, autos: autos.filter((a) => a.review) };
 }
 

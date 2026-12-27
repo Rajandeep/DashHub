@@ -1187,7 +1187,7 @@ class Agents(Plugin):
         if not decision or decision["behavior"] != "allow":
             return web.json_response({})
         text = decision["updatedInput"]["answers"][asked["text"]]
-        line = next((o["description"] for o in asked["options"] if o["label"] == text), "")
+        line = next((o["description"] for o in asked["options"] if approvals._quoted(o["label"]) == text), "")
         return web.json_response({"answer": (
             f"The user answered your question \"{asked['text']}\" from DashHub: {text}{f' ({line})' if line else ''}\n"
             "Take it as their next message and go on with it now.")})

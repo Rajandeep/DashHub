@@ -101,6 +101,7 @@ def check_ai_pages(page, base, directory):
     page.get_by_role("button", name="See what it made").click()
     page.locator(".import-foot .primary").click()
     expect(page.get_by_role("button", name="Keep my pages", exact=True)).to_have_attribute("aria-pressed", "true")
+    page.locator(".su-more-apps > summary").click()
     page.get_by_role("button", name="Gamer", exact=True).click()
     page.get_by_role("button", name="Continue", exact=True).click()
     expect(page.get_by_role("button", name="Replace my pages", exact=True)).to_be_visible()
@@ -208,12 +209,12 @@ def check_minimal(page, base, directory):
     assert read()["theme"]["look"]["id"] == "minimal" and not read()["automations"], "an automation of the setup goes when it is turned off"
     assert read("deck.backup.json")["pages"] == mine["pages"], "a second build keeps the owner's copy"
 
-    found = {pid: {"detected": pid != "gog", "suggested": wanted, "configured": True, "app": None}
-             for pid, wanted in (("github", True), ("obs", None), ("gog", False))}
+    found = {pid: {"detected": pid != "epic", "suggested": wanted, "configured": True, "app": None}
+             for pid, wanted in (("github", True), ("obs", None), ("epic", False))}
     enabled = lambda: {p["id"] for p in page.request.get(f"{base}/api/manifest").json()["plugins"] if p["enabled"]}
     page.route("**/api/admin/setup/apps", lambda route: route.fulfill(json=found))
     turn = lambda pid, on: page.request.put(f"{base}/api/admin/plugin/{pid}", data={"enabled": on})
-    for pid, on in (("github", False), ("obs", True), ("gog", True)):
+    for pid, on in (("github", False), ("obs", True), ("epic", True)):
         assert turn(pid, on).ok
     # Run again, reloaded halfway with its pages made, then new on an empty deck.
     for onboarded, new in ((True, False), (False, False), (False, True)):
@@ -234,7 +235,7 @@ def check_minimal(page, base, directory):
         expect(connect).to_be_visible()
         now = enabled()
         assert "github" in now, "what the PC has is turned on"
-        assert ("gog" in now) == (not new) and "obs" in now, "only a new setup turns a launcher off, and OBS is left alone"
+        assert ("epic" in now) == (not new) and "obs" in now, "only a new setup turns a launcher off, and OBS is left alone"
         turn("github", False)
     page.unroute("**/api/admin/setup/apps")
     assert page.request.put(f"{base}/api/admin/settings", data={"onboarded": True}).ok
@@ -464,6 +465,7 @@ def main():
             expect(palette.get_by_role("button", name="Start or stop recording · Streamlabs Desktop")).to_be_visible()
 
             page.set_viewport_size({"width": 1024, "height": 700})
+            page.route("**/api/admin/linux", lambda route: route.fulfill(json={"linux": False, "missing": []}))
             page.goto(f"{base}/setup")
             page.get_by_role("button", name="Get started", exact=True).click()
             page.locator(".su-styles .su-key", has_text="Minimal").click()
@@ -512,6 +514,8 @@ def main():
             packs = {p["name"]: [named[t] for t in p["pages"]] for p in listed["profiles"]}
             picked = page.locator(".su-picked")
             gamer = page.get_by_role("button", name="Gamer", exact=True)
+            # Folded on a PC where no game was found.
+            page.locator(".su-more-apps > summary").click()
             gamer.hover()
             expect(page.locator(".su-shown b")).to_have_text("Gamer")
             expect(page.locator(".su-look-stage .page .tile").first).to_be_visible()
