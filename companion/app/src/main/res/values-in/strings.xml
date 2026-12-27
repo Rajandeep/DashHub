@@ -27,6 +27,14 @@
     <string name="settings_first">Atur tampilan dulu</string>
     <string name="scan_qr">Pindai kode</string>
     <string name="enter_address">Masukkan link atau alamat</string>
+    <string name="bluetooth_use">Hubungkan lewat Bluetooth</string>
+    <string name="bluetooth_fallback">Bluetooth saat jaringan gagal</string>
+    <string name="bluetooth_fallback_hint">Di Wi-Fi yang membuat perangkat tidak saling terlihat, dasbor beralih sendiri ke Bluetooth. Tetaplah dalam jarak beberapa meter dari PC.</string>
+    <string name="pair_bluetooth">Perangkat ini dan PC akan terhubung lewat Bluetooth, tanpa Wi-Fi. Tidak ada yang perlu disetujui di pengaturan Bluetooth.</string>
+    <string name="pair_bluetooth_error">PC tidak merespons lewat Bluetooth. Biarkan Bluetooth menyala di sini dan di PC, dan tetap dalam jarak beberapa meter. Jika masih gagal, hapus perangkat ini di pengaturan Bluetooth PC dan hapus PC di pengaturan perangkat ini, lalu pindai kode baru.</string>
+    <string name="bluetooth_settings">Buka pengaturan Bluetooth</string>
+    <string name="bluetooth_stuck">Bluetooth juga tidak dapat menjangkau DashHub. Pastikan PC menyala dan berada di dekatmu. Jika ya, hapus perangkat ini di pengaturan Bluetooth PC dan hapus PC di pengaturan perangkat ini. Setelah itu koneksi kembali sendiri.</string>
+    <string name="status_bluetooth">Tertaut ke PC Anda lewat Bluetooth</string>
     <string name="usb_question">Terhubung dengan kabel?</string>
     <string name="pairing_progress">Memasangkan…</string>
     <string name="pair_code_error">Kode itu sudah tidak berlaku atau sudah digunakan. Tampilkan kode baru di DashHub, lalu pindai lagi.</string>

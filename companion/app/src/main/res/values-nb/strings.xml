@@ -27,6 +27,14 @@
     <string name="settings_first">Juster skjerminnstillingene først</string>
     <string name="scan_qr">Skann koden</string>
     <string name="enter_address">Skriv inn en lenke eller adresse</string>
+    <string name="bluetooth_use">Koble til med Bluetooth</string>
+    <string name="bluetooth_fallback">Bluetooth når nettverket svikter</string>
+    <string name="bluetooth_fallback_hint">På et Wi-Fi-nett der enhetene ikke ser hverandre, går dashbordet over til Bluetooth av seg selv. Hold deg innen noen få meter fra PC-en.</string>
+    <string name="pair_bluetooth">Denne enheten og PC-en kobles sammen med Bluetooth, uten Wi-Fi. Du trenger ikke å godta noe i Bluetooth-innstillingene.</string>
+    <string name="pair_bluetooth_error">PC-en svarte ikke via Bluetooth. La Bluetooth være på her og på PC-en, og hold deg innen noen få meter. Hvis det fortsatt ikke virker, fjerner du denne enheten i Bluetooth-innstillingene på PC-en og PC-en i innstillingene på denne enheten. Skann så en ny kode.</string>
+    <string name="bluetooth_settings">Åpne Bluetooth-innstillingene</string>
+    <string name="bluetooth_stuck">Bluetooth når heller ikke DashHub. Sjekk at PC-en er på og i nærheten. Hvis den er det, fjerner du denne enheten i Bluetooth-innstillingene på PC-en og PC-en i innstillingene på denne enheten. Da kommer forbindelsen tilbake av seg selv.</string>
+    <string name="status_bluetooth">Koblet til PC-en din med Bluetooth</string>
     <string name="usb_question">Kobler du til med kabel?</string>
     <string name="pairing_progress">Kobler til …</string>
     <string name="pair_code_error">Koden har utløpt eller er allerede brukt. Vis en ny kode i DashHub og skann på nytt.</string>

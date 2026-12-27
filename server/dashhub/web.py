@@ -19,8 +19,10 @@ from .legacy import OldTablets
 from .automations import Automations
 from .beacon import Beacon
 from .cast import shown
+from .bluetooth import Bluetooth
 from .companion import Companions
 from .host import PIN_ANSWERS, Host, plain
+from .hotspot import Hotspot
 from .market import app_version
 from .streamdeck import StreamDecks
 from .updates import ServerUpdates, Updates
@@ -715,6 +717,7 @@ async def _watch_address(app):
         screens.prune(app["host"], app["screens_seen"])
         await follow_addresses(app)
         await app["beacon"].update(app["settings"], app["companion"].on_wifi())
+        await app["hotspot"].tend()
 
 
 async def _lifecycle(app):
@@ -782,7 +785,9 @@ def make_app(settings, managed=False):
     app["host"] = Host(settings)
     app["companion"] = Companions(app["host"].data / "companions.json")
     app["host"].phones = Phones(app["companion"])
-    settings["_companion_screen"] = app["companion"].screen_for
+    app["bluetooth"] = Bluetooth(settings, app["companion"])
+    app["hotspot"] = Hotspot(settings)
+    settings["_companion_screen"] = lambda ip: app["companion"].screen_for(ip, settings["clients"])
     app["old_tablets"] = OldTablets(settings, app["host"].data, access)
     app["host"].managed = managed
     app["ocr_install"] = OCRInstall(app["host"].data)
@@ -861,8 +866,10 @@ async def _run(state):
         print(f"Port {settings['port']} is busy, switching to port {port}.", flush=True)
         save_settings({"port": port})
         return RESTART
-    app["android"].runner = app["old_tablets"].runner = runner
+    app["android"].runner = app["old_tablets"].runner = app["bluetooth"].runner = runner
     app["usb_wake"] = asyncio.create_task(app["android"].wake_usb(settings, app["companion"]))
+    if not settings.get("_server"):
+        app["direct"] = [asyncio.create_task(app["bluetooth"].keep()), asyncio.create_task(app["hotspot"].tend())]
     state["app"], state["loop"] = app, asyncio.get_running_loop()
     if settings.get("_server"):
         import signal
@@ -888,6 +895,9 @@ async def _run(state):
         await app["stop"].wait()
     finally:
         app["usb_wake"].cancel()
+        for task in app.get("direct", ()):
+            task.cancel()
+        await app["bluetooth"].stop()
         try:
             async with app["android"].lock:
                 await app["android"].stop(settings)

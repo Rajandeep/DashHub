@@ -449,7 +449,11 @@ def guard(settings):
         elif req.remote in LOCAL and MARK in req.headers.get("User-Agent", ""):
             # A page drawn for an old tablet only comes through its own port: here it would be taken for this PC.
             raise web.HTTPForbidden()
-        inner = usb or drawn
+        radio = req.app.get("bluetooth")
+        wireless = radio is not None and radio.is_request(req)
+        if wireless:
+            req = radio.request(req, req.path in NATIVE)
+        inner = usb or drawn or wireless
         address = req.remote
         named = settings.get("_named", {}).get(address)
         if named:
@@ -464,6 +468,8 @@ def guard(settings):
                 if not bridge.screen:
                     raise web.HTTPForbidden()
                 req["companion_link"] = bridge.screen
+            elif wireless:
+                pass
             elif not (_private(address) or _tailnet(address)) or req.host.lower() not in hosts:
                 raise web.HTTPForbidden()
             elif req.headers.get("Origin", f"http://{req.host}") not in (f"http://{req.host}", f"https://{req.host}"):
@@ -491,7 +497,7 @@ def guard(settings):
             req = _server_gate(req, settings, hosts)
         if usb:
             req = bridge.request(req)
-        elif not drawn:
+        elif not inner:
             _follow(req, settings, hosts)
         role = access(settings, req.remote)
         if role != "admin" and _webhook_path(req.path) and (level := webhook(req, address)):
@@ -548,6 +554,8 @@ def guard(settings):
             resp = await handler(req)
             if req.method == "GET" and req.path == "/" and not inner:
                 _remember(req, settings, resp)
+            if wireless:
+                radio.shrink(req, resp)
             return resp
         except (web.HTTPException, ConnectionError):
             raise

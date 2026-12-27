@@ -52,7 +52,7 @@ def for_ip(app, ip):
     if any(c.get("ip") == ip for c in settings.get("casts") or []):
         return f"c:{ip}"
     companion = app.get("companion")
-    uid = companion.wifi_devices().get(ip) if companion else None
+    uid = companion.uid_at(ip) if companion else None
     if uid:
         return f"a:{uid}"
     return f"b:{ip}"

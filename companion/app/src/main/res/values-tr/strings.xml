@@ -27,6 +27,14 @@
     <string name="settings_first">Önce ekran ayarlarını yap</string>
     <string name="scan_qr">Kodu tara</string>
     <string name="enter_address">Bağlantı veya adres gir</string>
+    <string name="bluetooth_use">Bluetooth ile bağlan</string>
+    <string name="bluetooth_fallback">Ağ çalışmadığında Bluetooth</string>
+    <string name="bluetooth_fallback_hint">Cihazların birbirini görmediği bir Wi-Fi\'da pano kendiliğinden Bluetooth\'a geçer. PC\'ye birkaç metre mesafede kal.</string>
+    <string name="pair_bluetooth">Bu cihaz ve PC, Wi-Fi olmadan Bluetooth ile bağlanacak. Bluetooth ayarlarında kabul edilecek bir şey yok.</string>
+    <string name="pair_bluetooth_error">PC Bluetooth üzerinden yanıt vermedi. Bluetooth burada ve PC’de açık kalsın, birkaç metre mesafede kal. Yine olmazsa PC’nin Bluetooth ayarlarından bu cihazı, bu cihazın ayarlarından da PC’yi kaldır ve yeni bir kod tara.</string>
+    <string name="bluetooth_settings">Bluetooth ayarlarını aç</string>
+    <string name="bluetooth_stuck">Bluetooth da DashHub’a ulaşamıyor. PC’nin açık ve yakında olduğunu kontrol et. Öyleyse PC’nin Bluetooth ayarlarından bu cihazı, bu cihazın ayarlarından da PC’yi kaldır. Bağlantı sonra kendiliğinden geri gelir.</string>
+    <string name="status_bluetooth">PC\'ne Bluetooth ile bağlı</string>
     <string name="usb_question">Kabloyla mı bağlanıyorsun?</string>
     <string name="pairing_progress">Eşleniyor…</string>
     <string name="pair_code_error">Bu kodun süresi doldu veya kod zaten kullanıldı. DashHub’da yeni bir kod göster ve yeniden tara.</string>

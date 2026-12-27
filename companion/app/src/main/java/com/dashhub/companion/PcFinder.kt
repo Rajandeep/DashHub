@@ -108,9 +108,11 @@ internal fun newNonce(): String = ByteArray(20).also(SecureRandom()::nextBytes).
 
 private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
 
+internal fun sha256(value: String) = hex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray()))
+
 internal fun proofMatches(proof: String, token: String, nonce: String, authority: String): Boolean {
     // The PC keeps the digest of the token, not the token: that digest is the key both sides share.
-    val key = hex(MessageDigest.getInstance("SHA-256").digest(token.toByteArray()))
+    val key = sha256(token)
     val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key.toByteArray(), "HmacSHA256")) }
     val expected = hex(mac.doFinal("dashhub-find|$nonce|${authority.lowercase(java.util.Locale.ROOT)}".toByteArray()))
     return MessageDigest.isEqual(expected.toByteArray(), proof.toByteArray())

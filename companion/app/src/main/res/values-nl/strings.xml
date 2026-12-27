@@ -27,6 +27,14 @@
     <string name="settings_first">Eerst de weergave instellen</string>
     <string name="scan_qr">Code scannen</string>
     <string name="enter_address">Link of adres invoeren</string>
+    <string name="bluetooth_use">Verbinden via Bluetooth</string>
+    <string name="bluetooth_fallback">Bluetooth als het netwerk uitvalt</string>
+    <string name="bluetooth_fallback_hint">Op een wifi waar apparaten elkaar niet zien, gaat het dashboard vanzelf via Bluetooth. Blijf binnen een paar meter van de pc.</string>
+    <string name="pair_bluetooth">Dit apparaat en de pc verbinden via Bluetooth, zonder wifi. Je hoeft niets te accepteren in de Bluetooth-instellingen.</string>
+    <string name="pair_bluetooth_error">De pc reageerde niet via bluetooth. Laat bluetooth hier en op de pc aanstaan en blijf binnen een paar meter. Lukt het nog steeds niet, verwijder dan dit apparaat in de bluetooth-instellingen van de pc en de pc in die van dit apparaat, en scan een nieuwe code.</string>
+    <string name="bluetooth_settings">Bluetooth-instellingen openen</string>
+    <string name="bluetooth_stuck">Ook via bluetooth is DashHub niet bereikbaar. Controleer of de pc aanstaat en dichtbij is. Is dat zo, verwijder dan dit apparaat in de bluetooth-instellingen van de pc en de pc in die van dit apparaat. Daarna komt de verbinding vanzelf terug.</string>
+    <string name="status_bluetooth">Via Bluetooth gekoppeld aan je pc</string>
     <string name="usb_question">Verbinden met een kabel?</string>
     <string name="pairing_progress">Koppelen…</string>
     <string name="pair_code_error">Die code is verlopen of al gebruikt. Toon een nieuwe in DashHub en scan opnieuw.</string>

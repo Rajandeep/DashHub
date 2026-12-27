@@ -454,7 +454,7 @@ async def access_route(req):
     clients = {c["ip"]: c for c in settings["clients"] if isinstance(c, dict) and c.get("ip")}
     for ip, uid in wifi.items():
         if ip not in clients:
-            clients[ip] = {"ip": ip, "companionId": uid, **service.screen(uid)}
+            clients[ip] = {"ip": ip, "companionId": uid, **service.screen(uid, settings["clients"])}
     casts = [c["ip"] for c in settings["casts"]]
     connected = sorted(ip for ip in set(app["viewers"]) | wifi.keys() if ip not in LOCAL and not ip.startswith(SCREEN_PREFIX))
     names = known_names(app, dict.fromkeys([*clients, *casts, *refused, *connected]), wifi)

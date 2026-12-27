@@ -27,6 +27,14 @@
     <string name="settings_first">Adjust display settings first</string>
     <string name="scan_qr">Scan the code</string>
     <string name="enter_address">Enter a link or address</string>
+    <string name="bluetooth_use">Connect over Bluetooth</string>
+    <string name="bluetooth_fallback">Bluetooth when the network fails</string>
+    <string name="bluetooth_fallback_hint">On a Wi-Fi where devices cannot see each other, the dashboard goes through Bluetooth by itself. Stay within a few meters of the PC.</string>
+    <string name="pair_bluetooth">This device and the PC will connect over Bluetooth, without Wi-Fi. There is nothing to accept in the Bluetooth settings.</string>
+    <string name="pair_bluetooth_error">Bluetooth couldn’t reach the PC. Keep Bluetooth on here and on the PC, and stay within a few meters. If it still fails, remove this device in the PC’s Bluetooth settings and the PC in this device’s, then scan a new code.</string>
+    <string name="bluetooth_settings">Open Bluetooth settings</string>
+    <string name="bluetooth_stuck">Bluetooth can’t reach DashHub either. Check that the PC is on and close by. If it is, remove this device in the PC’s Bluetooth settings and the PC in this device’s. The connection then comes back by itself.</string>
+    <string name="status_bluetooth">Linked to your PC over Bluetooth</string>
     <string name="usb_question">Connecting with a cable?</string>
     <string name="pairing_progress">Pairing…</string>
     <string name="pair_code_error">That code has expired or was already used. Show a new one in DashHub and scan again.</string>

@@ -76,7 +76,7 @@ On first launch the macOS onboarding step explains each permission, requests Acc
 - Screen & System Audio Recording: lets Dynamic lyrics react to local playback on macOS 13 or later. Restart DashHub after granting it. Timed lyrics still drive the animation without it.
 - The same permission, and Microphone if you add one, for the **Clips** extension. The recorder is a separate program, `dashhub-clip`, written with ScreenCaptureKit and VideoToolbox. It has been compiled for both architectures but still needs testing on real Macs.
 - Full Disk Access: only for **Show the Mac's notifications**.
-- Bluetooth: only if macOS asks when DashHub switches Bluetooth.
+- Bluetooth: when DashHub switches Bluetooth, or when you turn on the Bluetooth connection for an Android device. That connection goes through IOBluetooth in a separate process, and still needs testing on a real Mac.
 
 DashHub or its bundled server may appear as the requesting process. The app never modifies TCC, grants itself access or asks for sudo. A denied permission produces an error and the action is not run.
 

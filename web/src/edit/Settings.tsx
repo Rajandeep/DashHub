@@ -86,6 +86,7 @@ const INDEX: [tab: Tab, id: string, label: string][] = [
 	["companions", "android-companion", "android.pair_device"],
 	["companions", "old-tablets", "android.old_title"],
 	["devices", "connect", "setup.way_usb"],
+	["devices", "direct", "setup.way_direct"],
 	["companions", "android-debug", "android.wireless"],
 	["devices", "others", "access.every_other_device_on_the_network"],
 	["devices", "network", "settings.network"],

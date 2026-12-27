@@ -4184,6 +4184,38 @@ input.auto-name {
 	justify-self: start;
 }
 
+.net-help {
+	max-width: 68ch;
+	margin-top: 12px;
+	color: var(--text-2);
+	font-size: 13px;
+	line-height: 1.5;
+}
+
+.net-help > strong {
+	color: var(--text);
+	font-weight: 500;
+}
+
+.net-help p {
+	margin: 4px 0 0;
+}
+
+.net-help :is(ul, ol) {
+	display: grid;
+	gap: 6px;
+	margin: 6px 0 0;
+	padding-left: 18px;
+}
+
+.net-help .btn {
+	margin: 6px 0 2px;
+}
+
+.net-help li > .btn {
+	display: flex;
+}
+
 .cast-more summary {
 	padding: 4px 0;
 	color: var(--text-2);

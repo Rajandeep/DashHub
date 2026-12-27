@@ -63,7 +63,9 @@ On first launch, an assistant walks you through:
 7. more pages, if you want some
 8. connecting the screen: a QR code and the address to open, then one button to allow the device when it shows up. If nothing shows up after 20 seconds, the assistant lists what usually stops it: another Wi-Fi, a typo in the address, or the Windows firewall
 
-When the screen doesn't show up, check that Windows allowed DashHub on this network. Windows asks the first time DashHub starts. If you refused, open **Windows Security > Firewall & network protection > Allow an app through firewall** and tick `dashhub-server` for Private. If the network is set to Public, the screens can't reach the PC: set it to Private in **Settings > Network & internet**.
+When the screen doesn't show up, check first that it is on the same network as the PC, and that this network is your own. On a guest, public or shared one (hotel, school, residence), devices use the same Wi-Fi but can't see each other: choose [Direct connection](#direct-connection), use your own router, or a USB cable for an Android device. A VPN on either side has the same effect. A Cast device that answers but shows nothing is often busy with Spotify, YouTube or another Cast.
+
+Then check that Windows allowed DashHub on this network. Windows asks the first time DashHub starts. If you refused, open **Windows Security > Firewall & network protection > Allow an app through firewall** and tick `dashhub-server` for Private. If the network is set to Public, the screens can't reach the PC: set it to Private in **Settings > Network & internet**.
 
 A screen needs a recent browser: Chrome or Edge 95, Firefox 121, Safari 15.4 (iOS or iPadOS 15.4). The Android app needs Android 5 or later.
 
@@ -82,6 +84,24 @@ DashHub lives in the notification area. Closing the window doesn't stop it, so y
 Your settings and pages are stored in `%APPDATA%\com.dashhub.desktop` on Windows, `~/.local/share/com.dashhub.desktop` on Linux and `~/Library/Application Support/com.dashhub.desktop` on macOS.
 
 To uninstall DashHub on macOS, first turn off **Start DashHub when you sign in** in Settings, so it stops opening at login. Quit it from its menu bar icon, then drag it from Applications to the Trash. Your settings stay in `~/Library/Application Support/com.dashhub.desktop` until you delete that folder.
+
+## Direct connection
+
+On the Wi-Fi of a school, a hotel or an office, a phone and a PC often can't reach each other, even on the same network. **Direct connection** links them without it. Choose it in the setup, on the step that connects your screen, or later in **Settings → Devices**. There are three ways:
+
+| Way | Works with | What happens |
+| --- | --- | --- |
+| **This PC makes a hotspot** | iPhone, iPad, Android (even 2.3 to 4.4) and anything with Wi-Fi | The PC creates its own Wi-Fi network. Scan one code to join it, then a second one to open DashHub |
+| **The phone makes the hotspot** | The same devices, when the phone can share its connection | You turn on the hotspot of the phone and connect the PC to it. The PC then uses the phone's mobile data |
+| **Bluetooth** | Android, with the DashHub Companion app | No Wi-Fi at all. Slower: fine for pages, buttons and music, too slow for cameras, videos and screen mirroring |
+
+Before it turns the hotspot on, DashHub tells you what will change: people nearby see the name of the new network, your phone leaves its current Wi-Fi, and some schools and companies don't allow personal hotspots.
+
+- **Windows:** DashHub turns on the mobile hotspot of Windows, with the name and password you already have there. Windows needs a network connection to start it, and stops it after about five minutes with no device on it. **Keep the hotspot on** makes DashHub turn it back on.
+- **Linux:** DashHub uses NetworkManager. A Wi-Fi card usually can't stay on a Wi-Fi network and make a hotspot at the same time, so the PC leaves its Wi-Fi unless it has a cable. If your firewall blocks the page, allow DashHub's TCP port for the `DashHub direct` connection.
+- **macOS:** an app can't turn on Internet Sharing, so DashHub opens the right settings and shows the steps. A Mac can't share the Wi-Fi it's using. Without a cable, use the phone's hotspot or Bluetooth.
+
+A device on the hotspot still has to be allowed, like on any other network. A device with Android 2.3 to 4.4 joins the hotspot, then opens the address DashHub shows for it in its browser. It can't use Bluetooth. For Bluetooth, see [Connect over Bluetooth](ANDROID.md#connect-over-bluetooth).
 
 ## Platforms
 

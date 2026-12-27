@@ -27,6 +27,14 @@
     <string name="settings_first">Спершу налаштувати екран</string>
     <string name="scan_qr">Сканувати код</string>
     <string name="enter_address">Ввести посилання або адресу</string>
+    <string name="bluetooth_use">Підключитися через Bluetooth</string>
+    <string name="bluetooth_fallback">Bluetooth, коли мережа не працює</string>
+    <string name="bluetooth_fallback_hint">У мережі Wi-Fi, де пристрої не бачать один одного, панель сама переходить на Bluetooth. Залишайтеся за кілька метрів від ПК.</string>
+    <string name="pair_bluetooth">Цей пристрій і ПК з’єднаються через Bluetooth, без Wi-Fi. У налаштуваннях Bluetooth нічого підтверджувати не потрібно.</string>
+    <string name="pair_bluetooth_error">ПК не відповів через Bluetooth. Залиште Bluetooth увімкненим тут і на комп’ютері та тримайтеся за кілька метрів. Якщо не допомогло, видаліть цей пристрій у налаштуваннях Bluetooth комп’ютера, а комп’ютер у налаштуваннях цього пристрою, потім відскануйте новий код.</string>
+    <string name="bluetooth_settings">Відкрити налаштування Bluetooth</string>
+    <string name="bluetooth_stuck">Через Bluetooth теж не вдається зв’язатися з DashHub. Перевірте, що ПК увімкнено і він поруч. Якщо так, видаліть цей пристрій у налаштуваннях Bluetooth ПК, а ПК у налаштуваннях цього пристрою. Після цього зв’язок відновиться сам.</string>
+    <string name="status_bluetooth">Зв’язано з вашим ПК через Bluetooth</string>
     <string name="usb_question">Підключаєтеся кабелем?</string>
     <string name="pairing_progress">Сполучення…</string>
     <string name="pair_code_error">Термін дії коду минув, або його вже використано. Покажіть новий код у DashHub і відскануйте його.</string>

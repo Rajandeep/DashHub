@@ -27,6 +27,14 @@
     <string name="settings_first">先调整显示设置</string>
     <string name="scan_qr">扫描二维码</string>
     <string name="enter_address">输入链接或地址</string>
+    <string name="bluetooth_use">通过蓝牙连接</string>
+    <string name="bluetooth_fallback">网络不通时使用蓝牙</string>
+    <string name="bluetooth_fallback_hint">在设备互相看不见的 Wi-Fi 上，仪表板会自动改用蓝牙。请保持在离电脑几米以内。</string>
+    <string name="pair_bluetooth">此设备将通过蓝牙与电脑连接，不使用 Wi-Fi。蓝牙设置中无需确认任何内容。</string>
+    <string name="pair_bluetooth_error">电脑没有通过蓝牙响应。请让此设备和电脑的蓝牙保持开启，并保持在几米之内。如果仍然失败，请在电脑的蓝牙设置中移除此设备，在此设备的蓝牙设置中移除电脑，然后扫描新的二维码。</string>
+    <string name="bluetooth_settings">打开蓝牙设置</string>
+    <string name="bluetooth_stuck">蓝牙也无法连接到 DashHub。请确认电脑已开机且就在附近。如果是，请在电脑的蓝牙设置中移除此设备，并在此设备的蓝牙设置中移除电脑。之后连接会自动恢复。</string>
+    <string name="status_bluetooth">已通过蓝牙连接到你的电脑</string>
     <string name="usb_question">使用数据线连接？</string>
     <string name="pairing_progress">正在配对…</string>
     <string name="pair_code_error">此二维码已过期或已被使用。请在 DashHub 中显示新的二维码，然后重新扫描。</string>

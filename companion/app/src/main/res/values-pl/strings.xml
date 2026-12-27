@@ -27,6 +27,14 @@
     <string name="settings_first">Najpierw dostosuj wyświetlanie</string>
     <string name="scan_qr">Zeskanuj kod</string>
     <string name="enter_address">Wpisz link lub adres</string>
+    <string name="bluetooth_use">Połącz przez Bluetooth</string>
+    <string name="bluetooth_fallback">Bluetooth, gdy sieć zawodzi</string>
+    <string name="bluetooth_fallback_hint">W sieci Wi-Fi, w której urządzenia się nie widzą, panel sam przechodzi na Bluetooth. Pozostań w odległości kilku metrów od komputera.</string>
+    <string name="pair_bluetooth">To urządzenie i komputer połączą się przez Bluetooth, bez Wi-Fi. W ustawieniach Bluetooth nie trzeba niczego akceptować.</string>
+    <string name="pair_bluetooth_error">Komputer nie odpowiedział przez Bluetooth. Zostaw Bluetooth włączony tutaj i na komputerze i nie oddalaj się o więcej niż kilka metrów. Jeśli to nie pomoże, usuń to urządzenie w ustawieniach Bluetooth komputera, a komputer w ustawieniach tego urządzenia, i zeskanuj nowy kod.</string>
+    <string name="bluetooth_settings">Otwórz ustawienia Bluetooth</string>
+    <string name="bluetooth_stuck">Przez Bluetooth też nie można połączyć się z DashHub. Sprawdź, czy komputer jest włączony i w pobliżu. Jeśli tak, usuń to urządzenie w ustawieniach Bluetooth komputera, a komputer w ustawieniach tego urządzenia. Połączenie wróci wtedy samo.</string>
+    <string name="status_bluetooth">Połączono z komputerem przez Bluetooth</string>
     <string name="usb_question">Łączysz przez kabel?</string>
     <string name="pairing_progress">Parowanie…</string>
     <string name="pair_code_error">Ten kod wygasł lub został już użyty. Wyświetl nowy w DashHub i zeskanuj go ponownie.</string>

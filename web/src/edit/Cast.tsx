@@ -4,6 +4,7 @@ import { Icon } from "../core/icons";
 import { deviceAddress, deviceLabel, discoverDevices, getNetwork, type CastDevice, type CastScreen, type Network, type Settings } from "../core/server";
 import { api, say } from "../core/store";
 import { usePhoneAddress } from "./Access";
+import { NetHelp, type Trouble } from "./NetHelp";
 import { openScreen, ScreenDialog } from "./ScreenDialog";
 
 type Phase = "off" | "idle" | "connecting" | "showing" | "waiting" | "failed";
@@ -96,11 +97,19 @@ function diagnose(c: Screen): string | null {
 	return c.reason === "missing" ? t("setup.cast_reloaded") : t("setup.the_page_shows_but_hasnt_connected");
 }
 
+function troubleOf(c: Screen): Trouble | null {
+	if (c.reachable === false || c.reason === "unreachable") return "silent";
+	if (c.phase === "failed") return "refused";
+	if (c.phase !== "showing" || c.confirmed || c.reason === "loading" || c.page) return null;
+	return "blocked";
+}
+
 type Step = { on: boolean; pending?: boolean; label: string; fix?: string };
 
 function CastStatus({ screen, url, check }: { screen: Screen; url: string; check: () => Promise<void> }) {
 	const [busy, setBusy] = useState(false);
 	const problem = diagnose(screen);
+	const trouble = troubleOf(screen);
 	const run = async (cast: boolean) => {
 		setBusy(true);
 		try {
@@ -163,6 +172,7 @@ function CastStatus({ screen, url, check }: { screen: Screen; url: string; check
 					{problem}
 				</p>
 			)}
+			{trouble && <NetHelp trouble={trouble} />}
 			{problem && (
 				<details class="cast-more">
 					<summary>{t("setup.open_it_in_a_browser")}</summary>
@@ -237,7 +247,12 @@ export function CastScreens({ settings, onSave, names }: { settings: Settings; o
 					</span>
 				</div>
 			)}
-			{devices?.length === 0 && <span class="hint">{t("setup.no_cast_device_found_check_that")}</span>}
+			{devices?.length === 0 && !scanning && (
+				<div role="status">
+					<span class="hint">{t("setup.no_cast_device_found_check_that")}</span>
+					<NetHelp trouble="none" />
+				</div>
+			)}
 			<div class="field">
 				<label class="label" for="cast-ip">
 					{t("setup.cast_device_address")}
