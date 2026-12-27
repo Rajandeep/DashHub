@@ -8,7 +8,7 @@ An extension is a Python plugin that adds keys, widgets and integrations to Dash
 
 1. Download the installer for Windows, Linux or macOS from ORIGIN/download. Every release is also on https://github.com/alexistb2904/DashHub/releases/latest.
 2. Run it. DashHub lives in the system tray and opens the editor on the PC.
-3. On the touch screen (a Nest Hub, a tablet, an old phone, anything with a browser on the same network), open the address DashHub shows.
+3. On the touch screen (a Nest Hub, a tablet, an old phone, anything with a browser on the same network), open the address DashHub shows. Without a shared network, for example at school or in a hotel, use a hotspot, or Bluetooth on Android: ORIGIN/docs/connect.
 
 ## Install an extension
 

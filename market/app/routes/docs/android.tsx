@@ -13,6 +13,7 @@ const DESCRIPTION = "docs-android.the_free_dashhub_companion_turns_an";
 const CONTENTS: [string, string][] = [
 	["install", "docs-android.get_the_app"],
 	["pair", "docs-android.pair_over_wi_fi"],
+	["bluetooth", "docs-android.bt_title"],
 	["usb", "docs-android.connect_with_a_usb_cable"],
 	["android-23-to-44", "docs-android.android_2_3_to_4_4"],
 	["dedicated", "docs-android.set_up_a_dedicated_screen"],
@@ -72,13 +73,17 @@ export default function AndroidGuide() {
 			</p>
 
 			<h2 id="pair">{t("docs-android.pair_over_wi_fi")}</h2>
-			<p>{t("docs-android.put_the_phone_and_the_pc")}</p>
+			<p>{rich("docs-android.put_the_phone_and_the_pc", [<Link key={0} to="/docs/connect#direct" />])}</p>
 			<ol>
 				<li>{rich("docs-android.on_the_pc_open_settings_companion", [<strong key={0} />, <strong key={1} />, <strong key={2} />])}</li>
 				<li>{rich("docs-android.say_whether_the_app_is_already", [<strong key={0} />, <strong key={1} />])}.</li>
 				<li>{rich("docs-android.in_the_app_tap_scan_the_2", [<strong key={0} />, <strong key={1} />, <strong key={2} />])}</li>
 				<li>{rich("docs-android.back_on_the_pc_choose_what", [<strong key={0} />, <strong key={1} />])}</li>
 			</ol>
+
+			<h2 id="bluetooth">{t("docs-android.bt_title")}</h2>
+			<p>{rich("docs-android.bt_text", [<Link key={0} to="/docs/connect#bluetooth" />])}</p>
+			<p>{rich("docs-android.bt_switch", [<strong key={0} />, <strong key={1} />])}</p>
 
 			<h2 id="usb">{t("docs-android.connect_with_a_usb_cable")}</h2>
 			<p>{t("docs-android.usb_intro")}</p>
@@ -138,6 +143,7 @@ export default function AndroidGuide() {
 				<li>{rich("docs-android.go_back_to_the_page_in", [<strong key={0} />])}</li>
 			</ol>
 			<p>{t("docs-android.your_pc_draws_the_pages_for")}</p>
+			<p>{rich("docs-android.old_hotspot", [<Link key={0} to="/docs/connect#old-hotspot" />])}</p>
 
 			<h2 id="dedicated">{t("docs-android.set_up_a_dedicated_screen")}</h2>
 			<p>{rich("docs-android.once_paired_the_app_opens_straight", [<strong key={0} />, <strong key={1} />, <strong key={2} />])}.</p>
@@ -155,7 +161,8 @@ export default function AndroidGuide() {
 			<h2 id="troubleshoot">{t("docs-android.troubleshooting")}</h2>
 			<ul>
 				<li>{rich("docs-android.the_code_will_not_scan_paste", [<strong key={0} />])}</li>
-				<li>{rich("docs-android.the_dashboard_will_not_connect_check", [<strong key={0} />])}</li>
+				<li>{rich("docs-android.the_dashboard_will_not_connect_check", [<strong key={0} />, <Link key={1} to="/docs/connect#direct" />])}</li>
+				<li>{rich("docs-android.bt_no_answer", [<strong key={0} />, <Link key={1} to="/docs/connect#bluetooth-fix" />])}</li>
 				<li>{rich("docs-android.the_buttons_do_nothing_when_tapped", [<strong key={0} />, <strong key={1} />, <strong key={2} />])}.</li>
 				<li>
 					{rich("docs-android.usb_not_seen", [<strong key={0} />, <a key={1} href="https://developer.android.com/studio/run/oem-usb" target="_blank" rel="noopener" />])}

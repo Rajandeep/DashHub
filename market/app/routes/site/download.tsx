@@ -422,7 +422,9 @@ export default function Download({ loaderData: d }: Route.ComponentProps) {
 							</div>
 							<ul className="screen-facts">
 								<li>{t("download.safari_chrome_firefox_or_edge")}</li>
-								<li>{t("download.same_network_as_your_computer")}</li>
+								<li>
+									<span>{rich("download.same_network_or_hotspot", [<Link key={0} to="/docs/connect#pc-hotspot" />])}</span>
+								</li>
 								<li>{t("download.nothing_to_install_on_the_device")}</li>
 							</ul>
 						</>
