@@ -105,7 +105,8 @@ def check_page(page, template):
         if w.get("control"):
             check_command("control", w["control"], w, where)
         if slider:
-            check_command("control", slider["control"], slider, where)
+            # The widget of a player gives the level itself, so no path is needed there.
+            check_command("control", slider["control"], slider if w["type"] == "button" else None, where)
         for gesture in catalogue.GESTURES:
             for action in w.get(gesture) or ():
                 check_command("action", action["do"], action, where)
@@ -128,7 +129,7 @@ assert "mixer" in missing, "no Sonar, no page of Sonar faders"
 host.state["sonar"] = {"monitoring": {"master": {"vol": 0.5}}}
 assert ("mixer" in {t["id"] for t in catalogue.catalogue(ctx)["templates"]}) == ("sonar" in host.plugins)
 del host.state["sonar"]
-assert len(catalogue.TEMPLATES) == 125 and len(ids) == 125 - len(missing), len(ids)
+assert len(catalogue.TEMPLATES) == 129 and len(ids) == 129 - len(missing), len(ids)
 for item in out["templates"]:
     template = catalogue.BY_ID[item["id"]]
     assert item["name"] and item["description"] and item["tags"], item["id"]
@@ -184,15 +185,19 @@ assert [[a["path"] for a in w["apps"]] for w in docks] == [["charmap.lnk", "Zed.
 many = [{"name": f"App {n}", "path": f"{n}.lnk", "process": f"app{n}.exe"} for n in range(14)]
 for count in (1, 4, 5, 8, 9, 11, 12, 14):
     check_page(catalogue.build(catalogue.BY_ID["my_apps"], catalogue.Context(host, many, [a["path"] for a in many[:count]]))[0], ("my_apps", count))
+assert "my_apps" not in catalogue.first_pages(catalogue.PACK_BY_ID["calm"], mine), "the simple profile has its own page of apps"
 assert catalogue.first_pages(catalogue.PACK_BY_ID["gamer"], mine)[-1] == "my_apps" and "my_apps" not in catalogue.first_pages(catalogue.PACK_BY_ID["figma"], mine)
 for pack in catalogue.PACKS:
     if pack.minimal:
         assert all(len(pages[t]["widgets"]) <= 7 for t in pack.pages if t in pages), (pack.id, "a simple profile stays simple")
     assert said(pack.name) and said(pack.hint), pack.id
-    assert 2 <= len(pack.pages) <= 4, pack.id
+    assert 2 <= len(pack.pages) <= 6, pack.id
     assert len(set(pack.pages) | set(pack.more)) >= 4, pack.id
     assert not set(pack.pages) & set(pack.more), pack.id
     assert all(t in catalogue.BY_ID for t in pack.pages + pack.more), pack.id
+templates_ts = (ROOT / "web/src/edit/templates.ts").read_text("utf-8")
+known = set(re.findall(r'\b(?:automation|sequence)\("(\w+)"', templates_ts))
+assert all(set(p.autos) <= known for p in catalogue.PACKS), [set(p.autos) - known for p in catalogue.PACKS if set(p.autos) - known]
 programs = {p.id: p for p in catalogue.PACKS if p.program}
 assert len(catalogue.PACKS) == 41 and len(programs) == 16
 assert len({app for p in programs.values() for app in p.apps}) == sum(len(p.apps) for p in programs.values()), "a program belongs to one profile"
@@ -406,12 +411,12 @@ async def routes():
         listed = json.loads((await onboarding.get_catalogue(make_mocked_request("GET", "/api/admin/catalogue", app=app))).text)
         assert {"profiles", "templates"} <= set(listed) and listed["templates"][0]["needs"] is not None
         before = len(host.deck["pages"])
-        req, patch = request({"templates": ["agenda", "focus"], "mode": "add"})
+        req, patch = request({"templates": ["github", "focus"], "mode": "add"})
         with patch:
             res = json.loads((await onboarding.apply_catalogue(req)).text)
         assert len(host.deck["pages"]) == before + 2 and res["profile"] is None
-        assert calls == ["calendar"] + (["media"] if host.plugins["media"].opt_in else []), calls  # the PC player is opt-in on macOS
-        assert host.enabled(host.plugins["calendar"])
+        assert calls == ["github"] + (["media"] if host.plugins["media"].opt_in else []), calls  # the PC player is opt-in on macOS
+        assert host.enabled(host.plugins["github"])
         req, patch = request({"templates": ["obs_live", "stream_chat"], "profile": {"pack": "streamer"}, "mode": "build"})
         with patch:
             res = json.loads((await onboarding.apply_catalogue(req)).text)
@@ -429,6 +434,20 @@ async def routes():
         assert host.deck["defaultProfile"] == host.deck["profiles"][0]["id"] and host.deck["profiles"][0]["name"] == "Night"
         assert [host.deck["profiles"][0][k] for k in ("trigger", "from", "to")] == ["hours", "21:00", "07:00"]
         assert (deck.FILE.with_name("deck.backup.json")).exists()
+        owner = deck.saved_backup()
+        # What the setup adds after the pages: an automation, its profile and the theme.
+        added = json.loads(json.dumps(host.deck))
+        added["automations"] = [{"id": "low", "name": "Low", "trigger": {"kind": "start"}, "actions": []}]
+        added["profiles"][0]["automations"] = ["low"]
+        added["theme"] = {"accent": "#0a84ff"}
+        host.set_deck(added)
+        for templates, kept in ((["big_clock"], True), (["nightstand"], False)):
+            req, patch = request({"templates": templates, "profile": {"name": "Again"}, "mode": "replace"})
+            with patch:
+                res = json.loads((await onboarding.apply_catalogue(req)).text)
+            assert res["rev"] == deck.revision(host.deck)
+            assert (deck.saved_backup() == owner) is kept, "a second build keeps the owner's copy, an edited page is a new copy"
+            host.deck["pages"][0]["name"] = "Mine"
         for bar, theme in (("swipe", {}), (None, {"bar": "show"})):
             host.set_deck({**deck.empty(), "theme": {"accent": "#86393f", **theme}})
             req, patch = request({"templates": [], "packs": ["calm", "gamer"], "mode": "replace"})

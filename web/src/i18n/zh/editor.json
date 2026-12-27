@@ -42,6 +42,10 @@
   "editor.columns": "列数",
   "editor.rows": "行数",
   "editor.how_many_buttons_fit_across_and": "横向和纵向各能放多少个按键。按键越少，按键越大。",
+  "editor.page_scrolls": "允许此页面滚动",
+  "editor.page_scrolls_off": "所有行都会显示在屏幕上，添加更多行也一样。",
+  "editor.page_scrolls_on": "前几行占满屏幕。滑动可查看其余行。",
+  "editor.rows_at_once": "屏幕上的行数",
   "editor.move_left": "左移",
   "editor.move_right": "右移",
   "editor.confirm": "确认",
@@ -692,7 +696,7 @@
   "editor.layout_taken": "{name} 现在使用 {from} 的布局。",
   "editor.layout_take_none": "这些布局都不适合 {name}。",
   "editor.layout_unlisted": "目前不在你的屏幕列表中",
-  "editor.layout_phone": "{name} 会自动堆叠项目。移动一个项目，即可单独为它布置此页面。",
+  "editor.layout_phone": "{name} 会自动让此页面适应它的屏幕。移动一个项目即可只为这个屏幕单独排列。",
   "editor.layout_sync": "同步",
   "editor.layout_sync_hint": "恢复所有屏幕使用的位置和大小",
   "editor.layout_synced": "此页面重新使用所有屏幕的布局。",
@@ -796,5 +800,6 @@
   "editor.ai_open": "打开文件",
   "editor.ai_no_code": "这段文字里没有代码。请复制 AI 写的整个代码块。",
   "editor.ai_cut": "代码不完整或有错误。请让 AI 重新完整发送一次。",
-  "editor.ai_not_loaded": "无法加载提示词。请刷新页面后重试。"
+  "editor.ai_not_loaded": "无法加载提示词。请刷新页面后重试。",
+  "editor.catalogue_autos": "开启它的自动化"
 }

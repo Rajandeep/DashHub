@@ -56,7 +56,7 @@ LOG = DATA / "dashhub.log"
 
 DEFAULTS = {"hub_ip": "", "pc_ip": "auto", "port": 0, "language": "auto", "time_format": "auto", "onboarded": False, "autostart": True, "disabled": [], "opted": [],
             "clients": [], "others": "none", "casts": [], "keyboard": "auto", "api_limits": {}, "seen_version": "",
-            "interfaces": [], "display_failover": "", "old_tablets": False, "apps": []}
+            "interfaces": [], "display_failover": "", "old_tablets": False, "bluetooth": False, "hotspot": False, "apps": []}
 KEYBOARDS = ("auto", "azerty", "qwerty", "qwertz")
 PORTS = range(40000, 49000)
 
@@ -168,7 +168,7 @@ def address_for(settings, peer):
         return settings["pc_ip"]
     route = local_ip(peer)
     given, local = offered(settings), settings.get("_local") or ()
-    if route in (settings.get("_addresses") or local):
+    if route in (settings.get("_addresses") or local) or route == hotspot_ip(settings):
         return route
     if set(given) & set(local):
         return settings["pc_ip"]
@@ -189,8 +189,14 @@ def hub_url(settings, peer=""):
     return f"http://{address_for(settings, peer) if peer else settings['pc_ip']}:{settings['port']}/"
 
 
+def hotspot_ip(settings):
+    ip = settings.get("_hotspot")
+    return ip if ip and ip in (settings.get("_local") or ()) else None
+
+
 def offered(settings):
-    return list(dict.fromkeys([settings["pc_ip"], *(settings.get("_addresses") or ())]))
+    hotspot = hotspot_ip(settings)
+    return list(dict.fromkeys([settings["pc_ip"], *(settings.get("_addresses") or ()), *([hotspot] if hotspot else [])]))
 
 
 def page_url(settings, *wanted):

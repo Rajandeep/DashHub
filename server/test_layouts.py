@@ -85,7 +85,7 @@ def test_linked_pc():
 
 
 def test_usb_name():
-    companion = SimpleNamespace(live={"phone": {"link": "android-usb:1f"}, "other": {"link": ""}}, wifi_devices=lambda: {"1.1.1.5": "other"})
+    companion = SimpleNamespace(live={"phone": {"link": "android-usb:1f"}, "other": {"link": ""}}, uid_at={"1.1.1.5": "other"}.get)
     app = {"settings": {}, "companion": companion}
     assert [devices.layout_name(app, ip) for ip in ("android-usb:1f", "1.1.1.5", "1.1.1.6", "127.0.0.1")] == ["a:phone", "a:other", "b:1.1.1.6", "pc"]
 

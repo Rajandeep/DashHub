@@ -65,13 +65,13 @@ export default function BrowserGuide() {
 				</>
 			}>
 			<h2 id="open">{t("docs-browser.open_the_address")}</h2>
-			<p>{t("docs-browser.any_device_with_safari_chrome_firefox")}</p>
+			<p>{rich("docs-browser.any_device_with_safari_chrome_firefox", [<Link key={0} to="/docs/connect#pc-hotspot" />])}</p>
 			<ol>
 				<li>{rich("docs-browser.in_the_dashhub_editor_on_your", [<strong key={0} />, <strong key={1} />])}.</li>
 				<li>{rich("docs-browser.at_the_top_under_connect_a", [<strong key={0} />])}</li>
 				<li>{t("docs-browser.scan_the_qr_code_with_the")}</li>
 			</ol>
-			<p>{rich("docs-browser.during_dashhubs_first_setup_choosing_browser", [<strong key={0} />, <strong key={1} />])}</p>
+			<p>{rich("docs-browser.during_dashhubs_first_setup_choosing_browser", [<strong key={0} />])}</p>
 
 			<h2 id="allow">{t("docs-browser.allow_the_device")}</h2>
 			<p>{rich("docs-browser.dashhub_only_lets_in_the_devices", [<strong key={0} />])}</p>
@@ -122,7 +122,7 @@ export default function BrowserGuide() {
 
 			<h2 id="troubleshoot">{t("docs-browser.troubleshooting")}</h2>
 			<ul>
-				<li>{rich("docs-browser.the_page_doesnt_load_check_that", [<strong key={0} />])}</li>
+				<li>{rich("docs-browser.the_page_doesnt_load_check_that", [<strong key={0} />, <Link key={1} to="/docs/connect#direct" />])}</li>
 				<li>{rich("docs-browser.the_device_says_it_doesnt_have", [<strong key={0} />, <strong key={1} />, <strong key={2} />])}</li>
 				<li>{rich("docs-browser.the_deck_says_pc_not_reachable", [<strong key={0} />])}</li>
 				<li>{rich("docs-browser.the_deck_doesnt_fill_the_screen", [<strong key={0} />, <a key={1} href="#handheld" />])}.</li>

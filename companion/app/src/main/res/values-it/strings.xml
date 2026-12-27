@@ -27,6 +27,14 @@
     <string name="settings_first">Regola prima lo schermo</string>
     <string name="scan_qr">Scansiona il codice</string>
     <string name="enter_address">Inserisci un link o un indirizzo</string>
+    <string name="bluetooth_use">Collega via Bluetooth</string>
+    <string name="bluetooth_fallback">Bluetooth quando la rete non funziona</string>
+    <string name="bluetooth_fallback_hint">Su un Wi-Fi dove i dispositivi non si vedono tra loro, la dashboard passa da sola al Bluetooth. Resta a pochi metri dal PC.</string>
+    <string name="pair_bluetooth">Questo dispositivo e il PC si collegheranno via Bluetooth, senza Wi-Fi. Non c\'è nulla da accettare nelle impostazioni Bluetooth.</string>
+    <string name="pair_bluetooth_error">Il PC non ha risposto via Bluetooth. Tieni il Bluetooth attivo qui e sul PC e resta a pochi metri. Se non funziona ancora, rimuovi questo dispositivo dalle impostazioni Bluetooth del PC e il PC da quelle di questo dispositivo, poi scansiona un nuovo codice.</string>
+    <string name="bluetooth_settings">Apri le impostazioni Bluetooth</string>
+    <string name="bluetooth_stuck">Nemmeno il Bluetooth raggiunge DashHub. Controlla che il PC sia acceso e vicino. Se lo è, rimuovi questo dispositivo dalle impostazioni Bluetooth del PC e il PC da quelle di questo dispositivo. Poi la connessione torna da sola.</string>
+    <string name="status_bluetooth">Collegato al tuo PC via Bluetooth</string>
     <string name="usb_question">Ti colleghi con un cavo?</string>
     <string name="pairing_progress">Associazione…</string>
     <string name="pair_code_error">Il codice è scaduto o è già stato usato. Mostrane uno nuovo in DashHub e scansiona di nuovo.</string>

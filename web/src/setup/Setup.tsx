@@ -21,25 +21,31 @@ import {
 	type Network,
 	type SettingsView,
 } from "../core/server";
-import { accentOf, api, applyAccent, deck, enabledPlugins, hosting, loadPlugins, plugins, type Deck, type PluginInfo } from "../core/store";
+import { asLook } from "../core/theme";
+import { accentOf, api, applyAccent, deck, deckRev, enabledPlugins, hosting, loadPlugins, plugins, type Deck, type PluginInfo } from "../core/store";
 import { AccessList, Allow, connections, useAccess, usePhoneAddress, WebAddress } from "../edit/Access";
 import { AgentHooks } from "../edit/AgentHooks";
 import { PageCode, useCast } from "../edit/Cast";
-import { CatalogueState, forYou, PagePreview, PageStage, pickedLine, useCatalogue, type CatalogueData, type Pack, type Template } from "../edit/Catalogue";
+import { CatalogueState, forYou, PageStage, pickedLine, useCatalogue, type CatalogueData, type Pack, type Template } from "../edit/Catalogue";
 import { WayBody, Ways, type Way } from "../edit/CompanionApps";
-import { QuickSettings } from "../edit/Extensions";
+import { linked, QuickSettings } from "../edit/Extensions";
 import { gridRows, mutate, saving, uid } from "../edit/model";
+import { attachAutomations, usable } from "../edit/packAutomations";
 import { NavField, putNav } from "../edit/NavField";
-import { ScreenAccent } from "../edit/Settings";
+import { EditorAccent, ScreenAccent } from "../edit/Settings";
 import { AiProfile } from "../edit/Profiles";
-import { AiLook, applyLook, builtinLooks, currentLook, editLook, loadLooks, lookName, LookThumb, QuickLook, savedLooks, ThemeEditor } from "../edit/Themes";
+import { AiLook, applyLook, builtinLooks, currentLook, editLook, loadLooks, lookName, LookThumb, QuickLook, savedLooks, ThemeEditor, unasked } from "../edit/Themes";
 import { DiscordGuide, Link } from "../edit/DiscordGuide";
+import { NetHelp } from "../edit/NetHelp";
 import { ReportProblem } from "../edit/ReportProblem";
 import { DeckGrid, type Grid } from "../edit/StreamDeck";
 import { ACCENTS, PathStep, Modal, Switch, ThemeField, Toast } from "../edit/ui";
 import { ember } from "../widgets/core";
 
-const STEPS = ["welcome", "look", "linux", "macos", "device", "apps", "profiles", "pages", "connect"] as const;
+// The setup is where a theme gets chosen: trying one never opens a question here.
+Object.assign(unasked, { css: "mine", nav: "theirs" });
+
+const STEPS = ["welcome", "style", "look", "linux", "macos", "device", "apps", "profiles", "pages", "settings", "connect"] as const;
 type Step = (typeof STEPS)[number];
 // The steps whose choices build the deck.
 const BUILDS: Step[] = ["profiles", "pages"];
@@ -51,6 +57,8 @@ const LABELS: Record<Step, string> = {
 	apps: "setup.step_apps",
 	profiles: "profiles.profiles",
 	pages: "editor.pages",
+	settings: "setup.step_settings",
+	style: "setup.step_style",
 	look: "setup.step_look",
 	connect: "setup.step_connect",
 };
@@ -512,6 +520,15 @@ function Scanning() {
 	);
 }
 
+function NothingFound() {
+	return (
+		<div role="status">
+			<p class="su-hint warn">{t("setup.no_cast_device_found_check_that")}</p>
+			<NetHelp trouble="none" />
+		</div>
+	);
+}
+
 function NoneFound({ ctx, scan }: { ctx: Ctx; scan: () => unknown }) {
 	return (
 		<div class="su-row">
@@ -581,7 +598,7 @@ function CastPick({ ctx, ip, setIp, names }: { ctx: Ctx; ip: string; setIp: (ip:
 					))}
 					<Choice on={typed} icon="plus" title={t("setup.enter_an_address")} hint={t("setup.if_yours_isnt_listed")} onClick={() => setManual(true)} />
 				</div>
-				{devices?.length === 0 && !scanning && <p class="su-hint">{t("setup.no_device_found_check_that_the")}</p>}
+				{devices?.length === 0 && !scanning && !typed && <NothingFound />}
 				{typed && (
 					<div class="su-row">
 						<input
@@ -673,7 +690,7 @@ function CastPickMany({ ctx, ips, setIps, names }: { ctx: Ctx; ips: string[]; se
 					))}
 					<Choice on={manual} icon="plus" title={t("setup.enter_an_address")} hint={t("setup.if_yours_isnt_listed")} onClick={() => setManual(true)} />
 				</div>
-				{devices?.length === 0 && !scanning && <p class="su-hint">{t("setup.no_device_found_check_that_the")}</p>}
+				{devices?.length === 0 && !scanning && !manual && !typed.length && <NothingFound />}
 				{manual && (
 					<div class="su-row">
 						<input
@@ -723,6 +740,7 @@ function CastFailed({ ip }: { ip: string }) {
 			<p class="su-hint warn" role="alert">
 				{why}
 			</p>
+			<NetHelp trouble={screen?.reachable ? "refused" : "silent"} />
 			{cast && <PageCode url={cast.url} />}
 			<ReportProblem
 				what="the page did not open on a Cast device"
@@ -737,7 +755,7 @@ function CastFailed({ ip }: { ip: string }) {
 	);
 }
 
-function SeenDevice({ ctx, live, ip, networks, refresh }: { ctx: Ctx; live: AccessState; ip?: string; networks: number; refresh: () => void }) {
+function SeenDevice({ ctx, live, ip, networks, refresh, onUsb, onDirect }: { ctx: Ctx; live: AccessState; ip?: string; networks: number; refresh: () => void; onUsb?: () => void; onDirect?: () => void }) {
 	const s = ctx.view.settings;
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
@@ -801,10 +819,10 @@ function SeenDevice({ ctx, live, ip, networks, refresh }: { ctx: Ctx; live: Acce
 			</section>
 		);
 	}
-	return <Waiting networks={networks} />;
+	return <Waiting networks={networks} onUsb={onUsb} onDirect={onDirect} />;
 }
 
-function Waiting({ networks }: { networks: number }) {
+function Waiting({ networks, onUsb, onDirect }: { networks: number; onUsb?: () => void; onDirect?: () => void }) {
 	const [long, setLong] = useState(false);
 	useEffect(() => {
 		const timer = window.setTimeout(() => setLong(true), 20000);
@@ -826,11 +844,7 @@ function Waiting({ networks }: { networks: number }) {
 			</div>
 			{long && (
 				<>
-					<ul class="su-checks">
-						<li>{t("setup.seen_slow_wifi")}</li>
-						<li>{t("setup.seen_slow_address")}</li>
-						<li>{t("setup.seen_slow_firewall")}</li>
-					</ul>
+					<NetHelp trouble="browser" onUsb={onUsb} onDirect={onDirect} />
 					<ReportProblem what="no device opened the page in a browser" facts={[`Networks on this PC: ${networks}`]} />
 				</>
 			)}
@@ -838,7 +852,7 @@ function Waiting({ networks }: { networks: number }) {
 	);
 }
 
-function BrowserPick({ ctx }: { ctx: Ctx }) {
+function BrowserPick({ ctx, onUsb, onDirect }: { ctx: Ctx; onUsb?: () => void; onDirect?: () => void }) {
 	const s = ctx.view.settings;
 	const [live, refreshAccess] = useAccess();
 	const [net, setNet] = useState<Network | null>(null);
@@ -865,7 +879,7 @@ function BrowserPick({ ctx }: { ctx: Ctx }) {
 						</div>
 					</PathStep>
 					<PathStep title={t("setup.flow_allow")} state={asking ? "now" : allowed ? "done" : undefined}>
-						<SeenDevice ctx={ctx} live={live} ip={asking} networks={net?.interfaces.length ?? 0} refresh={refreshAccess} />
+						<SeenDevice ctx={ctx} live={live} ip={asking} networks={net?.interfaces.length ?? 0} refresh={refreshAccess} onUsb={onUsb} onDirect={onDirect} />
 					</PathStep>
 				</ol>
 				<aside class="su-tips">
@@ -902,12 +916,18 @@ function BrowserPick({ ctx }: { ctx: Ctx }) {
 	);
 }
 
-function AndroidPick({ ctx }: { ctx: Ctx }) {
-	const [way, setWay] = useState<Way>("browser");
+function WayPick({ ctx }: { ctx: Ctx }) {
+	const android = ctx.mode === "phone";
+	const [way, setWay] = useState<Way>(android ? "app" : "browser");
+	const to = (next: Way) => (hosting.value === "server" ? undefined : () => setWay(next));
 	return (
 		<>
-			<Ways value={way} onChange={setWay} />
-			{way === "browser" ? <BrowserPick ctx={ctx} /> : <WayBody way={way} onLinked={ctx.setSeen} />}
+			<Ways value={way} onChange={setWay} only={android ? ["app", "browser", "direct", "usb", "old"] : ["browser", "direct"]} />
+			{way === "browser" ? (
+				<BrowserPick ctx={ctx} onUsb={android ? to("usb") : undefined} onDirect={to("direct")} />
+			) : (
+				<WayBody way={way} onLinked={ctx.setSeen} iphone={ctx.mode === "iphone"} />
+			)}
 		</>
 	);
 }
@@ -947,7 +967,7 @@ function DeviceKeys({ ctx }: { ctx: Ctx }) {
 	return (
 		<div class="su-keys su-devices">
 			{DEVICES.map(([mode, icon, title, hint]) => (
-				<Choice key={mode} on={ctx.mode === mode} icon={icon} title={t(title)} hint={t(hint)} onClick={() => ctx.setMode(mode)} />
+				<Choice key={mode} on={ctx.mode === mode} icon={icon} title={t(title)} hint={t(mode === "phone" ? `setup.device_phone_hint${sv()}` : hint)} onClick={() => ctx.setMode(mode)} />
 			))}
 		</div>
 	);
@@ -991,8 +1011,7 @@ function Connect({ ctx, onReady, onGrid }: { ctx: Ctx; onReady: Ready; onGrid: (
 					<p class="hint">{t("streamdeck.setup_next")}</p>
 				</div>
 			)}
-			{ctx.mode === "phone" && <AndroidPick ctx={ctx} />}
-			{(ctx.mode === "iphone" || ctx.mode === "web") && <BrowserPick ctx={ctx} />}
+			{(ctx.mode === "phone" || ctx.mode === "iphone" || ctx.mode === "web") && <WayPick key={ctx.mode} ctx={ctx} />}
 			{ctx.mode === "cast" && <CastScreens ctx={ctx} savers={savers} />}
 			{ctx.mode && ctx.mode !== "deck" && <NetworkSettings ctx={ctx} savers={savers} />}
 			{ctx.view.managed && (
@@ -1020,7 +1039,7 @@ const APPS: Record<string, string> = {
 	hue: "lightbulb",
 	weather: "cloud-sun",
 };
-type Detection = Record<string, { detected: boolean; configured: boolean; app?: { path: string; process: string } }>;
+type Detection = Record<string, { detected: boolean; suggested: boolean | null; configured: boolean; app?: { path: string; process: string } }>;
 
 function iconFor(p: PluginInfo) {
 	return APPS[p.id] ?? p.icon;
@@ -1051,8 +1070,9 @@ function useDetection() {
 
 type Picks = { packs: string[]; pages: string[] };
 const NO_PICKS: Picks = { packs: [], pages: [] };
-const DEFAULT_ON = ["discord", "websites"];
-const FIRST_PROFILE = ["calm"];
+/** What someone wants to see at first: a few large things, or everything the profiles hold. */
+type Level = "simple" | "full";
+const FIRST_PROFILE: Record<Level, string[]> = { simple: ["calm"], full: ["everyday"] };
 const FIRST_PROFILES = 6;
 
 const packsOf = (picks: Picks, data: CatalogueData | null) => {
@@ -1080,15 +1100,12 @@ function picksLine(picks: Picks, data: CatalogueData | null) {
 // Now playing works with no settings: on a Mac it only needs the system's permission.
 const neededFields = (p: PluginInfo) => (p.id === "media" ? [] : (p.settings ?? []).filter((f) => f.quick || f.required).map((f) => f.key));
 
-const filled = (p: PluginInfo, key: string) => {
-	const v = p.config?.[key];
-	return !!p.secrets_set?.includes(key) || !(v == null || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && !v.length));
-};
-const toFill = (p: PluginInfo) => (neededFields(p).length ? neededFields(p).filter((k) => !filled(p, k)).length : Number(p.status_level === "warn" || p.status_level === "error"));
+// An optional list that is empty is not something to do.
+const lacks = (p: PluginInfo) => !!p.missing?.length || p.status_level === "warn" || p.status_level === "error";
 
 const needsSetup = (ids: string[], macos: boolean) =>
 	plugins.value.filter((p) => ids.includes(p.id) && (p.id === "agents" || p.id === "discord" || p.id === "spotify" || (p.id === "media" && macos) || neededFields(p).length));
-const chosenApps = (w: Wants) => Object.keys(w.selections).filter((id) => w.selections[id] && !w.quiet.has(id));
+const chosenApps = (w: Pick<Wants, "selections" | "quiet">) => Object.keys(w.selections).filter((id) => w.selections[id] && !w.quiet.has(id));
 
 type Start = "keep" | "blank" | null;
 /** What the deck was built from: `current` tells whether to build it again, the picks come back when a change is skipped. */
@@ -1105,12 +1122,19 @@ type Wants = {
 	selections: Record<string, boolean>;
 	setSelection: (id: string, on: boolean) => void;
 	applied: Applied;
-	preset: { current: boolean };
+	results: Detection | null;
+	programs: Program[] | null;
+	/** The paths of the programs that get a button. */
+	apps: string[];
+	setApps: (apps: string[]) => void;
 	/** The first profile was offered once: taking it off keeps it off. */
 	offered: { current: boolean };
 	/** The pages on the deck are the owner's own, from an earlier setup or from their AI: they stay unless something else is picked. */
 	owned: Owned;
 	quiet: Set<string>;
+	/** Whether the automations of the picked profiles come along. */
+	autos: boolean;
+	setAutos: (on: boolean) => void;
 };
 
 function effectiveStart(w: Pick<Wants, "picks" | "start">) {
@@ -1138,6 +1162,8 @@ function usePrograms() {
 }
 
 const FIRST_PROGRAMS = 24;
+// Of the programs people know, how many start picked. One with an extension always does.
+const FIRST_PICKS = 12;
 // What most people have at home or online, and that no program of the PC stands for.
 const SERVICES = ["weather", "spotify", "youtube", "twitch", "homeassistant", "googlehome", "hue", "elgato", "wled", "lights", "sonar", "calendar", "mail"];
 
@@ -1159,22 +1185,9 @@ function AppCard({ name, image, icon, hint, on, onClick }: { name: string; image
 }
 
 function AppsStep({ ctx, w, onReady }: { ctx: Ctx; w: Wants; onReady: Ready }) {
-	const results = useDetection();
-	const programs = usePrograms();
+	const { results, programs, apps, setApps } = w;
 	const [query, setQuery] = useState("");
 	const [all, setAll] = useState(false);
-	const [apps, setApps] = useState(ctx.view.settings.apps ?? []);
-	useEffect(() => {
-		if (w.preset.current || ctx.view.settings.onboarded || !results || !plugins.value.length) return;
-		w.preset.current = true;
-		for (const id of DEFAULT_ON) {
-			if (w.selections[id] !== undefined || !plugins.value.some((p) => p.id === id && !p.load_error)) continue;
-			if (id === "discord" && !results.discord?.detected) continue;
-			w.setSelection(id, true);
-			// Turned on without being asked for, so its setup waits until a pick needs it.
-			w.quiet.add(id);
-		}
-	}, [results, plugins.value]);
 	onReady(async () => {
 		if (programs && JSON.stringify(apps) !== JSON.stringify(ctx.view.settings.apps ?? [])) await save({ apps }, ctx);
 		const changed = Object.entries(w.selections).filter(([id, on]) => plugins.value.some((p) => p.id === id && p.enabled !== on));
@@ -1187,7 +1200,7 @@ function AppsStep({ ctx, w, onReady }: { ctx: Ctx; w: Wants; onReady: Ready }) {
 		const next = turned(apps, app.path);
 		setApps(next);
 		if (!app.plugin || !usable.some((p) => p.id === app.plugin)) return;
-		// Two launchers share one extension: it stays on as long as one of them is picked.
+		// Two programs can share one extension: it stays on as long as one of them is picked.
 		const picked = (programs ?? []).some((x) => x.plugin === app.plugin && next.includes(x.path));
 		// Running the setup again never turns off what was already in use.
 		const on = picked || (ctx.view.settings.onboarded && usable.some((p) => p.id === app.plugin && p.enabled));
@@ -1201,7 +1214,7 @@ function AppsStep({ ctx, w, onReady }: { ctx: Ctx; w: Wants; onReady: Ready }) {
 	const extensions = usable
 		.filter((p) => (needle ? says(`${p.name} ${p.description}`) : !covered.has(p.id)))
 		.sort((a, b) => a.name.localeCompare(b.name, locale()));
-	const first = extensions.filter((p) => SERVICES.includes(p.id) || results?.[p.id]?.detected).sort((a, b) => Number(!!results?.[b.id]?.detected) - Number(!!results?.[a.id]?.detected));
+	const first = extensions.filter((p) => SERVICES.includes(p.id) || results?.[p.id]?.detected || results?.[p.id]?.suggested).sort((a, b) => Number(!!results?.[b.id]?.detected) - Number(!!results?.[a.id]?.detected));
 	const others = extensions.filter((p) => !first.includes(p));
 	const cards = (list: PluginInfo[]) => (
 		<div class="su-apps">
@@ -1214,7 +1227,7 @@ function AppsStep({ ctx, w, onReady }: { ctx: Ctx; w: Wants; onReady: Ready }) {
 						on={on}
 						icon={iconFor(p)}
 						image={result?.app && `/api/admin/app-icon?${new URLSearchParams(result.app)}`}
-						name={p.id === "media" ? t(ctx.macos ? "setup.mac_media" : "setup.media_any_app") : p.name}
+						name={nameOf(p, ctx.macos)}
 						hint={result?.detected ? t("setup.detected") : undefined}
 						onClick={() => w.setSelection(p.id, !on)}
 					/>
@@ -1280,72 +1293,119 @@ function AppsStep({ ctx, w, onReady }: { ctx: Ctx; w: Wants; onReady: Ready }) {
 					</details>
 				))}
 			{!waiting && !shown.length && !extensions.length && <p class="su-hint">{t("editor.nothing_matches_query", { query })}</p>}
-			<SetupApps list={needsSetup(chosenApps(w), ctx.macos)} macos={ctx.macos} />
 		</>
 	);
 }
 
-function SetupApps({ list, macos }: { list: PluginInfo[]; macos: boolean }) {
-	useEffect(() => {
-		const timer = window.setInterval(() => {
-			void loadPlugins().catch(() => {});
-		}, 3000);
-		return () => window.clearInterval(timer);
-	}, []);
-	if (!list.length) return null;
+const nameOf = (p: PluginInfo, macos: boolean) => (p.id === "media" ? t(macos ? "setup.mac_media" : "setup.media_any_app") : p.name);
+
+// One line per sentence: the help of an extension often covers several services, and each reader needs one of them.
+// A sentence that starts with a small letter (iCloud) is not seen as one.
+const sentences = (text: string) => ("Segmenter" in Intl ? [...new Intl.Segmenter(lang.value, { granularity: "sentence" }).segment(text.replaceAll(". iCloud", ".\niCloud"))].map((x) => x.segment.trim()).filter(Boolean) : [text]);
+
+function AppConfig({ p, macos }: { p: PluginInfo; macos: boolean }) {
+	const wrong = p.status_level === "warn" || p.status_level === "error";
+	const onField = wrong && p.settings?.some((f) => f.key === p.status_field);
+	const keys = [...new Set([...neededFields(p), ...(onField ? [p.status_field!] : [])])];
+	const help = p.id !== "discord" && !p.settings?.some((f) => f.help === p.setup_help) && p.setup_help;
 	return (
-		<div class="su-setup">
-			<h2>{t("setup.want_setup")}</h2>
-			{list.map((p) => (
-				<section class="su-app-config" key={p.id} data-todo={toFill(p) > 0 || undefined}>
-					<header>
-						<Icon name={iconFor(p)} size={23} />
-						<h2>{p.id === "media" ? t(macos ? "setup.mac_media" : "setup.media_any_app") : p.name}</h2>
-					</header>
-					{p.id === "agents" && <AgentHooks />}
-					{p.id === "discord" && <DiscordGuide />}
-					{p.id === "media" && macos && <p class="su-hint">{t("setup.mac_automation_hint")}</p>}
-					{p.setup_help && p.id !== "discord" && <p class="su-hint">{p.setup_help}</p>}
-					{neededFields(p).length > 0 && <QuickSettings p={p} only={neededFields(p)} bare={p.id === "discord"} />}
-					{p.id === "spotify" && p.config?.connection !== "desktop" && (
-						<div class="su-row">
-							<Link href="/p/spotify/setup">{t("setup.sign_in_spotify")}</Link>
-						</div>
-					)}
-					{p.status && !(p.status_level && p.status_level !== "ok" && p.status_field && neededFields(p).includes(p.status_field)) && (
-						<p class="su-hint" role="status">
-							{p.status}
-						</p>
-					)}
-				</section>
-			))}
+		<div class="su-config">
+			<div class="su-config-form">
+				{p.status && !onField && (
+					<p class={`su-hint${wrong ? " su-config-wrong" : ""}`} role="status">
+						{wrong && <Icon name="alert" size={16} />}
+						{p.status}
+					</p>
+				)}
+				{p.id === "agents" && <AgentHooks />}
+				{p.id === "discord" && <DiscordGuide />}
+				{p.id === "media" && macos && <p class="su-hint">{t("setup.mac_automation_hint")}</p>}
+				{keys.length > 0 && <QuickSettings p={p} only={keys} bare={p.id === "discord"} />}
+				{p.id === "spotify" && p.config?.connection !== "desktop" && (
+					<div class="su-row">
+						<Link href="/p/spotify/setup">{t("setup.sign_in_spotify")}</Link>
+					</div>
+				)}
+			</div>
+			{help && (
+				<aside class="su-config-help" aria-label={t("setup.settings_how")}>
+					<h3>{t("setup.settings_how")}</h3>
+					<ul>
+						{sentences(help).map((x) => (
+							<li key={x}>{linked(x)}</li>
+						))}
+					</ul>
+				</aside>
+			)}
 		</div>
 	);
 }
 
-type Card = { big?: boolean; icon: string; name: string; text: string; meta?: ComponentChildren; page: Template["page"]; on: boolean; onClick: () => void };
-
-function PickCard({ big, icon, name, text, meta, page, on, onClick }: Card) {
-	const about = useId();
+/** A name to tick. Pointing at it is enough to see its pages next to the list. */
+function PickTile({ icon, name, text, on, shown, onClick, onShow }: { icon: string; name: string; text: string; on: boolean; shown: boolean; onClick: () => void; onShow: () => void }) {
+	const timer = useRef(0);
+	useEffect(() => () => window.clearTimeout(timer.current), []);
 	return (
-		<button type="button" class={`su-pick${big ? " big" : ""}${on ? " on" : ""}`} aria-pressed={on} aria-label={name} aria-describedby={about} onClick={onClick}>
-			<PagePreview page={page} icons />
-			<span class="su-pick-name">
-				<Icon name={icon} size={18} />
-				<span>{name}</span>
-			</span>
-			<span class="su-pick-check">
-				<Icon name={on ? "check" : "plus"} size={14} />
-			</span>
-			<span class="su-pick-text" id={about}>
-				<span>{text}</span>
-				{meta && <span class="su-pick-meta">{meta}</span>}
-			</span>
+		<button
+			type="button"
+			class={`su-pick${on ? " on" : ""}${shown ? " shown" : ""}`}
+			aria-pressed={on}
+			aria-label={name}
+			title={text}
+			onFocus={onShow}
+			// The pointer crosses other names on its way: only the one it rests on is shown.
+			onPointerEnter={(e) => e.pointerType === "mouse" && (timer.current = window.setTimeout(onShow, 180))}
+			onPointerLeave={() => window.clearTimeout(timer.current)}
+			onClick={() => {
+				onShow();
+				onClick();
+			}}>
+			<Icon name={icon} size={18} />
+			<span class="su-pick-name">{name}</span>
+			<span class="su-pick-check">{on && <Icon name="check" size={14} />}</span>
 		</button>
 	);
 }
 
-function ProfilePicker({ data, picks, onPick }: { data: CatalogueData; picks: Picks; onPick: (picks: Picks) => void }) {
+type Shown = { id: string; name: string; text: string; meta?: ComponentChildren; pages: Template[] };
+
+/** The list on one side, and on the other the real pages of what it points at. */
+function Showcase({ shown, children }: { shown?: Shown; children: ComponentChildren }) {
+	const [at, setAt] = useState(0);
+	useEffect(() => setAt(0), [shown?.id]);
+	const page = shown?.pages[at] ?? shown?.pages[0];
+	return (
+		<div class="su-look su-show">
+			<div class="su-look-stage">
+				{shown && page ? (
+					<>
+						<PageStage item={page} pages={shown.pages} caption={false} />
+						{shown.pages.length > 1 && (
+							<div class="segmented small su-look-pages" role="group" aria-label={t("editor.pages")}>
+								{shown.pages.map((p, i) => (
+									<button type="button" key={p.id} class={p === page ? "on" : ""} aria-pressed={p === page} onClick={() => setAt(i)}>
+										<Icon name={p.icon} size={16} />
+										{p.name}
+									</button>
+								))}
+							</div>
+						)}
+						<div class="su-shown">
+							<b>{shown.name}</b>
+							<p>{shown.text}</p>
+							{shown.meta && <p class="su-pick-meta">{shown.meta}</p>}
+						</div>
+					</>
+				) : (
+					<div class="su-stage-ghost" />
+				)}
+			</div>
+			<div class="su-look-controls">{children}</div>
+		</div>
+	);
+}
+
+function ProfilePicker({ data, picks, onPick, children }: { data: CatalogueData; picks: Picks; onPick: (picks: Picks) => void; children?: ComponentChildren }) {
 	const byId = new Map(data.templates.map((x) => [x.id, x]));
 	// Those that suit this PC, then the others in the order of the catalogue.
 	const profiles = [...new Set([...forYou(data), ...[...data.profiles].sort((a, b) => b.match - a.match)])].filter(
@@ -1355,78 +1415,85 @@ function ProfilePicker({ data, picks, onPick }: { data: CatalogueData; picks: Pi
 	const simple = data.profiles.filter((p) => p.minimal && byId.has(p.pages[0]));
 	const activities = profiles.filter((p) => !p.program && !p.minimal);
 	const programs = profiles.filter((p) => p.program);
-	const turn = (id: string) => onPick({ ...picks, packs: turned(picks.packs, id) });
-	const cards = (list: Pack[], big = false) => (
-		<div class={`su-picks${big ? " big" : ""}`}>
+	const more = [...activities.slice(FIRST_PROFILES), ...programs.filter((p) => !p.match)];
+	const [seen, setSeen] = useState("");
+	const [open, setOpen] = useState(() => more.some((p) => picks.packs.includes(p.id)));
+	const pack = data.profiles.find((p) => p.id === (seen || picks.packs[0])) ?? simple[0] ?? profiles[0];
+	const tiles = (list: Pack[]) => (
+		<div class="su-picks">
 			{list.map((p) => (
-				<PickCard
+				<PickTile
 					key={p.id}
-					big={big}
 					icon={p.icon}
 					name={p.name}
 					text={p.description}
-					page={byId.get(p.pages[0])!.page}
 					on={picks.packs.includes(p.id)}
-					onClick={() => turn(p.id)}
-					meta={
+					shown={p === pack}
+					onShow={() => setSeen(p.id)}
+					onClick={() => onPick({ ...picks, packs: turned(picks.packs, p.id) })}
+				/>
+			))}
+		</div>
+	);
+	return (
+		<Showcase
+			shown={
+				pack && {
+					id: pack.id,
+					name: pack.name,
+					text: pack.description,
+					pages: pack.pages.map((id) => byId.get(id)).filter((x): x is Template => !!x),
+					meta: (
 						<>
-							{t(p.pages.length === 1 ? "profiles.one_page" : "profiles.n_pages", { n: p.pages.length })}
-							{p.opens && (
+							{t(pack.pages.length === 1 ? "profiles.one_page" : "profiles.n_pages", { n: pack.pages.length })}
+							{pack.opens && (
 								<span>
 									<Icon name="bolt" size={12} />
 									{t("setup.want_opens")}
 								</span>
 							)}
-							{!!p.found?.length && (
+							{!!pack.found?.length && (
 								<span>
 									<Icon name="gamepad" size={12} />
-									{p.found.join(", ")}
+									{pack.found.join(", ")}
 								</span>
 							)}
 						</>
-					}
-				/>
-			))}
-		</div>
-	);
-	const chips = (list: Pack[]) => (
-		<div class="su-programs">
-			{list.map((p) => {
-				const on = picks.packs.includes(p.id);
-				return (
-					<button key={p.id} type="button" class={`su-alt${on ? " on" : ""}`} aria-pressed={on} title={p.description} onClick={() => turn(p.id)}>
-						<Icon name={p.icon} size={18} />
-						{p.name}
-						<Icon name={on ? "check" : "plus"} size={14} />
-					</button>
-				);
-			})}
-		</div>
-	);
-	return (
-		<>
+					),
+				}
+			}>
 			{[
-				{ id: "su-simple", name: t("setup.want_simple"), list: simple, draw: (list: Pack[]) => cards(list, true) },
-				{ id: "su-for-you", name: t("setup.want_full"), list: activities.slice(0, FIRST_PROFILES), draw: (list: Pack[]) => cards(list) },
-				{ id: "su-found", name: t("setup.want_programs"), list: programs.filter((p) => p.match > 0), draw: chips },
-				{ id: "su-activities", name: t("setup.other_activities"), list: activities.slice(FIRST_PROFILES), draw: (list: Pack[]) => cards(list) },
-				{ id: "su-others", name: t("setup.other_programs"), list: programs.filter((p) => !p.match), draw: chips },
+				{ id: "su-simple", name: t("setup.want_simple"), list: simple },
+				{ id: "su-for-you", name: t("setup.want_full"), list: activities.slice(0, FIRST_PROFILES) },
+				{ id: "su-found", name: t("setup.want_programs"), list: programs.filter((p) => p.match > 0) },
 			]
 				.filter((g) => g.list.length)
 				.map((g) => (
 					<section key={g.id} aria-labelledby={g.id}>
 						<h2 id={g.id}>{g.name}</h2>
-						{g.draw(g.list)}
+						{tiles(g.list)}
 					</section>
 				))}
-		</>
+			{more.length > 0 && (
+				<details class="advanced su-more-apps" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+					<summary>
+						<Icon name="chevron-down" size={14} />
+						{t("setup.want_more_profiles")}
+						<span class="count">{more.length}</span>
+					</summary>
+					{open && tiles(more)}
+				</details>
+			)}
+			{children}
+		</Showcase>
 	);
 }
 
-/** Every page of the catalogue, one theme at a time. Those the chosen profiles already have are left out. */
+/** Every page of the catalogue, one theme at a time or all of them. Those the chosen profiles already have are left out. */
 function PagePicker({ data, picks, onPick }: { data: CatalogueData; picks: Picks; onPick: (picks: Picks) => void }) {
 	const [query, setQuery] = useState("");
 	const [at, setAt] = useState("");
+	const [seen, setSeen] = useState("");
 	const packs = packsOf(picks, data);
 	const left = new Set(data.templates.filter((x) => !packs.some((p) => p.pages.includes(x.id))));
 	const ordered = [...new Set([...packs, ...forYou(data), ...data.profiles])];
@@ -1447,12 +1514,22 @@ function PagePicker({ data, picks, onPick }: { data: CatalogueData; picks: Picks
 		),
 	].filter((g) => g.pages.length);
 	const words = query.trim().toLocaleLowerCase(locale()).split(/\s+/);
-	const group = groups.find((g) => g.id === at) ?? groups[0];
-	const shown = query.trim()
-		? groups
-				.flatMap((g) => g.pages)
-				.filter((x) => words.every((word) => `${x.name} ${x.description} ${x.needs.map((n) => n.name).join(" ")}`.toLocaleLowerCase(locale()).includes(word)))
-		: (group?.pages ?? []);
+	const says = (x: Template) => words.every((word) => `${x.name} ${x.description} ${x.needs.map((n) => n.name).join(" ")}`.toLocaleLowerCase(locale()).includes(word));
+	const listed = (query.trim() ? groups.map((g) => ({ ...g, pages: g.pages.filter(says) })) : groups.filter((g) => !at || g.id === at)).filter((g) => g.pages.length);
+	const pages = listed.flatMap((g) => g.pages);
+	const page = data.templates.find((x) => x.id === seen) ?? pages[0];
+	const count = (list: Template[]) => list.filter((x) => picks.pages.includes(x.id)).length;
+	const chip = (id: string, name: string, icon: string, n: number) => (
+		<button key={id} type="button" class={`su-alt${at === id ? " on" : ""}`} aria-pressed={at === id} onClick={(e) => {
+				setAt(id);
+				setSeen("");
+				e.currentTarget.scrollIntoView({ behavior: glide(), block: "nearest", inline: "center" });
+			}}>
+			<Icon name={icon} size={18} />
+			{name}
+			{n > 0 && <span class="su-theme-n">{n}</span>}
+		</button>
+	);
 	return (
 		<>
 			<input
@@ -1461,51 +1538,165 @@ function PagePicker({ data, picks, onPick }: { data: CatalogueData; picks: Picks
 				value={query}
 				aria-label={t("editor.catalogue_find")}
 				placeholder={t("editor.catalogue_find")}
-				onInput={(e) => setQuery(e.currentTarget.value)}
+				onInput={(e) => (setQuery(e.currentTarget.value), setSeen(""))}
 			/>
 			{!query.trim() && (
-				<div class="su-programs su-themes" role="group" aria-label={t("editor.catalogue")}>
-					{groups.map((g) => {
-						const n = g.pages.filter((x) => picks.pages.includes(x.id)).length;
-						return (
-							<button key={g.id} type="button" class={`su-alt${g === group ? " on" : ""}`} aria-pressed={g === group} onClick={() => setAt(g.id)}>
-								<Icon name={g.icon} size={18} />
-								{g.name}
-								{n > 0 && <span class="su-theme-n">{n}</span>}
-							</button>
-						);
-					})}
+				<div
+					class="su-programs su-themes"
+					role="group"
+					aria-label={t("editor.catalogue")}
+					onWheel={(e) => {
+						const row = e.currentTarget;
+						const before = row.scrollLeft;
+						row.scrollLeft += e.deltaY;
+						if (row.scrollLeft !== before) e.preventDefault();
+					}}>
+					{chip("", t("automate.show_all"), "layers", picks.pages.length)}
+					{groups.map((g) => chip(g.id, g.name, g.icon, count(g.pages)))}
 				</div>
 			)}
-			<div class="su-picks">
-				{shown.map((x) => (
-					<PickCard
-						key={x.id}
-						icon={x.icon}
-						name={x.name}
-						text={x.description}
-						page={x.page}
-						on={picks.pages.includes(x.id)}
-						onClick={() => onPick({ ...picks, pages: turned(picks.pages, x.id) })}
-					/>
-				))}
-			</div>
-			{!shown.length && <p class="su-hint">{t("editor.nothing_matches_query", { query: query.trim() })}</p>}
+			{pages.length > 0 ? (
+				<Showcase shown={page && { id: page.id, name: page.name, text: page.description, pages: [page] }}>
+					{listed.map((g) => (
+						<section key={g.id} aria-label={g.name}>
+							{listed.length > 1 && <h2>{g.name}</h2>}
+							<div class="su-picks">
+								{g.pages.map((x) => (
+									<PickTile
+										key={x.id}
+										icon={x.icon}
+										name={x.name}
+										text={x.description}
+										on={picks.pages.includes(x.id)}
+										shown={x === page}
+										onShow={() => setSeen(x.id)}
+										onClick={() => onPick({ ...picks, pages: turned(picks.pages, x.id) })}
+									/>
+								))}
+							</div>
+						</section>
+					))}
+				</Showcase>
+			) : (
+				<p class="su-hint">{t("editor.nothing_matches_query", { query: query.trim() })}</p>
+			)}
 		</>
 	);
 }
 
 function PickerGhost() {
 	return (
-		<div class="su-picks ghost" role="status" aria-label={t("editor.loading")}>
-			{Array.from({ length: FIRST_PROFILES }, (_, i) => (
-				<i key={i} />
-			))}
+		<div role="status" aria-label={t("editor.loading")}>
+			<Showcase>
+				<div class="su-picks ghost">
+					{Array.from({ length: 2 * FIRST_PROFILES }, (_, i) => (
+						<i key={i} />
+					))}
+				</div>
+			</Showcase>
 		</div>
 	);
 }
 
 type BuildStep = { ctx: Ctx; w: Wants; known: CatalogueData | null; onReady: Ready; onData: (data: CatalogueData) => void };
+
+async function saved() {
+	while (saving.peek() === "saving") await new Promise((done) => setTimeout(done, 100));
+	if (saving.peek() === "error") throw new Error(t("editor.not_saved"));
+}
+
+// What the setup itself added, to take it back when other profiles or none replace it.
+let added = new Set<string>();
+const itemsOf = (d: Deck) => [...(d.automations ?? []), ...(d.sequences ?? [])];
+
+async function replace(path: string, body: Record<string, unknown>, autos: boolean) {
+	await saved();
+	const out = await api<{ deck: Deck; rev: string; autos?: Record<string, string[]> }>("POST", path, body);
+	deckRev.value = out.rev;
+	deck.value = out.deck;
+	const given = autos ? Object.entries(out.autos ?? {}).filter(([, ids]) => ids.length) : [];
+	if (!given.length && !added.size) return;
+	// An extension that the pages just turned on may be the one an automation waits for.
+	await loadPlugins();
+	mutate((d) => {
+		if (d.automations) d.automations = d.automations.filter((x) => !added.has(x.id));
+		if (d.sequences) d.sequences = d.sequences.filter((x) => !added.has(x.id));
+		const own = new Set(itemsOf(d).map((x) => x.id));
+		given.forEach(([id, ids]) => attachAutomations(d, id, ids, true));
+		added = new Set(itemsOf(d).map((x) => x.id).filter((id) => !own.has(id)));
+	});
+	await saved();
+}
+
+/** Puts the pages of these profiles in place of the deck's, with their automations when they are wanted. */
+const build = (packs: string[], templates: string[], autos: boolean) => replace("/api/admin/catalogue/apply", { templates, packs, mode: "replace" }, autos);
+
+function AutomationsSwitch({ packs, w }: { packs: Pack[]; w: Wants }) {
+	const list = usable([...new Set(packs.flatMap((p) => p.autos ?? []))]);
+	if (!list.length) return null;
+	return (
+		<div class="su-autos">
+			<Switch label={t("setup.automations")} checked={w.autos} onChange={w.setAutos} />
+			<span>
+				<b>{t("setup.automations")}</b>
+				<span class="su-hint">{list.map((x) => t(`automate.tpl_${x.id}`)).join(" · ")}</span>
+			</span>
+		</div>
+	);
+}
+
+const LEVELS: { id: Level; icon: string; pages: string[] }[] = [
+	{ id: "full", icon: "grid", pages: ["home", "sound", "pc_controls"] },
+	{ id: "simple", icon: "sparkle", pages: ["calm_home", "calm_music", "calm_apps", "calm_controls"] },
+];
+
+function StyleStep({ w, level, setLevel }: { w: Wants; level: Level | null; setLevel: (level: Level) => void }) {
+	const { data, error, retry } = useCatalogue();
+	const [at, setAt] = useState(0);
+	const shown = LEVELS.find((x) => x.id === (level ?? "full"))!;
+	const pages = shown.pages.map((id) => data?.templates.find((x) => x.id === id)).filter((x): x is Template => !!x);
+	const calm = data?.profiles.find((p) => p.id === FIRST_PROFILE.simple[0]);
+	return (
+		<>
+			<h1>{t("setup.style_title")}</h1>
+			<p class="su-lead">{t("setup.style_lead")}</p>
+			<div class="su-look">
+				<div class="su-look-stage">
+					{pages.length > 0 ? <PageStage item={pages[at] ?? pages[0]} pages={pages} caption={false} /> : error ? <CatalogueState error={error} retry={retry} /> : <div class="su-stage-ghost" role="status" aria-label={t("editor.loading")} />}
+					{pages.length > 1 && (
+						<div class="segmented small su-look-pages" role="group" aria-label={t("editor.pages")}>
+							{pages.map((p, i) => (
+								<button type="button" key={p.id} class={i === at ? "on" : ""} aria-pressed={i === at} onClick={() => setAt(i)}>
+									<Icon name={p.icon} size={16} />
+									{p.name}
+								</button>
+							))}
+						</div>
+					)}
+				</div>
+				<div class="su-look-controls">
+					<div class="su-styles" role="group" aria-label={t("setup.step_style")}>
+						{LEVELS.map((x) => (
+							<Choice
+								key={x.id}
+								on={level === x.id}
+								icon={x.icon}
+								title={t(`setup.style_${x.id}`)}
+								hint={t(`setup.style_${x.id}_hint`)}
+								onClick={() => {
+									setAt(0);
+									setLevel(x.id);
+								}}
+							/>
+						))}
+					</div>
+					{level === "simple" && calm && <AutomationsSwitch packs={[calm]} w={w} />}
+					<p class="su-hint">{t("setup.style_later")}</p>
+				</div>
+			</div>
+		</>
+	);
+}
 
 /** The catalogue, and what puts the picks of these steps on the deck. */
 function useBuild({ ctx, w, known, onReady, onData }: BuildStep) {
@@ -1517,15 +1708,12 @@ function useBuild({ ctx, w, known, onReady, onData }: BuildStep) {
 	const start = effectiveStart(w);
 	onReady(async () => {
 		await w.sync();
-		const packs = !onboarded && start === "keep" ? FIRST_PROFILE : packsOf(w.picks, data).map((p) => p.id);
+		const packs = !onboarded && start === "keep" ? FIRST_PROFILE.full : packsOf(w.picks, data).map((p) => p.id);
 		const templates = start === "catalogue" ? w.picks.pages : [];
-		const choice = JSON.stringify([start, start === "catalogue" ? templatesOf(w.picks, data) : templates, packs, w.picks.pages, ctx.view.settings.apps]);
+		const choice = JSON.stringify([start, start === "catalogue" ? templatesOf(w.picks, data) : templates, packs, w.picks.pages, ctx.view.settings.apps, w.autos]);
 		if (w.applied.current !== choice && (start === "blank" || templates.length || packs.length)) {
-			deck.value = (
-				start === "blank"
-					? await api<{ deck: Deck }>("POST", "/api/admin/starter", { kind: "blank" })
-					: await api<{ deck: Deck }>("POST", "/api/admin/catalogue/apply", { templates, packs, mode: "replace" })
-			).deck;
+			if (start === "blank") await replace("/api/admin/starter", { kind: "blank" }, false);
+			else await build(packs, templates, w.autos);
 			Object.assign(w.applied, { current: choice, picks: w.picks, start: w.start });
 			w.owned.ask = false;
 		}
@@ -1540,59 +1728,121 @@ function ProfilesStep(props: BuildStep) {
 	useEffect(() => {
 		if (!data || onboarded || w.offered.current) return;
 		w.offered.current = true;
-		if (w.start === null && !w.picks.packs.length && !w.picks.pages.length) w.choose({ packs: FIRST_PROFILE, pages: [] }, null);
+		if (w.start === null && !w.picks.packs.length && !w.picks.pages.length) w.choose({ packs: FIRST_PROFILE.full, pages: [] }, null);
 	}, [data]);
+	const fromAi = (_: string, needs: string[]) => {
+		// The empty pages DashHub starts with.
+		if (!onboarded) {
+			const kept = new Set(deck.value!.profiles?.flatMap((p) => p.pages));
+			mutate((x) => (x.pages = x.pages.filter((p) => kept.has(p.id) || p.widgets.length || p.target)));
+		}
+		Object.assign(w.owned, { current: true, ask: true, needs: [...w.owned.needs, ...needs] });
+		Object.assign(w.applied, { picks: NO_PICKS, start: "keep" });
+		w.choose(NO_PICKS, "keep");
+	};
 	return (
 		<>
 			<h1>{t("setup.want_title")}</h1>
 			<p class="su-lead">{t("setup.want_profiles_lead")}</p>
-			<div class="su-alts" role="group" aria-label={t("setup.other_starts")}>
-				{onboarded && (
+			{onboarded && (
+				<div class="su-alts">
 					<button type="button" class={`su-alt${start === "keep" ? " on" : ""}`} aria-pressed={start === "keep"} onClick={() => w.choose(NO_PICKS, "keep")}>
 						<Icon name="grid" size={18} />
 						{t("setup.keep_my_pages")}
 					</button>
-				)}
-				<button type="button" class={`su-alt${start === "blank" ? " on" : ""}`} aria-pressed={start === "blank"} onClick={() => w.choose(NO_PICKS, "blank")}>
-					<Icon name="plus" size={18} />
-					{t("setup.blank_page")}
-				</button>
-			</div>
-			{onboarded && start !== "keep" && <p class="su-hint">{t("setup.replace_note")}</p>}
-			<AiProfile
-				onDone={(_, needs) => {
-					// The empty pages DashHub starts with.
-					if (!onboarded) {
-						const kept = new Set(deck.value!.profiles?.flatMap((p) => p.pages));
-						mutate((x) => (x.pages = x.pages.filter((p) => kept.has(p.id) || p.widgets.length || p.target)));
-					}
-					Object.assign(w.owned, { current: true, ask: true, needs: [...w.owned.needs, ...needs] });
-					Object.assign(w.applied, { picks: NO_PICKS, start: "keep" });
-					w.choose(NO_PICKS, "keep");
-				}}
-			/>
-			{data ? <ProfilePicker data={data} picks={w.picks} onPick={(picks) => w.choose(picks, null)} /> : wait}
+				</div>
+			)}
+			{data ? (
+				<ProfilePicker data={data} picks={w.picks} onPick={(picks) => w.choose(picks, null)}>
+					<AutomationsSwitch packs={packsOf(w.picks, data)} w={w} />
+					<section class="su-look-group" aria-labelledby="su-other-starts">
+						<h2 id="su-other-starts">{t("setup.other_starts")}</h2>
+						<AiProfile onDone={fromAi} />
+						<button type="button" class={`su-alt${start === "blank" ? " on" : ""}`} aria-pressed={start === "blank"} onClick={() => w.choose(NO_PICKS, "blank")}>
+							<Icon name="plus" size={18} />
+							{t("setup.blank_page")}
+						</button>
+					</section>
+				</ProfilePicker>
+			) : (
+				wait
+			)}
 		</>
 	);
 }
 
 function PagesStep(props: BuildStep) {
-	const { ctx, w } = props;
+	const { w } = props;
 	const { data, wait } = useBuild(props);
-	// What the step of the extensions already set up does not come back here.
-	const [done] = useState(() => new Set(plugins.value.filter((p) => p.enabled && w.selections[p.id] && !w.quiet.has(p.id) && !toFill(p)).map((p) => p.id)));
 	return (
 		<>
 			<h1>{t("setup.pages_title")}</h1>
 			<p class="su-lead">{t("setup.pages_lead")}</p>
 			{data ? <PagePicker data={data} picks={w.picks} onPick={(picks) => w.choose(picks, w.start)} /> : wait}
-			<SetupApps
-				list={needsSetup(
-					needsOf(w.picks, data).filter((id) => !done.has(id)),
-					ctx.macos
+		</>
+	);
+}
+
+/** What the extensions still need: those the picks use, then those turned on because the PC has them. */
+type ToSet = { needed: PluginInfo[]; later: PluginInfo[] };
+
+function SettingsStep({ list: { needed, later }, macos }: { list: ToSet; macos: boolean }) {
+	useEffect(() => {
+		const timer = window.setInterval(() => {
+			void loadPlugins().catch(() => {});
+		}, 3000);
+		return () => window.clearInterval(timer);
+	}, []);
+	const all = [...needed, ...later];
+	const [at, setAt] = useState(() => (all.find(lacks) ?? all[0])?.id);
+	const p = all.find((x) => x.id === at) ?? all[0];
+	const next = all.slice(all.indexOf(p) + 1).find(lacks);
+	const names = (title: string, list: PluginInfo[]) =>
+		list.length > 0 && (
+			<section aria-label={title}>
+				<h2>{title}</h2>
+				<div class="su-picks">
+					{list.map((x) => (
+						<button
+							type="button"
+							key={x.id}
+							class={`su-pick${lacks(x) ? "" : " on"}${x === p ? " shown" : ""}`}
+							aria-pressed={x === p}
+							data-todo={(lacks(x) && needed.includes(x)) || undefined}
+							onClick={() => setAt(x.id)}>
+							<Icon name={iconFor(x)} size={18} />
+							<span class="su-pick-name">{nameOf(x, macos)}</span>
+							<span class="su-pick-check">{!lacks(x) && <Icon name="check" size={14} />}</span>
+						</button>
+					))}
+				</div>
+			</section>
+		);
+	return (
+		<>
+			<h1>{t("setup.settings_title")}</h1>
+			<p class="su-lead">{t("setup.settings_lead")}</p>
+			<div class="su-setup">
+				<div class="su-setup-list">
+					{names(t("setup.want_setup"), needed)}
+					{names(t("setup.settings_later"), later)}
+				</div>
+				{p && (
+					<section class="su-app-config" key={p.id} aria-labelledby="su-setup-name">
+						<header>
+							<Icon name={iconFor(p)} size={26} />
+							<h2 id="su-setup-name">{nameOf(p, macos)}</h2>
+						</header>
+						<AppConfig p={p} macos={macos} />
+						{next && (
+							<button type="button" class="btn su-setup-next" onClick={() => setAt(next.id)}>
+								{t("setup.settings_next", { name: nameOf(next, macos) })}
+								<Icon name="chevron-right" size={16} />
+							</button>
+						)}
+					</section>
 				)}
-				macos={ctx.macos}
-			/>
+			</div>
 		</>
 	);
 }
@@ -1605,10 +1855,7 @@ function LookStep({ onReady }: { onReady: Ready }) {
 	useEffect(() => {
 		loadLooks();
 		// The next step reads the deck from the server: the choice has to be there first.
-		onReady(async () => {
-			while (saving.peek() === "saving") await new Promise((done) => setTimeout(done, 100));
-			if (saving.peek() === "error") throw new Error(t("editor.not_saved"));
-		});
+		onReady(saved);
 	}, []);
 	const look = currentLook();
 	const theme = deck.value?.theme;
@@ -1652,7 +1899,7 @@ function LookStep({ onReady }: { onReady: Ready }) {
 						{[undefined, ...(builtinLooks.value ?? []), ...savedLooks()].map((l) => {
 							const on = (l?.id ?? "") === (look?.id ?? "");
 							return (
-								<button type="button" key={l?.id ?? ""} class={`look-opt${on ? " on" : ""}`} aria-pressed={on} onClick={() => applyLook(l, "mine")}>
+								<button type="button" key={l?.id ?? ""} class={`look-opt${on ? " on" : ""}`} aria-pressed={on} onClick={() => applyLook(l)}>
 									<LookThumb look={l} />
 									<span class="look-name">{lookName(l)}</span>
 								</button>
@@ -1670,6 +1917,10 @@ function LookStep({ onReady }: { onReady: Ready }) {
 									<div class="su-look-accent">
 										<span class="look-label">{t("settings.theme_color_accent")}</span>
 										<ScreenAccent value={theme.accent} onChange={(c) => mutate((x) => (x.theme.accent = c))} />
+									</div>
+									<div class="su-look-accent">
+										<span class="look-label">{t("settings.theme_color_editor")}</span>
+										<EditorAccent theme={theme} />
 									</div>
 									<QuickLook />
 									<button type="button" class="btn small ghost su-look-more" onClick={() => editLook(look)}>
@@ -1733,7 +1984,16 @@ export function Setup() {
 	const [picks, setPicks] = useState(NO_PICKS);
 	const [start, setStart] = useState<Start>(null);
 	const [selections, setSelections] = useState<Record<string, boolean>>({});
-	const preset = useRef({ current: false }).current;
+	const [level, setLevel] = useState<Level | null>(null);
+	const [autos, setAutos] = useState(true);
+	// The theme of before the simple style, for whoever goes back to the complete one.
+	const before = useRef<Deck["theme"] | null>(null);
+	const settled = useRef(false);
+	const preset = useRef(false);
+	// Asked as soon as the setup opens: the search takes a few seconds, and the apps come a few steps later.
+	const results = useDetection();
+	const programs = usePrograms();
+	const [apps, setApps] = useState<string[]>([]);
 	const offered = useRef({ current: false }).current;
 	const owned = useRef<Owned>({ current: false, ask: false, needs: [] }).current;
 	const quiet = useRef(new Set<string>()).current;
@@ -1745,11 +2005,14 @@ export function Setup() {
 	const stale = useRef(false);
 	const [asking, setAsking] = useState(false);
 	const confirmed = useRef(false);
+	/** The step to open once the question is answered. */
+	const aim = useRef<Step | undefined>(undefined);
+	const inSettings = useRef(new Set<string>()).current;
 	useEffect(() => {
 		confirmed.current = false;
 	}, [picks, start]);
 	const theme = deck.value?.theme;
-	const chrome = editorColor(accentOf({ accent: theme?.accent ?? ACCENTS[0] })) ?? theme?.accent ?? ACCENTS[0];
+	const chrome = editorColor(accentOf({ accent: theme?.accent ?? ACCENTS[0] }), asLook(theme?.look)?.editor) ?? theme?.accent ?? ACCENTS[0];
 	useEffect(() => void (theme && applyAccent(chrome)), [chrome, !!theme]);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -1777,7 +2040,34 @@ export function Setup() {
 			else if (v.settings.clients.length || v.settings.others !== "none") setMode("phone");
 		});
 	}, []);
+	useEffect(() => {
+		if (STEPS[index] === "device" && !mode) setMode("phone");
+	}, [index, mode]);
 	const ready = view !== null;
+	useEffect(() => loadLooks(), []);
+	useEffect(() => {
+		if (!view || !deck.value || settled.current) return;
+		settled.current = true;
+		if (view.settings.onboarded) return;
+		// A setup reloaded halfway: the pages it made are the owner's by now.
+		if (deck.value.pages.some((p) => p.widgets.length)) {
+			owned.current = true;
+			setStart("keep");
+		} else setLevel("full");
+	}, [ready, !!deck.value]);
+	const simple = builtinLooks.value?.find((x) => x.id === "minimal");
+	useEffect(() => {
+		if (!deck.value || !simple || !level) return;
+		const theme = before.current;
+		if (level === "simple") {
+			before.current = structuredClone(deck.value.theme);
+			applyLook(simple);
+		} else if (theme) {
+			before.current = null;
+			// A theme picked since then stays.
+			if (currentLook()?.id === simple.id) mutate((d) => (d.theme = theme));
+		}
+	}, [level, simple, !!deck.value]);
 	useEffect(() => {
 		rail.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
 	}, [index, ready]);
@@ -1791,6 +2081,23 @@ export function Setup() {
 	}, []);
 	void lang.value;
 	document.title = t("setup.welcome_to_dashhub");
+	useEffect(() => {
+		if (preset.current || !view || !results || !programs || !plugins.value.length) return;
+		preset.current = true;
+		const ticked = Object.entries(results).filter(
+			([id, { suggested }]) =>
+				// Running the setup again only adds: what was already in use stays on.
+				suggested !== null && (suggested || !(view.settings.onboarded || owned.current)) && latest.selections[id] === undefined && plugins.value.some((p) => p.id === id && !p.load_error)
+		);
+		// Turned on without being asked for, so its setup waits until a pick needs it.
+		for (const [id] of ticked) quiet.add(id);
+		latest.selections = { ...Object.fromEntries(ticked.map(([id, { suggested }]) => [id, !!suggested])), ...latest.selections };
+		setSelections(latest.selections);
+		const had = view.settings.apps ?? [];
+		const isNew = new Set(ticked.filter(([id, { suggested }]) => suggested && !enabledPlugins.peek().has(id)).map(([id]) => id));
+		const found = programs.filter((p, i) => p.known && (p.plugin && results[p.plugin] ? (had.length ? isNew.has(p.plugin) : results[p.plugin].suggested) : !had.length && i < FIRST_PICKS));
+		setApps((picked) => [...new Set([...had, ...found.map((p) => p.path), ...picked])]);
+	}, [view, results, programs, plugins.value]);
 	if (!view || !mac) return <Boot text={t("editor.loading")} />;
 
 	if (view.settings.onboarded && mac.macos && new URLSearchParams(location.search).get("step") === "macos") {
@@ -1817,11 +2124,25 @@ export function Setup() {
 	const step = STEPS[index];
 	const showLinux = !!linux?.linux && (linux.missing.length > 0 || linux.ok !== undefined);
 	const mine = view.settings.onboarded || owned.current;
+	const toSet = (): ToSet => {
+		const { selections } = latest;
+		const wanted = [...chosenApps({ selections, quiet }), ...needsOf(latest.picks, catalogue), ...owned.needs];
+		const missing = (ids: string[]) => needsSetup(ids, mac.macos).filter((p) => lacks(p) || inSettings.has(p.id));
+		return { needed: missing(wanted), later: missing([...quiet].filter((id) => selections[id] && !wanted.includes(id))) };
+	};
+	const needsSettings = () => {
+		const { needed, later } = toSet();
+		return needed.length > 0 || (level !== "simple" && later.length > 0);
+	};
+	const settings = toSet();
+	// What gets filled in stays on the page.
+	if (step === "settings") for (const p of [...settings.needed, ...settings.later]) inSettings.add(p.id);
 	// Pages kept as they are leave nothing to add to.
 	const stepsFor = (start: ReturnType<typeof effectiveStart>) =>
-		STEPS.filter((s) => (s !== "linux" || showLinux) && (s !== "macos" || mac.macos) && (s !== "pages" || !mine || start !== "keep"));
+		STEPS.filter((s) => (s !== "linux" || showLinux) && (s !== "macos" || mac.macos) && (s !== "pages" || !mine || start !== "keep") && (level !== "simple" || !BUILDS.includes(s)) && (s !== "settings" || step === s || needsSettings()));
 	const visibleSteps = stepsFor(effectiveStart({ picks, start }));
 	const onScreen = hubLit || !!seen;
+	const preview = onScreen && step !== "settings";
 	const setPlugin = (id: string, enabled: boolean) => api("PUT", `/api/admin/plugin/${id}`, { enabled });
 	// Turned on for a pick, and used neither by the pages already built nor by the owner's own choice.
 	const unneeded = () => {
@@ -1834,6 +2155,8 @@ export function Setup() {
 			.then(async () => {
 				await loadPlugins();
 				const needs = needsOf(latest.picks, catalogue);
+				// Left off because the PC doesn't have it: a pick that uses it says otherwise.
+				for (const id of needs) if (quiet.has(id) && latest.selections[id] === false) delete latest.selections[id];
 				const on = needs.filter((id) => !enabledPlugins.peek().has(id) && latest.selections[id] !== false);
 				const off = unneeded().filter((id) => !needs.includes(id));
 				if (!on.length && !off.length) return;
@@ -1891,10 +2214,15 @@ export function Setup() {
 		sync,
 		refresh: () => (stale.current = true),
 		applied,
-		preset,
+		results,
+		programs,
+		apps,
+		setApps,
 		offered,
 		owned,
 		quiet,
+		autos,
+		setAutos,
 		selections,
 		setSelection: (id, on) => {
 			quiet.delete(id);
@@ -1912,8 +2240,8 @@ export function Setup() {
 			await syncing.current;
 			let d = deck.value;
 			if (!view.settings.onboarded && starts !== "blank" && d && !d.pages.some((p) => p.widgets.length)) {
-				d = (await api<{ deck: Deck }>("POST", "/api/admin/catalogue/apply", { templates: [], packs: FIRST_PROFILE, mode: "replace" })).deck;
-				deck.value = d;
+				await build(FIRST_PROFILE[level ?? "full"], [], autos);
+				d = deck.value!;
 			}
 			const grid = mode === "deck" ? keys.current?.grid : null;
 			if (d && grid && !d.pages.some((p) => p.target)) {
@@ -1943,8 +2271,11 @@ export function Setup() {
 			setBusy(false);
 		}
 	};
-	const next = async (keep: boolean) => {
-		if (keep && BUILDS.includes(step) && mine && starts !== "keep" && (!applied.current || owned.ask) && !confirmed.current) return setAsking(true);
+	// The simple style asks for nothing more than the apps: its pages are made once they are known.
+	const makes = level === "simple" && step === "apps";
+	const next = async (keep: boolean, to?: Step) => {
+		aim.current = to;
+		if (keep && (makes || (BUILDS.includes(step) && starts !== "keep")) && mine && (!applied.current || owned.ask) && !confirmed.current) return setAsking(true);
 		setBusy(true);
 		setError(null);
 		try {
@@ -1952,8 +2283,17 @@ export function Setup() {
 			if (keep && pending.current) await pending.current();
 			else if (BUILDS.includes(step)) after = release();
 			pending.current = null;
+			const choice = JSON.stringify(["simple", makes && (await getSettings()).settings.apps, makes && [...enabledPlugins.peek()].sort(), autos]);
+			if (makes && (keep || !mine)) {
+				if (applied.current !== choice) {
+					await build(FIRST_PROFILE.simple, [], autos);
+					Object.assign(applied, { current: choice, picks: NO_PICKS, start: null });
+					owned.ask = false;
+				}
+				await saved();
+			}
 			const steps = stepsFor(after);
-			const nextIndex = STEPS.indexOf(steps[steps.indexOf(step) + 1]);
+			const nextIndex = STEPS.indexOf(to && steps.includes(to) ? to : steps[steps.indexOf(step) + 1]);
 			setIndex(nextIndex);
 			setReached(Math.max(reached, nextIndex));
 		} catch (e) {
@@ -1963,10 +2303,11 @@ export function Setup() {
 		}
 	};
 	const last = step === "connect";
-	const asked = step === "apps" ? chosenApps(wants) : step === "pages" ? needsOf(picks, catalogue) : [];
-	const todo = needsSetup(asked, mac.macos).reduce((n, p) => n + toFill(p), 0);
+	const todo = step === "settings" ? settings.needed.filter(lacks).length : 0;
+	// Leaving before the search ends would lose what it finds.
+	const searching = step === "apps" && !(results && programs);
 	return (
-		<div class={`ed su${onScreen ? "" : " no-hub"}`}>
+		<div class={`ed su${preview ? "" : " no-hub"}`}>
 			<nav class="su-rail" aria-label={t("setup.steps")}>
 				<div class="su-brand">
 					<Logo size={30} intro />
@@ -1981,8 +2322,8 @@ export function Setup() {
 									type="button"
 									class={`su-stepbtn${i === index ? " on" : ""}`}
 									aria-current={i === index ? "step" : undefined}
-									disabled={busy || i > reached}
-									onClick={() => go(s)}>
+									disabled={busy || (i > reached && visibleSteps[n - 1] !== step) || (i > index && searching)}
+									onClick={() => (i > index ? void next(true, s) : go(s))}>
 									<span class="su-num">{i < index ? <Icon name="check" size={14} /> : n + 1}</span>
 									{t(LABELS[s])}
 								</button>
@@ -2011,12 +2352,14 @@ export function Setup() {
 			<main class="su-main">
 				<div class="su-step" key={`${step}-${lang.value}`} inert={busy}>
 					{step === "welcome" && <Welcome ctx={ctx} />}
+					{step === "style" && <StyleStep w={wants} level={level} setLevel={setLevel} />}
 					{step === "linux" && linux && <LinuxStep deps={linux} setDeps={setLinux} />}
 					{step === "macos" && mac.macos && <MacStep status={mac} setStatus={setMac} />}
 					{step === "device" && <DeviceStep ctx={ctx} />}
 					{step === "apps" && <AppsStep ctx={ctx} w={wants} onReady={onReady} />}
 					{step === "profiles" && <ProfilesStep ctx={ctx} w={wants} known={catalogue} onReady={onReady} onData={learn} />}
 					{step === "pages" && <PagesStep ctx={ctx} w={wants} known={catalogue} onReady={onReady} onData={learn} />}
+					{step === "settings" && <SettingsStep list={settings} macos={mac.macos} />}
 					{step === "look" && <LookStep onReady={onReady} />}
 					{step === "connect" && <Connect ctx={ctx} onReady={onReady} onGrid={(grid, first) => (keys.current = { grid, first })} />}
 				</div>
@@ -2036,7 +2379,11 @@ export function Setup() {
 						<span class="su-count">{t("setup.step_n_of_total", { n: visibleSteps.indexOf(step) + 1, total: visibleSteps.length })}</span>
 					)}
 					{todo > 0 && (
-						<button type="button" class="su-todo" onClick={() => document.querySelector("[data-todo]")?.scrollIntoView({ behavior: glide(), block: "start" })}>
+						<button type="button" class="su-todo" onClick={() => {
+								const first = document.querySelector<HTMLElement>("[data-todo]");
+								first?.click();
+								first?.scrollIntoView({ behavior: glide(), block: "nearest" });
+							}}>
 							<Icon name="settings" size={16} />
 							{t(todo === 1 ? "setup.settings_to_do_one" : "setup.settings_to_do_n", { n: todo })}
 						</button>
@@ -2057,7 +2404,7 @@ export function Setup() {
 							<Icon name="chevron-right" size={16} />
 						</button>
 					) : (
-						<button type="button" class={`btn su-next${step === "device" && !mode ? "" : " primary"}`} disabled={busy} onClick={() => void next(true)}>
+						<button type="button" class={`btn su-next${step === "device" && !mode ? "" : " primary"}`} disabled={busy || searching} onClick={() => void next(true)}>
 							{step === "welcome" ? t("setup.get_started") : t("hub.continue")}
 							<Icon name="chevron-right" size={16} />
 						</button>
@@ -2065,7 +2412,7 @@ export function Setup() {
 				</footer>
 			</main>
 
-			{onScreen && <HubPreview ctx={ctx} step={step} />}
+			{preview && <HubPreview ctx={ctx} step={step} />}
 			{asking && (
 				<Modal
 					title={t("setup.replace_title")}
@@ -2081,7 +2428,7 @@ export function Setup() {
 								onClick={() => {
 									confirmed.current = true;
 									setAsking(false);
-									void next(true);
+									void next(true, aim.current);
 								}}>
 								{t("setup.replace_confirm")}
 							</button>

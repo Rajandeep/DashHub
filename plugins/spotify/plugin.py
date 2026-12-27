@@ -283,8 +283,23 @@ class Spotify(Plugin):
         self.cache, self.flight, self.saved, self.contexts = {}, {}, {}, {}
         self.rev = 0
         self.watched = None
+        self.moved, self.heard = False, None
+        self.unsubscribe = self.host.observe_state("media", self._heard)
         self.seen, self.glance = -math.inf, 0
         self.local = desktop.Desktop(lambda: self.host.state.get("media"), lambda: self.config.get("cli_path"))
+
+    async def stop(self):
+        self.unsubscribe()
+
+    def _heard(self, media, _at):
+        if not self.desktop_mode or not (media or {}).get("has") or "spotify" not in str(media.get("app")).lower():
+            return
+        (song, dur), self.heard = self.heard or (None, None), ((media["title"], media["playing"]), media["dur"])
+        # Windows gives the length of the next song a moment before its title.
+        if song == self.heard[0] and dur != media["dur"]:
+            return
+        self.moved, self.due, self.glance = True, 0, min(self.glance, time.monotonic())
+        self.refresh()
 
     def status(self):
         if self.desktop_mode:
@@ -471,8 +486,14 @@ class Spotify(Plugin):
             if not self.desktop_mode or now < self.glance or self.glance and not self.wanted():
                 return None
             self.glance = now + GLANCE
+        self.moved = False
         try:
             player = await self.call("GET", "/me/player", params={"additional_types": "episode"})
+            self.problem, self.player = None, player
+            self.liked = self.saved.get(self._current("uri"))
+            self._follow(player or {})
+            if self._current("uri") and self.liked is None:
+                self.publish(self._state())
             await self._learn(player or {})
         except SpotifyError as e:
             self.problem, self.message = e.problem, str(e)
@@ -482,12 +503,12 @@ class Spotify(Plugin):
                 self.player = self.liked = None
             self.due = max(self.until, now + (30 if e.problem in ("offline", "refused", "allowlist") else 5))
             return self._state()
-        self.problem, self.player = None, player
         self.liked = self.saved.get(self._current("uri"))
-        self._follow(player or {})
         self.due = now + (min(5, self._pace(player)) if self.desktop_mode else self._pace(player))
         if self.soon > now:
             self.due, self.soon = min(self.due, self.soon), 0
+        if self.moved:
+            self.due = 0
         return self._state()
 
     # The quota is shared by every app of the developer account: the bar moves on its own between two answers.

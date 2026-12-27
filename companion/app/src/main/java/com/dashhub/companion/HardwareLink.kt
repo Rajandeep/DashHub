@@ -58,7 +58,7 @@ internal object HardwareLink {
         aside.execute { runCatching { session(app)?.let { exchange(app, it, 0) } } }
     }
 
-    private fun session(context: Context) = LiveUsbPanel.management ?: PanelPreferences(context).session()
+    private fun session(context: Context) = LiveUsbPanel.management ?: PanelPreferences(context).session()?.let(BluetoothTunnel::through)
 
     private fun run(context: Context) {
         var failures = 0

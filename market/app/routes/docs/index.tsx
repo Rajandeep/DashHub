@@ -85,12 +85,12 @@ export default function Docs() {
 						<strong>{t(lead.title)}</strong>
 						<span>{t(lead.text)}</span>
 						<ul className="docs-facts">
-							<li>{t("docs.android_5_or_later_or_2")}</li>
-							<li>{t("docs.pairs_over_wi_fi_by_scanning")}</li>
-							<li>{t("docs.stays_on_while_plugged_in")}</li>
+							<li>{t("docs.connect_which")}</li>
+							<li>{t("docs.connect_how")}</li>
+							<li>{t("docs.connect_back")}</li>
 						</ul>
 						<span className="docs-go">
-							{t("docs.set_up_a_phone_or_tablet")} <Icon name="arrow" size={18} />
+							{t("docs.connect_go")} <Icon name="arrow" size={18} />
 						</span>
 					</Link>
 					{setup.map((g) => (

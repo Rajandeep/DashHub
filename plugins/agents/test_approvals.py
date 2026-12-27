@@ -491,6 +491,8 @@ async def replies():
     assert rid is None and (await task).body == b"{}", "the option is off by default: the turn ends at once"
 
     plugin.config["reply_on_stop"] = True
+    hook(plugin, "claude", "PostToolUse", session_id="r1", tool_name="mcp__ccd_turn__wrap_up", tool_input={"recap": "r"})
+    hook(plugin, "claude", "Stop", session_id="r1")
     task, rid = await reply_card()
     card = host.state["agents_approvals"][rid]
     assert card["reply"] and card["kind"] == "question" and card["message"] == said and card["questions"][0]["question"] == said
@@ -577,6 +579,65 @@ async def replies():
     await plugin.stop()
 
 
+async def answers():
+    host = Host()
+    plugin = agents.Agents(host, HERE)
+    await plugin.stop()
+    await plugin.start()
+    host.clients = set()
+    plugin.config.update(only_away=True, reply_on_stop=True)
+    stop = {"hook_event_name": "Stop", "session_id": "q1", "cwd": "C:/work/app"}
+    wrap = {"tool_name": "mcp__ccd_turn__wrap_up", "tool_input": {"ask": "What next?", "actions": [
+        {"label": "Decode the records", "line": "I download the tool."}, {"label": "Draft it"}, {"action": "archive"}]}}
+
+    async def card(late=False):
+        hook(plugin, "claude", "UserPromptSubmit", session_id="q1")
+        hook(plugin, "claude", "PostToolUse", session_id="q1", **wrap)
+        assert (await plugin.reply_hook(Request(dict(stop), name="claude-reply"))).body == b"{}", "one card, not two"
+        if not late:
+            hook(plugin, "claude", "Stop", session_id="q1")
+        task = asyncio.create_task(plugin.answer_hook(Request(dict(stop), name="claude-answer")))
+        await asyncio.sleep(0.05)
+        if late:
+            assert not plugin.pending
+            hook(plugin, "claude", "Stop", session_id="q1")
+        while not plugin.pending:
+            await asyncio.sleep(0.01)
+        return task, next(iter(plugin.pending))
+
+    for late in (False, True):
+        task, rid = await card(late)
+        shown, s = host.state["agents_approvals"][rid], host.state["agents"]["sessions"][0]
+        assert [o["label"] for o in shown["questions"][0]["options"]] == ["Decode the records", "Draft it"] and shown["other"]
+        assert s["status"] == "waiting" and s["approvals"] == [rid]
+        try:
+            await decide_with(plugin, rid, "answer", answers={"What next?": {"labels": ["Nope"]}})
+            raise AssertionError("an unknown choice was sent")
+        except web.HTTPBadRequest:
+            pass
+        assert await decide_with(plugin, rid, "answer", answers={"What next?": {"labels": ["Decode the records"]}}) == "ok"
+        told = json.loads((await task).body)["answer"]
+        assert "What next?" in told and "Decode the records (I download the tool.)" in told
+        assert plugin.sessions[("claude", "q1")]["status"] == "working" and not plugin.pending
+
+    task, rid = await card()
+    assert await decide_with(plugin, rid, "answer", answers={"What next?": {"other": "Something else"}}) == "ok"
+    assert "Something else" in json.loads((await task).body)["answer"]
+
+    task, rid = await card()
+    assert await decide(plugin, rid, "defer") == "ok" and (await task).body == b"{}"
+    assert plugin.sessions[("claude", "q1")]["status"] == "waiting", "the question still waits on the PC"
+
+    task, rid = await card()
+    plugin.pending[rid]["at"] -= 5
+    hook(plugin, "claude", "UserPromptSubmit", session_id="q1")
+    await settled(host, task, rid)
+
+    hook(plugin, "claude", "Stop", session_id="q1")
+    assert (await plugin.answer_hook(Request(dict(stop), name="claude-answer"))).body == b"{}", "a turn without a question asks nothing"
+    await plugin.stop()
+
+
 async def decide_with(plugin, rid, choice, **extra):
     try:
         await plugin.decide(Request({"id": rid, "choice": choice, **extra}, name=""))
@@ -589,4 +650,5 @@ asyncio.run(main())
 asyncio.run(blocked_by_auto_mode())
 asyncio.run(commands())
 asyncio.run(replies())
+asyncio.run(answers())
 print("approvals: ok")

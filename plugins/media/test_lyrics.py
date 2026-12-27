@@ -108,6 +108,7 @@ for source, name in ((media._from_lrclib, "LRCLIB"), (media._from_lrcmux, "lrcmu
     found = asyncio.run(source("Hi", "Me", 3))
     assert found["credit"]["name"] == name and found["credit"]["url"].startswith("https://"), name
 
+from types import SimpleNamespace  # noqa: E402
 from unittest import mock  # noqa: E402
 
 with mock.patch.dict(sys.modules, {name: mock.MagicMock() for name in ("objc", "AppKit", "dashhub.macos.builtin")}):
@@ -176,3 +177,58 @@ async def timing():
 
 
 asyncio.run(timing())
+
+
+async def favorite_site():
+    chosen = Media.__new__(Media)
+    words, line, plain = ({"lines": [[0, "x", w]], "synced": synced} for w, synced in (([[0, 1, "x"]], True), ([], True), ([], False)))
+    found = {"lrclib": line, "unison": plain, "lrcred": {**words, "voices": [[0, 1, "x", [], "back", "v1"]]}, "lrcmux": None}
+    for site, answer in found.items():
+        async def give(*_, site=site, answer=answer):
+            return answer and {**answer, "credit": site}
+        setattr(chosen, f"_from_{site}", give)
+
+    async def no_profile(*_):
+        return None
+
+    chosen._profile = no_profile
+
+    async def credit(**config):
+        chosen.config = config
+        answer = await chosen._find_lyrics("x", "", 0)
+        return answer["credit"], answer.get("dynamic", answer)["credit"]
+
+    assert await credit() == ("lrcred", "lrcred"), "the most precise timing wins by default"
+    assert await credit(pick="auto", sites=["lrclib"]) == ("lrcred", "lrcred")
+    assert await credit(pick="order", sites=["lrclib", "lrcred"]) == ("lrclib", "lrclib"), "the favorite site wins, even without word timing"
+    assert await credit(pick="order", sites=["lrcmux", "unison", "lrcred"]) == ("lrcred", "lrcred"), "lyrics without timing come last"
+    assert await credit(pick="order", sites=["gone", "lrcmux"]) == ("lrclib", "lrclib"), "a site missing from the list comes after it"
+
+
+asyncio.run(favorite_site())
+
+
+async def one_search():
+    media = Media(SimpleNamespace(set_state=lambda *_: None), {})
+    media.config = {"lead": {"all": 0.5}}
+    await media.start()
+    asked = []
+
+    async def find(title, *_):
+        asked.append(title)
+        await asyncio.sleep(0)
+        return {"lines": [] if title == "none" else [[0, title, []]]}
+
+    media._find_lyrics = find
+    ask = lambda title: media.lyrics_of(title, title, "", 0)  # noqa: E731
+    first, second = await asyncio.gather(ask("a"), ask("a"))
+    assert first is second and asked == ["a"] and not media.searches, "two screens share one search"
+    for title in ("none", "none", "b", "a", "none"):
+        await ask(title)
+    assert asked == ["a", "none", "b", "none"], "a known song is not searched again, one without lyrics is"
+    for i in range(20):
+        await ask(str(i))
+    assert len(media.lyrics_cache) == 8
+
+
+asyncio.run(one_search())

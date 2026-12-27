@@ -190,6 +190,13 @@
   word-break: break-all;
 }
 
+@container (max-width: 400px) {
+  .steam-dock {
+    --gap: 8px;
+    padding: 0 8px;
+  }
+}
+
 @container (max-aspect-ratio: 3 / 4) {
   .steam-dock {
     --app: clamp(36px, min(100cqw - 20px, (100cqh - 28px) / var(--n) - var(--gap) - var(--label)), 104px);

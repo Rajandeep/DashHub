@@ -22,6 +22,11 @@
   "media.play_something_on_spotify_or_in": "Odtwórz coś na Spotify lub w przeglądarce. Pojawi się tutaj razem z tekstem.",
   "media.play_something_on_spotify_or_in_2": "Odtwórz coś na Spotify lub w przeglądarce.",
   "media.look_up_lyrics_online": "Szukaj tekstów w internecie",
+  "media.lyrics_pick": "Wybór tekstu",
+  "media.lyrics_pick_auto": "Automatycznie: najdokładniejsza synchronizacja",
+  "media.lyrics_pick_order": "Moja kolejność: pierwsza strona, która ma utwór",
+  "media.lyrics_sites": "Strony z tekstami, ulubiona pierwsza",
+  "media.lyrics_sites_help": "Teksty bez synchronizacji pojawiają się tylko wtedy, gdy żadna strona nie ma zsynchronizowanych.",
   "media.system_now_playing_helper": "Odczytuj Teraz odtwarzane ze wszystkich aplikacji",
   "media.system_now_playing_helper_help": "Pokazuje, co odtwarza dowolna aplikacja, łącznie z przeglądarkami i Podcastami, przez mały program pomocniczy działający w Perlu dołączonym do macOS. Opiera się na prywatnym interfejsie Apple, który aktualizacja macOS może zepsuć. DashHub używa wtedy nowplaying-cli, jeśli jest zainstalowany, albo Muzyki i Spotify."
 }

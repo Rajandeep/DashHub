@@ -452,10 +452,15 @@ button.save:hover {
 	text-align: center;
 }
 
-.ed-grid.stack {
-	display: grid;
-	gap: 8px;
-	grid-template-rows: repeat(var(--rows), calc((var(--page-w) - var(--rail-x, 0px) - 24px - (var(--cols) - 1) * 8px) / var(--cols)));
+/* Where the screen ends on a page that scrolls. */
+.ed-grid.scrolls::after {
+	content: "";
+	position: absolute;
+	top: calc((100% + 8px) * var(--view) / var(--rows) - 4px);
+	right: 0;
+	left: 0;
+	border-top: 1px dashed var(--accent-hi);
+	pointer-events: none;
 }
 
 .stage-note {
@@ -1471,7 +1476,7 @@ kbd {
 }
 
 .mode-view.auto {
-	background: linear-gradient(115deg, #0b0909 50%, #dedad5 50%);
+	background: linear-gradient(115deg, #0b0909 50%, #e9e5e1 50%);
 }
 
 .mode-view.auto i,
@@ -1486,11 +1491,11 @@ kbd {
 }
 
 .mode-view.light {
-	background: #dedad5;
+	background: #e9e5e1;
 }
 
 .mode-view.light i {
-	background: #ebe8e4;
+	background: #fbf9f7;
 }
 
 .mode-view.light i:first-child {
@@ -3590,6 +3595,14 @@ input.act-note {
 	font-weight: 500;
 }
 
+.order-list {
+	display: grid;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
 span.state-name {
 	font-size: 14px;
 }
@@ -4176,6 +4189,38 @@ input.auto-name {
 	justify-self: start;
 }
 
+.net-help {
+	max-width: 68ch;
+	margin-top: 12px;
+	color: var(--text-2);
+	font-size: 13px;
+	line-height: 1.5;
+}
+
+.net-help > strong {
+	color: var(--text);
+	font-weight: 500;
+}
+
+.net-help p {
+	margin: 4px 0 0;
+}
+
+.net-help :is(ul, ol) {
+	display: grid;
+	gap: 6px;
+	margin: 6px 0 0;
+	padding-left: 18px;
+}
+
+.net-help .btn {
+	margin: 6px 0 2px;
+}
+
+.net-help li > .btn {
+	display: flex;
+}
+
 .cast-more summary {
 	padding: 4px 0;
 	color: var(--text-2);
@@ -4368,6 +4413,29 @@ input.auto-name {
 	font-family: inherit;
 	color: var(--text-2);
 	font-size: 12px;
+}
+
+.prof-items {
+	display: grid;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.prof-items li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.prof-items li > span {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .sd-note.html-asked {
@@ -8984,6 +9052,42 @@ button.sm-key:active {
 
 .cat-back {
 	display: none;
+}
+
+.cat-autos {
+	display: grid;
+	flex: none;
+	gap: 6px;
+}
+
+.cat-autos ul {
+	display: grid;
+	gap: 2px;
+	max-height: 84px;
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	list-style: none;
+}
+
+.cat-autos li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	font-size: 13px;
+}
+
+.cat-autos li .icon,
+.cat-autos li strong {
+	flex: none;
+}
+
+.cat-autos li .hint {
+	overflow: hidden;
+	margin: 0;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .cat-stage {

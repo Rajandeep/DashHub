@@ -24,7 +24,6 @@
 	"profiles.import_name": "Импортировать {name}",
 	"profiles.n_pages_n_items": "Страниц: {pages}, элементов: {items}",
 	"profiles.older_deck_file": "старый формат файла",
-	"profiles.also_n_sequences_n_automations": "А также последовательностей: {s}, автоматизаций: {a}. Автоматизации добавляются приостановленными.",
 	"profiles.missing_extensions": "Недостающие расширения",
 	"profiles.missing_hint": "Элементы этих расширений показываются как недоступные, пока вы не добавите или не включите расширение.",
 	"profiles.switched_off_until_you_check": "Выключены до проверки",
@@ -87,5 +86,10 @@
 	"profiles.nav_own": "У этого профиля свои настройки.",
 	"profiles.nav_follows": "Использует настройки из раздела «Оформление».",
 	"profiles.move_up": "Переместить выше",
-	"profiles.move_down": "Переместить ниже"
+	"profiles.move_down": "Переместить ниже",
+	"profiles.automations_and_sequences": "Автоматизации и последовательности",
+	"profiles.automations_hint": "Они переносятся вместе с профилем при экспорте. Каждая автоматизация по-прежнему запускается сама, какой бы профиль ни был на экране.",
+	"profiles.add_automation": "Добавить автоматизацию или последовательность",
+	"profiles.turn_on_automations": "Включить автоматизации этого профиля",
+	"profiles.sensitive_wait": "Те, где есть чувствительные действия, ждут вашего одобрения."
 }

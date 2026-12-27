@@ -1,11 +1,13 @@
 import asyncio
 import io
 import json
-from urllib.parse import urlencode
+import re
+import socket
+from urllib.parse import urlencode, urlsplit
 
 from aiohttp import web
 
-from ..companion import clean_screen, clean_settings, integer, with_screen
+from ..companion import TICKET_TTL, clean_screen, clean_settings, integer, with_screen
 from ..paths import page_url, save_settings
 
 routes = web.RouteTableDef()
@@ -96,6 +98,10 @@ async def sync(req):
         if uid in service.devices:
             # The settings this request carried may be stale by now: a newer sync could have sent fresher ones.
             result = service.sync(uid, {k: v for k, v in body.items() if k != "settings"}, _link(req), req.remote)
+    # Switched off for a moment, it stays known. Turned off in DashHub, the phone forgets it.
+    if not _link(req) and (radio := req.app.get("bluetooth")) and (radio.address or not req.app["settings"].get("bluetooth")):
+        # Where to find this PC when the network does not lead to it any more.
+        result["bluetooth"] = radio.address
     return reply(result)
 
 
@@ -127,13 +133,23 @@ async def hardware(req):
 
 
 def _url(req, ticket):
-    return page_url(req.app["settings"], req.query.get("ip"), req.url.host) + "?" + urlencode({"companion_pair": ticket["ticket"]})
+    settings, query = req.app["settings"], "?" + urlencode({"companion_pair": ticket["ticket"]})
+    url = page_url(settings, req.query.get("ip"), req.url.host)
+    if ticket["transport"] != "bluetooth":
+        return url + query
+    if urlsplit(url).hostname.startswith("127."):
+        # No network at all: the phone refuses this address, and finds the PC by its name the day there is one.
+        url = f"http://{re.sub('[^A-Za-z0-9-]+', '-', socket.gethostname()).strip('-') or 'dashhub'}:{settings['port']}/"
+    return url + query + "&bt=" + req.app["bluetooth"].address.replace(":", "")
 
 
 @routes.post("/api/admin/companion/pair")
 async def ticket(req):
-    ticket = req.app["companion"].issue()
-    return reply({"url": _url(req, ticket), "expires": ticket["expires"]})
+    by_radio = req.query.get("way") == "bluetooth"
+    if by_radio and not req.app["bluetooth"].address:
+        return reply({"error": "bluetooth"}, 409)
+    ticket = req.app["companion"].issue(transport="bluetooth" if by_radio else "wifi")
+    return reply({"url": _url(req, ticket), "expires": ticket["expires"], "left": TICKET_TTL})
 
 
 @routes.get("/api/admin/companion/qr")
@@ -210,6 +226,8 @@ async def forget(req):
     if uid not in service.devices:
         raise web.HTTPNotFound()
     service.forget(uid)
+    if radio := req.app.get("bluetooth"):
+        radio.drop(uid)
     req.app["host"].phones.gone(uid)
     return reply({"ok": True})
 

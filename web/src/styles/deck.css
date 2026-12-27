@@ -18,11 +18,11 @@
 	--on-danger: #f3dcdc;
 	--ground: color-mix(in oklab, var(--accent) 8%, #050506);
 	--shell: color-mix(in oklab, var(--accent) 16%, #0d0d0e);
-	--tile: color-mix(in oklab, var(--accent) 9%, #171718);
+	--tile: color-mix(in oklab, var(--accent) 9%, #19191b);
 	--raise: color-mix(in oklab, var(--accent) 11%, #242426);
 	--line: color-mix(in oklab, var(--accent) 16%, #323235);
-	--text: #d8d0cd;
-	--text-2: #a0978f;
+	--text: #ebe5e2;
+	--text-2: #aba19b;
 	--on-accent: #f1e7e4;
 	--accent-hi: oklch(from var(--accent) calc(l + 0.33) calc(c + 0.03) h);
 	--ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -57,14 +57,14 @@
 	--accent-hi: oklch(from var(--accent) calc(l - 0.07) calc(c + 0.02) h);
 	--on-accent: #fff;
 	--warn: oklch(58% 0.13 70);
-	--ground: color-mix(in oklab, var(--accent) 4%, #dedad5);
-	--shell: color-mix(in oklab, var(--accent) 7%, #d2cdc7);
-	--tile: color-mix(in oklab, var(--accent) 3%, #ebe8e4);
-	--raise: color-mix(in oklab, var(--accent) 2%, #f8f6f3);
-	--line: color-mix(in oklab, var(--accent) 8%, #c0bab3);
-	--text: #26211f;
+	--ground: color-mix(in oklab, var(--accent) 4%, #e9e5e1);
+	--shell: color-mix(in oklab, var(--accent) 7%, #dcd7d2);
+	--tile: color-mix(in oklab, var(--accent) 2%, #fbf9f7);
+	--raise: color-mix(in oklab, var(--accent) 5%, #f1edea);
+	--line: color-mix(in oklab, var(--accent) 8%, #cbc5bf);
+	--text: #221d1b;
 	--text-2: #524a45;
-	--well: #f1eeea;
+	--well: #f4f1ee;
 	--bad: #a8362b;
 	--tint: oklch(from var(--accent) 0.72 calc(c * 0.75) h);
 	--depth: 0.3;
@@ -334,7 +334,7 @@ button {
 	padding: max(12px, var(--safe-t)) max(12px, var(--safe-r)) max(12px, var(--safe-b)) max(12px, var(--safe-l));
 }
 
-.deck.immersive.phone .page {
+:is(.deck.immersive, .hub.bare).phone .page {
 	padding-bottom: calc(28px + var(--safe-b));
 }
 
@@ -592,24 +592,18 @@ span.nav-spot {
 	}
 }
 
-.deck.phone .pages {
+.deck.page-scrolls .pages {
 	touch-action: pan-y;
 }
 
-:is(.deck, .hub).phone .page {
+:is(.deck, .hub).page-scrolls .page {
 	overflow: hidden auto;
 	overscroll-behavior: contain;
 	scrollbar-width: none;
 }
 
-:is(.deck, .hub):is([data-side="left"], [data-side="right"]):not(.immersive) {
-	--rail-x: var(--rail);
-}
-
-.grid.stack {
-	height: auto;
-	grid-template-rows: none;
-	grid-auto-rows: calc((var(--page-w, 100vw) - var(--rail-x, 0px) - 24px - (var(--cols) - 1) * 8px) / var(--cols));
+.grid.scrolls {
+	height: calc((100% + 8px) * var(--rows) / var(--view) - 8px);
 }
 
 .grid.stack > .tile.gone {
@@ -4915,6 +4909,17 @@ span.nav-spot {
 		--accent: oklch(from var(--accent-raw) clamp(var(--a-lo), l, var(--a-hi)) min(calc(c + var(--a-add)), var(--a-c)) h);
 		--accent-hi: oklch(from var(--accent) calc(l + 0.14) c h);
 	}
+
+	/* A theme with its accent as picked: the text on it turns dark or light with its lightness. */
+	[data-vivid] :is(.deck, .deck-tint) {
+		--accent: var(--accent-raw);
+		--accent-hi: oklch(from var(--accent) max(l, 0.75) c h);
+		--on-accent: oklch(from var(--accent) clamp(0.18, (0.66 - l) * 1000, 1) 0 h);
+	}
+
+	[data-vivid][data-light] :is(.deck, .deck-tint) {
+		--accent-hi: oklch(from var(--accent) min(l, 0.48) c h);
+	}
 }
 
 [data-badge-keys] :is(.clock-time, .value-text, .ring-value, .slider-pct) {
@@ -5019,5 +5024,76 @@ span.nav-spot {
 		position: static;
 		max-width: 100%;
 		translate: none;
+	}
+}
+
+[data-bare] .tile .tile-key,
+[data-bare] .tile .tile-key:has(> svg.icon + .key-label) {
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 6px;
+}
+
+[data-bare] .tile .tile-key > svg.icon,
+[data-bare] .tile .tile-key > svg.icon:has(+ .key-label) {
+	margin: 0;
+}
+
+[data-bare] .tile .tile-key > svg.icon ~ .key-label {
+	font-weight: 500;
+	text-align: center;
+}
+
+[data-bare] .clock:not(.analog, .words, .binary) {
+	align-items: center;
+	text-align: center;
+}
+
+/* The width that lets a long time shrink to fit instead of being cut. */
+[data-bare] .clock-time {
+	max-width: 100%;
+}
+
+[data-bare] .wx {
+	justify-content: center;
+}
+
+[data-bare] .clock-date {
+	font-size: calc(clamp(13px, 5cqh, 20px) * var(--ts, 1));
+}
+
+[data-bare] .slider.d-glass.v .slider-ico {
+	display: none;
+}
+
+[data-bare] .slider.d-glass.v .slider-tap {
+	right: auto;
+	left: calc(50% - 24px);
+	width: 48px;
+	border-radius: 50%;
+}
+
+[data-bare] .mp-main {
+	background: var(--text);
+	color: var(--ground);
+}
+
+/* These keep their own text colour in both modes, and the ground does not. */
+[data-bare] :is(.ps.immersive, .mp.d-cover) .mp-main {
+	color: #111;
+}
+
+[data-bare] .mp.d-ticket .mp-main {
+	color: #efe6d5;
+}
+
+@container (min-height: 150px) and (min-width: 110px) {
+	[data-bare] .tile .tile-key > svg.icon {
+		width: clamp(32px, 24cqmin, 64px);
+		height: clamp(32px, 24cqmin, 64px);
+		max-width: none;
+		max-height: none;
+		padding: clamp(16px, 14cqmin, 36px);
 	}
 }

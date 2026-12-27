@@ -369,6 +369,7 @@ export const STEPS: Record<TourId, Step[]> = {
 		{
 			id: "look_pick",
 			lit: [[".look-pop", ".ed-theme"], [FRAME]],
+			also: ".look-font-ask",
 			prepare: () => {
 				page();
 				soon(() => !visible(".look-pop") && visible(".ed-theme")?.click());

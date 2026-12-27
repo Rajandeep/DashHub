@@ -167,6 +167,10 @@ def clean(cfg):
         page.setdefault("icon", "grid")
         page.setdefault("cols", 8)
         page.setdefault("rows", 5)
+        view = None if page.get("target") else _view(page)
+        page.pop("view", None)
+        if view:
+            page["view"] = view
         for widget in page.setdefault("widgets", []):
             _widget(widget)
             if widget.get("type") == tiles.STACK:
@@ -189,6 +193,15 @@ def clean(cfg):
         if "also" in auto:
             auto["also"] = [t for t in auto["also"] if isinstance(t, dict)] if isinstance(auto["also"], list) else []
         auto.setdefault("actions", [])
+    # What travels with a profile when it is exported. It does not change when an automation runs.
+    for key in ("automations", "sequences"):
+        known = {x.get("id") for x in cfg[key]}
+        for profile in cfg["profiles"]:
+            ids = profile.get(key)
+            if kept := list(dict.fromkeys(i for i in ids if isinstance(i, str) and i in known)) if isinstance(ids, list) else []:
+                profile[key] = kept
+            else:
+                profile.pop(key, None)
     migrate_http(cfg)
     migrate_games(cfg)
     migrate_clocks(cfg)
@@ -403,6 +416,12 @@ MAX_LAYOUTS = 256
 SCROLL_ROWS = 400
 
 
+def _view(page):
+    """How many rows show at once, the others scroll. 0 says they all fit, None that nobody chose."""
+    view = page.get("view")
+    return min(max(view, 0), 12) if type(view) is int else None
+
+
 def _layouts(page):
     """Where a page's widgets are on the screens that do not follow the page itself. Only places: the widgets are the page's."""
     raw = page.pop("layouts", None)
@@ -413,11 +432,12 @@ def _layouts(page):
         if not LAYOUT.fullmatch(key) or not isinstance(layout, dict) or not isinstance(layout.get("at"), dict):
             continue
         cols, scroll = _whole(layout.get("cols"), 2, 12, 8), layout.get("scroll") is True
-        rows = _whole(layout.get("rows"), 1, SCROLL_ROWS if scroll else 12, 5)
+        view = _view(layout)
+        rows = _whole(layout.get("rows"), 1, SCROLL_ROWS if scroll or view else 12, 5)
         at = {wid: box for wid, box in layout["at"].items()
               if wid in ids and isinstance(box, list) and len(box) == 4 and all(type(n) is int for n in box)
               and min(box[:2]) >= 0 and min(box[2:]) >= 1 and box[0] + box[2] <= cols * 2 and box[1] + box[3] <= rows * 2}
-        out[key] = {"cols": cols, "rows": rows, **({"scroll": True} if scroll else {}), "at": at}
+        out[key] = {"cols": cols, "rows": rows, **({"scroll": True} if scroll else {}), **({"view": view} if view is not None else {}), "at": at}
     if out:
         page["layouts"] = out
 
@@ -606,7 +626,14 @@ def find(cfg, wid):
     return next((widget for widget in tiles.every(cfg) if widget.get("id") == wid), None)
 
 
+# The volume a player shows on the side of its full screen.
+PLAYER_VOLUMES = {"media.player": "windows.volume", "spotify.player": "spotify.volume", "sonos.player": "sonos.volume",
+                  "googlehome.player": "googlehome.volume", "homeassistant.player": "homeassistant.level"}
+
+
 def hold_slider(widget):
+    if control := PLAYER_VOLUMES.get(str(widget.get("type"))):
+        return {**widget, "control": control}
     slider = widget.get("holdSlider")
     if widget.get("type") == "button" and isinstance(slider, dict) and isinstance(slider.get("control"), str) and slider["control"]:
         return slider

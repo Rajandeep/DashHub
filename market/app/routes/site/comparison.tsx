@@ -1,8 +1,9 @@
 import { env } from "../../../server/env";
 import { DocPage } from "../../components/DocPage";
 import { Icon } from "../../components/Icon";
+import { Rich } from "../../components/Rich";
 import { CHECKED, COMPARISONS, findComparison, NEST_GUIDE, PHONE_GUIDE, RIVALS, type Shot } from "../../content/discover";
-import { app, article, crumbs, faqPage, seo } from "../../seo";
+import { app, article, crumbs, faqPage, plain, seo } from "../../seo";
 import discoverCss from "../../styles/discover.css?url";
 import type { Route } from "./+types/comparison";
 import { rich, t } from "../../i18n";
@@ -33,7 +34,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 				...article(origin, { title, description: comparison.description, path: comparison.path, image }),
 				about: [app({ name: "DashHub", url: `${origin}/`, os: "Windows, macOS, Linux" }), ...RIVALS.filter((r) => r.name.endsWith(comparison.name)).map(app)],
 			},
-			faqPage(comparison.faq.map(({ q, a }) => ({ q, a }))),
+			faqPage(comparison.faq.map(({ q, a }) => ({ q, a: plain(a) }))),
 			crumbs(origin, [
 				["DashHub", "/"],
 				[t("common.docs"), "/docs"],
@@ -173,7 +174,9 @@ export default function ComparisonPage({ loaderData }: Route.ComponentProps) {
 			{comparison.faq.map(({ q, a }) => (
 				<section key={q}>
 					<h3>{t(q)}</h3>
-					<p>{t(a)}</p>
+					<p>
+						<Rich text={a} />
+					</p>
 				</section>
 			))}
 

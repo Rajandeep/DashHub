@@ -78,7 +78,7 @@ export default function PhoneStreamDeck() {
 			<ul>
 				<li>{t("discover.a_pc_running_windows_linux_or")}</li>
 				<li>{rich("discover.an_android_phone_or_tablet_running", [<Link key={0} to="/docs/android#android-23-to-44" />])}.</li>
-				<li>{t("discover.both_on_the_same_wi_fi")}</li>
+				<li>{rich("discover.both_on_the_same_wi_fi", [<Link key={0} to="/docs/connect#direct" />])}</li>
 			</ul>
 
 			<h2 id="setup">{t("discover.set_it_up")}</h2>

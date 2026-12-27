@@ -49,6 +49,7 @@ const STATIC = [
 	"/download",
 	"/docs",
 	"/docs/faq",
+	"/docs/connect",
 	"/docs/android",
 	"/docs/iphone-ipad",
 	"/docs/cast",
@@ -118,7 +119,7 @@ export const robots = () =>
 		].join("\n")
 	);
 
-const ABOUT = `DashHub turns an old Android phone, an iPhone, an iPad, another tablet, a second monitor or a Google Nest Hub into a touch control deck for a PC. It has keys, sliders and widgets for apps and games, volume, Spotify with lyrics, Discord, Home Assistant, Philips Hue, OBS, Twitch, and AI coding agents such as Claude Code and Codex. It is a free alternative to a Stream Deck. It is open source, runs on Windows, Linux and macOS, and stays on the local network. Extensions add new keys, widgets and integrations. Each one is a Python plugin, installed from the DashHub editor in one click.`;
+const ABOUT = `DashHub turns an old Android phone, an iPhone, an iPad, another tablet, a second monitor or a Google Nest Hub into a touch control deck for a PC. It has keys, sliders and widgets for apps and games, volume, Spotify with lyrics, Discord, Home Assistant, Philips Hue, OBS, Twitch, and AI coding agents such as Claude Code and Codex. It is a free alternative to a Stream Deck. It is open source, runs on Windows, Linux and macOS, and stays on the local network. Without a shared Wi-Fi, a phone connects through a hotspot, or over Bluetooth on Android. Extensions add new keys, widgets and integrations. Each one is a Python plugin, installed from the DashHub editor in one click.`;
 
 export async function llms(full: boolean, type = "text/plain") {
 	const [{ items }, shared] = await Promise.all([listCards({ size: 5000, sort: "downloads" }), listPacks()]);
@@ -135,7 +136,8 @@ export async function llms(full: boolean, type = "text/plain") {
 		`- [How-to guide](${o}/docs/guide.md): install DashHub, install an extension, import a profile, then write, publish and share your own, in Markdown`,
 		`- [Overview](${o}/): a live DashHub beside a PC that reacts to it, the screens it runs on, how to install it, and how it compares`,
 		`- [Download](${o}/download): installers for Windows, Linux and macOS, plus the Android companion and the ways to connect a screen`,
-		`- [Android Companion](${o}/docs/android): pair an Android phone or tablet over Wi-Fi and use it as a dedicated control screen`,
+		`- [Connect a device](${o}/docs/connect): every way to connect a phone, tablet, iPhone or iPad to the PC, over Wi-Fi, through a hotspot, over Bluetooth (Android only) or USB, and what to do when it fails`,
+		`- [Android Companion](${o}/docs/android): pair an Android phone or tablet and use it as a dedicated control screen`,
 		`- [iPhone and iPad](${o}/docs/iphone-ipad): open DashHub in Safari on an iPhone or iPad with iOS 15.4 or later, with the list of compatible models`,
 		`- [Cast to a display](${o}/docs/cast): show the dashboard on a Google Nest Hub or another Google Cast display`,
 		`- [Open it in a browser](${o}/docs/browser): use a tablet, an Echo Show or a second monitor as a DashHub screen`,

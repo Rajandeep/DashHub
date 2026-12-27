@@ -446,7 +446,7 @@ async def hosting_pair(req):
     host = host if host and host not in ("localhost",) and not host.startswith("127.") else settings["pc_ip"]
     shown = f"[{host}]" if ":" in host else host
     link = f"https://{shown}:{req.app['tls_port']}/link#ca={hub.authority.ca_fingerprint()}&code={quote(code)}"
-    return web.json_response({"code": code, "link": link, "expires": expires, "fingerprint": hub.authority.ca_fingerprint(),
+    return web.json_response({"code": code, "link": link, "expires": expires, "left": round(expires - time.time()), "fingerprint": hub.authority.ca_fingerprint(),
                               "grants": permissions.clean_grants(grants)})
 
 
@@ -653,7 +653,9 @@ def _to_review(cfg):
     widgets = list(tiles.every(cfg))
     actions = [a for w in widgets for key in profiles.GESTURES for a in walk(w.get(key))]
     actions += [a for s in cfg.get("sequences") or [] if isinstance(s, dict) for a in walk(s.get("actions"))]
-    return sum(x.get("review") is True for x in [*widgets, *actions, *(cfg.get("apis") or [])] if isinstance(x, dict))
+    autos = [a for a in cfg.get("automations") or [] if isinstance(a, dict)]
+    actions += [a for auto in autos for a in walk(auto.get("actions"))]
+    return sum(x.get("review") is True for x in [*widgets, *actions, *autos, *(cfg.get("apis") or [])] if isinstance(x, dict))
 
 
 def copy_pages(cfg, deck, host, name, machine=None):

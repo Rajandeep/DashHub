@@ -5,10 +5,10 @@
 DashHub follows Claude Code, Codex, GitHub Copilot CLI, Gemini CLI, Cursor, Muse, Antigravity, OpenCode, Amp, Hermes Agent, Grok, Qwen Code, WorkBuddy, ZCode, Kiro, Kimi Code, Mistral Vibe, Cline, Command Code, Factory Droid, Auggie and Pi through their hooks. Each session shows its real name and what it's doing right now, on this PC, in WSL or on another PC of your network.
 
 - Answer permission requests from the Hub: allow, deny, or allow for the rest of the session, without switching windows on the PC.
-- Answer Claude Code's multiple-choice questions and review its plans from the Hub. You can approve a plan, refuse it, or send back what should change.
+- Answer Claude Code's multiple-choice questions, including the one the desktop app shows at the end of a turn, and review its plans from the Hub. You can approve a plan, refuse it, or send back what should change.
 - Each session shows how much of its context window it has used. The usage tile shows Claude and Codex limits and when they reset, plus Gemini quotas when you turn on account reading. It warns you when a stored Codex reset expires within three days, and you can spend one from the usage sheet after a confirmation. If you're on pace to hit a limit before it resets, the tile says how long is left.
 - Remove a finished session with its cross, or let it clear itself twelve hours after its last activity.
-- Each request shows how long it has left. Once one screen answers, the others can't answer again. A request that times out, or whose agent went away, goes back to the agent's own dialog: it is never allowed by default.
+- Each request shows how long it has left. Claude Code on this PC waits up to an hour for your answer. Once one screen answers, the others can't answer again. A request that times out, or whose agent went away, goes back to the agent's own dialog: it is never allowed by default.
 
 <img src="media/sessions.webp" alt="A session sheet showing a live diff of the file the agent just edited, and a sub-agent conversation with its tool calls" width="100%">
 
@@ -28,20 +28,24 @@ For a Claude Code workflow, you see how many agents are done and how far each ph
 2. On each agent's card, click **Install hooks**. Hooks are small entries in the agent's settings that tell DashHub what the agent is doing. The card shows whether they're installed, and lets you update or remove them later. DashHub keeps a copy of the agent's settings before it changes them, and **Remove DashHub hooks** puts them back as they were.
 3. Finish on the agent's side:
    - **Claude Code:** open a new session.
-   - **Codex:** approve DashHub once, with `/hooks` in the terminal version or **Settings → Hooks** in the desktop app. Codex asks before it lets another app follow it.
+   - **Codex:** approve DashHub once, and again after an update that adds a hook, with `/hooks` in the terminal version or **Settings → Hooks** in the desktop app. Codex asks before it lets another app follow it.
    - **Hermes Agent:** run `hermes plugins enable dashhub` once in a terminal.
    - **Cline:** turn on hooks in **Settings → Features**, then switch on each DashHub hook in the **Hooks** tab.
    - **Pi:** run `/reload`, or start Pi again.
    - **The others:** restart the agent.
 
-| Agent | Answer its requests from the screen |
-| --- | --- |
-| Claude Code, Codex, GitHub Copilot CLI, Muse Code, OpenCode, Qwen Code, WorkBuddy, ZCode, Kiro | yes |
-| Cursor | yes, with **Cursor approvals** on |
-| Antigravity | its terminal commands, with **Antigravity approvals** on |
-| Gemini CLI, Amp, Hermes Agent, Grok, Kimi Code, Mistral Vibe, Cline, Command Code, Factory Droid, Auggie, Pi | no, you see what they do |
+| Agent | Allow or deny from the screen | Answer its questions from the screen |
+| --- | --- | --- |
+| Claude Code, OpenCode, Qwen Code, WorkBuddy, ZCode, Kiro | yes | yes |
+| Codex, GitHub Copilot CLI, Muse Code | yes | yes, held |
+| Cursor | with **Cursor approvals** on | yes, held |
+| Antigravity | its terminal commands, with **Antigravity approvals** on | yes, held |
+| Grok, Hermes Agent, Kimi Code, Mistral Vibe, Command Code, Factory Droid, Auggie, Pi | no | yes, held |
+| Gemini CLI, Cline, Amp | no | no, you answer in the agent |
 
-Claude Code, OpenCode, Qwen Code, WorkBuddy, ZCode and Kiro also send their multiple-choice questions to the Hub. When Codex or Mistral Vibe asks you something, the session shows the question and its choices, and you answer in the agent. For OpenCode, **Allow for this session** stops it asking again for the same action until the session ends.
+**Held** means the agent waits for the screen before it asks on the PC: up to 45 seconds, or 10 minutes when you're away. Tap **Answer in the agent** to get the question on the PC at once. Forms from MCP servers in Claude Code work the same way. Hermes waits 25 seconds at most, unless you raise `plugins.hook_callback_timeout` in its settings. For Pi, this covers questions from the usual question extensions. If you'd rather always answer on the PC, turn off **Answer every agent's questions here** in the advanced settings of the extension.
+
+These agents have no setting to receive an answer from outside. DashHub stops their question and gives your answer to the model instead, so the agent may show the question as blocked. For OpenCode, **Allow for this session** stops it asking again for the same action until the session ends.
 
 The banner, the **Notifications** widget and the **AI agent sessions** widget can all allow or deny a pending request. **Details and options** shows the full action and, for Claude, any suggested permission rules with their scope. **Answer in the agent** hands the request back to the agent's own dialog, as if it had timed out.
 

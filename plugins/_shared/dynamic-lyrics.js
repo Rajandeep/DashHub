@@ -304,6 +304,9 @@ export function layoutPhrase(advances, width, height, ideal, minimum, requestedS
 	return { font: low, split, pages: whole };
 }
 
+// The shortest silence, in seconds, that shows a note.
+const PAUSE = 1.5;
+
 export function planLyrics(data, whole = false) {
 	const phrases = [];
 	const explicit = Boolean(data.voices?.length);
@@ -390,7 +393,8 @@ export function planLyrics(data, whole = false) {
 		});
 		const rounds = roundsOf(phrase.words.map((word) => canonical(word.text)));
 		const gap = (phrase.next ?? Infinity) - phrase.end;
-		const hold = gap <= 0 ? 0 : gap <= 2.45 ? gap : 0.88;
+		// A line stays until the next one, or leaves room for the note of a pause: the tile is never empty.
+		const hold = gap <= 0 ? 0 : gap < PAUSE + 0.88 ? gap : 0.88;
 		const { words, start, end: sungEnd, role, agent, whole: together } = phrase;
 		const end = role === "back" ? Math.max(sungEnd + 0.32, start + Math.min(1.25, 0.76 + 0.09 * words.length)) : sungEnd + hold;
 		cues.push({
@@ -467,9 +471,10 @@ export function planLyrics(data, whole = false) {
 	const breaks = [];
 	let quiet = 0;
 	for (const cue of [...cues].sort((a, b) => a.start - b.start)) {
-		if (cue.start - quiet >= 4) breaks.push({ start: quiet, end: cue.start });
+		if (cue.start - quiet >= PAUSE) breaks.push({ start: quiet, end: cue.start });
 		quiet = Math.max(quiet, cue.end);
 	}
+	if (cues.length) breaks.push({ start: quiet, end: quiet + 600 });
 	return { cues, timeline, breaks, style, bpm: data.profile?.bpm ?? 0 };
 }
 
@@ -1295,7 +1300,7 @@ function mount(stage, plan, latest) {
 if (typeof window !== "undefined" && window.DashHub) {
 	const { html, hooks, now } = window.DashHub;
 	const plans = new WeakMap();
-	window.DashHub.dynamicLyrics = function DynamicLyrics({ data, position, playing, withAudio, track, credit, whole }) {
+	window.DashHub.dynamicLyrics = function DynamicLyrics({ data, position, playing, withAudio, track, credit, whole, colors }) {
 		const stage = hooks.useRef(null);
 		const runtime = hooks.useRef(null);
 		const latest = hooks.useRef(null);
@@ -1314,7 +1319,7 @@ if (typeof window !== "undefined" && window.DashHub) {
 			};
 		}, [plan, track]);
 		hooks.useLayoutEffect(() => runtime.current?.refresh());
-		return html`<div class="ly s-dynamic">
+		return html`<div class=${`ly s-dynamic${colors === false ? " no-colors" : ""}`}>
 				<div class="dy-stage" ref=${stage} />
 			</div>
 			${credit}`;

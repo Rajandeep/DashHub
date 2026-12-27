@@ -22,6 +22,11 @@
   "media.play_something_on_spotify_or_in": "Spill noe på Spotify eller i nettleseren din. Den vil dukke opp her, med tekstene.",
   "media.play_something_on_spotify_or_in_2": "Spill noe på Spotify eller i nettleseren din.",
   "media.look_up_lyrics_online": "Slå opp tekster på nettet",
+  "media.lyrics_pick": "Valg av sangtekst",
+  "media.lyrics_pick_auto": "Automatisk: den mest presise timingen",
+  "media.lyrics_pick_order": "Min rekkefølge: det første nettstedet som har sangen",
+  "media.lyrics_sites": "Nettsteder for sangtekster, favoritten først",
+  "media.lyrics_sites_help": "Sangtekster uten timing vises bare når ingen nettsteder har tekst med timing.",
   "media.system_now_playing_helper": "Les nå Spiller fra alle apper",
   "media.system_now_playing_helper_help": "Viser hva enhver app spiller, inkludert nettlesere og podcaster, gjennom en liten hjelper som kjører inne i Perl-en som følger med macOS. Den er avhengig av et privat Apple-grensesnitt som en macOS-oppdatering kan bryte. DashHub bruker deretter nowplaying-cli hvis den er installert, eller Music og Spotify."
 }

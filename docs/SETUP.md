@@ -55,21 +55,25 @@ Download the latest installer from the Releases page: `DashHub_x.y.z_x64-setup.e
 On first launch, an assistant walks you through:
 
 1. the language: the same as your system by default, or one you pick
-2. the look: a theme, the colors, the corners and the navigation bar, with a live preview. Everything here is optional
-3. on Linux and macOS, the permissions DashHub needs there
-4. your screen: an Android phone or tablet, an iPhone or iPad, a Cast device, another browser, or a Stream Deck
-5. the apps you use. DashHub lists the programs on the PC and the services it knows. Each one you tick gets a button in the profiles you choose next, and its extension is turned on when there is one
-6. the profiles: simple ones with a few large tiles (Essentials, Just music, Quiet work, Just play), or more complete ones for gaming, streaming, Discord, work, your home and more. Essentials is ticked at the start, and the few settings a pick needs are asked right there
-7. more pages, if you want some
-8. connecting the screen: a QR code and the address to open, then one button to allow the device when it shows up. If nothing shows up after 20 seconds, the assistant lists what usually stops it: another Wi-Fi, a typo in the address, or the Windows firewall
+2. the style: **Complete** or **Minimal**. Complete is selected at the start, with the DashHub theme. Minimal starts with a plain black theme and gives you a few pages with large items (the time, your apps, your music and its lyrics, your day, your AI agents, quick controls), and the setup skips the steps about the profiles and the pages. You can also turn on the automations that come with it
+3. the theme, in both styles: twelve to choose from, then the colors, the corners and the navigation bar, with a live preview. Everything here is optional
+4. on Linux and macOS, the permissions DashHub needs there
+5. your screen: an Android phone or tablet, an iPhone or iPad, a Cast device, another browser, or a Stream Deck
+6. the apps you use. DashHub lists the programs on the PC and the services it knows. Each one you tick gets a button in the profiles you choose next, and its extension is turned on when there is one. The apps DashHub finds are ticked at the start: Discord, Steam, GitHub when Git is on the PC, and the game launchers you have. OBS and Streamlabs are left for you to tick. A launcher you don't have starts off. Everyday extensions such as Calendar, Websites, Weather, Reminders and Notes are ticked too
+7. the profiles: simple ones with a few large tiles (Essentials, Just music, Quiet work, Just play), or more complete ones for gaming, streaming, Discord, work, your home and more. Point at one to see its real pages. Everyday is ticked at the start
+8. more pages, if you want some, one theme at a time or all of them
+9. the settings: the extensions your picks use and that still need something, such as a token or an address, then the others that are on. The step doesn't show when nothing is missing
+10. connecting the screen: a QR code and the address to open, then one button to allow the device when it shows up. If nothing shows up after 20 seconds, the assistant lists what usually stops it: another Wi-Fi, a typo in the address, or the Windows firewall
 
-When the screen doesn't show up, check that Windows allowed DashHub on this network. Windows asks the first time DashHub starts. If you refused, open **Windows Security > Firewall & network protection > Allow an app through firewall** and tick `dashhub-server` for Private. If the network is set to Public, the screens can't reach the PC: set it to Private in **Settings > Network & internet**.
+When the screen doesn't show up, check first that it is on the same network as the PC, and that this network is your own. On a guest, public or shared one (hotel, school, residence), devices use the same Wi-Fi but can't see each other: choose [Direct connection](#direct-connection), use your own router, or a USB cable for an Android device. A VPN on either side has the same effect. A Cast device that answers but shows nothing is often busy with Spotify, YouTube or another Cast.
+
+Then check that Windows allowed DashHub on this network. Windows asks the first time DashHub starts. If you refused, open **Windows Security > Firewall & network protection > Allow an app through firewall** and tick `dashhub-server` for Private. If the network is set to Public, the screens can't reach the PC: set it to Private in **Settings > Network & internet**.
 
 A screen needs a recent browser: Chrome or Edge 95, Firefox 121, Safari 15.4 (iOS or iPadOS 15.4). The Android app needs Android 5 or later.
 
 The starter pages use the extensions you enabled. You can skip the app steps and connect them later in the editor's **Extensions** panel.
 
-<img src="media/themes.webp" alt="The same DashHub page split in two: dark on the left, light on the right" width="100%">
+<img src="media/themes.webp" alt="The same DashHub page on two phones, dark on the left and light on the right" width="100%">
 
 A theme sets the colors, the font, the corners, the buttons and the navigation bar, and you can edit all of it. The editor can have its own background, handy when the screens are pure black. In a color picker, **Transparent** removes the background of the tiles or of the page. If a theme's colors hide some text or blend two parts together, DashHub adjusts them just enough to keep everything readable. Turn off **Keep everything readable** in the theme to keep its exact colors on your screens. The editor itself always stays readable.
 
@@ -82,6 +86,24 @@ DashHub lives in the notification area. Closing the window doesn't stop it, so y
 Your settings and pages are stored in `%APPDATA%\com.dashhub.desktop` on Windows, `~/.local/share/com.dashhub.desktop` on Linux and `~/Library/Application Support/com.dashhub.desktop` on macOS.
 
 To uninstall DashHub on macOS, first turn off **Start DashHub when you sign in** in Settings, so it stops opening at login. Quit it from its menu bar icon, then drag it from Applications to the Trash. Your settings stay in `~/Library/Application Support/com.dashhub.desktop` until you delete that folder.
+
+## Direct connection
+
+On the Wi-Fi of a school, a hotel or an office, a phone and a PC often can't reach each other, even on the same network. **Direct connection** links them without it. Choose it in the setup, on the step that connects your screen, or later in **Settings → Devices**. There are three ways:
+
+| Way | Works with | What happens |
+| --- | --- | --- |
+| **This PC makes a hotspot** | iPhone, iPad, Android (even 2.3 to 4.4) and anything with Wi-Fi | The PC creates its own Wi-Fi network. Scan one code to join it, then a second one to open DashHub |
+| **The phone makes the hotspot** | The same devices, when the phone can share its connection | You turn on the hotspot of the phone and connect the PC to it. The PC then uses the phone's mobile data |
+| **Bluetooth** | Android, with the DashHub Companion app | No Wi-Fi at all. Slower: fine for pages, buttons and music, too slow for cameras, videos and screen mirroring |
+
+Before it turns the hotspot on, DashHub tells you what will change: people nearby see the name of the new network, your phone leaves its current Wi-Fi, and some schools and companies don't allow personal hotspots.
+
+- **Windows:** DashHub turns on the mobile hotspot of Windows, with the name and password you already have there. Windows needs a network connection to start it, and stops it after about five minutes with no device on it. **Keep the hotspot on** makes DashHub turn it back on.
+- **Linux:** DashHub uses NetworkManager. A Wi-Fi card usually can't stay on a Wi-Fi network and make a hotspot at the same time, so the PC leaves its Wi-Fi unless it has a cable. If your firewall blocks the page, allow DashHub's TCP port for the `DashHub direct` connection.
+- **macOS:** an app can't turn on Internet Sharing, so DashHub opens the right settings and shows the steps. A Mac can't share the Wi-Fi it's using. Without a cable, use the phone's hotspot or Bluetooth.
+
+A device on the hotspot still has to be allowed, like on any other network. A device with Android 2.3 to 4.4 joins the hotspot, then opens the address DashHub shows for it in its browser. It can't use Bluetooth. For Bluetooth, see [Connect over Bluetooth](ANDROID.md#connect-over-bluetooth).
 
 ## Platforms
 

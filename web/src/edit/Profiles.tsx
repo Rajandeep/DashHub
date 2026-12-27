@@ -12,13 +12,16 @@ import { addFromCatalogue, Catalogue, CatalogueGhost, CatalogueState, PagePrevie
 import { autoLine } from "./machines";
 import { dialog, machineOptions, mutate, tilesOf, uid } from "./model";
 import { hasNav, NavField, NO_NAV, putNav } from "./NavField";
-import { Menu, Modal, PointMenu, Select } from "./ui";
+import { studioJump } from "./CommandPalette";
+import { walk } from "./packAutomations";
+import { triggerIcon, type Automation } from "./Triggers";
+import { Menu, Modal, PointMenu, Select, Switch } from "./ui";
 
 type Preview = {
 	name: string;
 	pages: { name: string; widgets: number }[];
 	sequences: string[];
-	automations: number;
+	automations: { name: string; sensitive: boolean }[];
 	requires: string[];
 	missing: string[];
 	review: { page: string; item: string; action: string }[];
@@ -44,20 +47,17 @@ async function download(profile?: string) {
 	say(t("profiles.exported_name", { name }));
 }
 
-function* walk(list?: Action[]): Generator<Action> {
-	for (const a of list ?? []) {
-		if (!a || typeof a !== "object") continue;
-		yield a;
-		for (const key of ["then", "else", "actions"]) yield* walk(a[key]);
-		for (const branch of a.branches ?? []) yield* walk(branch?.then);
-		for (const button of a.buttons ?? []) yield* walk(button?.actions);
-	}
-}
-
 function pending(d: Deck, p: Profile) {
 	const widgets = d.pages.filter((x) => p.pages.includes(x.id)).flatMap(tilesOf);
 	const actions = widgets.flatMap((w) => [...walk(w.actions), ...walk(w.holdActions), ...walk(w.doubleActions), ...walk(w.leftActions), ...walk(w.rightActions)]);
+	const autos = ((d.automations ?? []) as Automation[]).filter((a) => p.automations?.includes(a.id));
+	actions.push(...autos.flatMap((a) => [...walk(a.actions)]));
 	const called = new Set<string>();
+	for (const s of d.sequences ?? []) {
+		if (!p.sequences?.includes(s.id)) continue;
+		called.add(s.id);
+		actions.push(...walk(s.actions));
+	}
 	for (let i = 0; i < actions.length; i++) {
 		const a = actions[i];
 		const seq = a.do === "flow.call" && !called.has(a.sequence) && d.sequences?.find((s) => s.id === a.sequence);
@@ -66,9 +66,9 @@ function pending(d: Deck, p: Profile) {
 			actions.push(...walk(seq.actions));
 		}
 	}
-	const read = JSON.stringify(widgets);
+	const read = JSON.stringify([widgets, autos, actions]);
 	const apis = (d.apis ?? []).filter((x) => x.review && read.includes(`api.${x.name}`));
-	return { widgets: widgets.filter((w) => w.review), actions: actions.filter((a) => a.review), apis };
+	return { widgets: widgets.filter((w) => w.review), actions: actions.filter((a) => a.review), apis, autos: autos.filter((a) => a.review) };
 }
 
 const readable = (id: string) => {
@@ -77,9 +77,9 @@ const readable = (id: string) => {
 };
 
 function Review({ p }: { p: Profile }) {
-	const { widgets, actions, apis } = pending(deck.value!, p);
+	const { widgets, actions, apis, autos } = pending(deck.value!, p);
 	const label = (w: Widget) => w.label || allWidgets().find((m) => m.type === w.type)?.label || w.type;
-	const names = [...new Set([...widgets.map(label), ...actions.map((a) => actionMeta.value.get(a.do)?.label ?? readable(a.do)), ...apis.map((x) => `api.${x.name}`)])];
+	const names = [...new Set([...widgets.map(label), ...actions.map((a) => actionMeta.value.get(a.do)?.label ?? readable(a.do)), ...apis.map((x) => `api.${x.name}`), ...autos.filter((a) => a.onApproval).map((a) => a.name)])];
 	const approve = () =>
 		mutate((d) => {
 			const own = d.profiles?.find((x) => x.id === p.id);
@@ -94,8 +94,21 @@ function Review({ p }: { p: Profile }) {
 				x.enabled = true;
 				delete x.review;
 			}
+			// An automation is checked once nothing in it, or in a sequence it calls, still waits.
+			const waits = (list?: Action[], seen = new Set<string>()): boolean =>
+				[...walk(list)].some((a) => {
+					if (a.review) return true;
+					if (a.do !== "flow.call" || seen.has(a.sequence)) return false;
+					seen.add(a.sequence);
+					return waits(d.sequences?.find((s) => s.id === a.sequence)?.actions, seen);
+				});
+			for (const a of left.autos.filter((a) => !waits(a.actions))) {
+				if (a.onApproval) a.enabled = true;
+				delete a.review;
+				delete a.onApproval;
+			}
 			const rest = pending(d, own);
-			if (!rest.widgets.length && !rest.actions.length && !rest.apis.length) delete own.review;
+			if (!rest.widgets.length && !rest.actions.length && !rest.apis.length && !rest.autos.some((a) => a.onApproval)) delete own.review;
 		});
 	if (!names.length) return null;
 	return (
@@ -465,7 +478,75 @@ function RowMenu({ at, p, first, last, onMove, onChange, onRemove, onClose }: Ro
 	);
 }
 
-function Detail({ p, first, last, onMove, onChange, onRemove }: DetailProps) {
+type Open = (tab: "automations" | "sequences", id: string) => void;
+
+const openInStudio: Open = (tab, id) => {
+	studioJump.value = { tab, id };
+	dialog.value = "automations";
+};
+
+/** What travels with the profile. Each one still runs on its own trigger. */
+function Attached({ p, onChange, onOpen }: { p: Profile; onChange: (p: Profile) => void; onOpen: Open }) {
+	const kinds = [
+		{ key: "automations" as const, all: (deck.value!.automations ?? []) as Automation[], icon: (x: Automation) => triggerIcon(x.trigger) },
+		{ key: "sequences" as const, all: deck.value!.sequences ?? [], icon: () => "play" },
+	];
+	const rows = kinds.flatMap(({ key, all, icon }) => all.filter((x) => p[key]?.includes(x.id)).map((x) => ({ key, id: x.id, name: x.name || t("logic.untitled"), icon: icon(x as Automation) })));
+	const others = kinds.flatMap(({ key, all, icon }) =>
+		all.filter((x) => !p[key]?.includes(x.id)).map((x) => ({ value: `${key}:${x.id}`, label: x.name || t("logic.untitled"), icon: icon(x as Automation) }))
+	);
+	const automation = (id: string) => (deck.value!.automations as Automation[]).find((a) => a.id === id)!;
+	const turn = (id: string, enabled: boolean) =>
+		mutate((d) => {
+			const a = (d.automations as Automation[]).find((x) => x.id === id);
+			if (a) Object.assign(a, { enabled }, enabled && { review: undefined, onApproval: undefined });
+		});
+	return (
+		<section class="prof-card">
+			<div class="prof-card-head">
+				<h3>{t("profiles.automations_and_sequences")}</h3>
+				<span class="hint">{t("profiles.automations_hint")}</span>
+			</div>
+			{rows.length > 0 && (
+				<ul class="prof-items">
+					{rows.map((r) => (
+						<li key={r.id}>
+							<Icon name={r.icon} size={16} />
+							<span>{r.name}</span>
+							{r.key === "automations" && <Switch checked={automation(r.id).enabled} label={r.name} onChange={(on) => turn(r.id, on)} />}
+							<button type="button" class="mini" aria-label={`${t("editor.open")}: ${r.name}`} title={t("editor.open")} onClick={() => onOpen(r.key, r.id)}>
+								<Icon name="chevron-right" size={16} />
+							</button>
+							<button
+								type="button"
+								class="mini"
+								aria-label={t("profiles.remove_page", { name: r.name })}
+								title={t("profiles.remove_page", { name: r.name })}
+								onClick={() => onChange({ ...p, [r.key]: p[r.key]!.filter((id) => id !== r.id) })}>
+								<Icon name="x" size={16} />
+							</button>
+						</li>
+					))}
+				</ul>
+			)}
+			{others.length > 0 && (
+				<Select
+					adder
+					label={t("profiles.add_automation")}
+					placeholder={t("profiles.add_automation")}
+					value=""
+					options={others}
+					onChange={(v) => {
+						const [key, id] = v.split(":") as ["automations" | "sequences", string];
+						onChange({ ...p, [key]: [...(p[key] ?? []), id] });
+					}}
+				/>
+			)}
+		</section>
+	);
+}
+
+function Detail({ p, first, last, onMove, onChange, onRemove, onOpen }: DetailProps & { onOpen: Open }) {
 	const [confirm, setConfirm] = useState(false);
 	const theme = deck.value!.theme;
 	const look = asLook(theme.look);
@@ -520,16 +601,19 @@ function Detail({ p, first, last, onMove, onChange, onRemove }: DetailProps) {
 			</section>
 			<Pages p={p} onChange={onChange} />
 			<When p={p} onChange={onChange} />
+			<Attached p={p} onChange={onChange} onOpen={onOpen} />
 		</div>
 	);
 }
 
 function ImportPreview({ file, preview, onDone, onCancel }: { file: unknown; preview: Preview; onDone: (id: string) => void; onCancel: () => void }) {
 	const [busy, setBusy] = useState(false);
+	const [automate, setAutomate] = useState(true);
 	const run = async () => {
 		setBusy(true);
 		try {
-			const out = await api<{ profile: string; deck: Deck; rev?: string | null }>("POST", editingServer ? "/api/admin/import?deck=server" : "/api/admin/import", file);
+			const query = [editingServer && "deck=server", automate && "automations=1"].filter(Boolean).join("&");
+			const out = await api<{ profile: string; deck: Deck; rev?: string | null }>("POST", `/api/admin/import${query && `?${query}`}`, file);
 			deckRev.value = out.rev ?? null;
 			deck.value = out.deck;
 			onDone(out.profile);
@@ -555,10 +639,33 @@ function ImportPreview({ file, preview, onDone, onCancel }: { file: unknown; pre
 						</span>
 					))}
 				</span>
-				{(preview.sequences.length > 0 || preview.automations > 0) && (
-					<span class="hint">{t("profiles.also_n_sequences_n_automations", { s: preview.sequences.length, a: preview.automations })}</span>
-				)}
 			</section>
+			{(preview.sequences.length > 0 || preview.automations.length > 0) && (
+				<section>
+					<h4>{t("profiles.automations_and_sequences")}</h4>
+					<ul class="prof-items">
+						{preview.automations.map((a, i) => (
+							<li key={i}>
+								<Icon name={a.sensitive ? "shield" : "bolt"} size={14} />
+								<span>{a.name}</span>
+							</li>
+						))}
+						{preview.sequences.map((name, i) => (
+							<li key={`s${i}`}>
+								<Icon name="play" size={14} />
+								<span>{name}</span>
+							</li>
+						))}
+					</ul>
+					{preview.automations.length > 0 && (
+						<div class="field inline">
+							<span class="label">{t("profiles.turn_on_automations")}</span>
+							<Switch checked={automate} label={t("profiles.turn_on_automations")} onChange={setAutomate} />
+						</div>
+					)}
+					{automate && preview.automations.some((a) => a.sensitive) && <span class="hint warn">{t("profiles.sensitive_wait")}</span>}
+				</section>
+			)}
 			{preview.missing.length > 0 && (
 				<section>
 					<h4>{t("profiles.missing_extensions")}</h4>
@@ -673,7 +780,7 @@ function FromCatalogue({ onDone, onCancel }: { onDone: (id: string) => void; onC
 	);
 }
 
-export function ProfilesBody({ start }: { start?: string }) {
+export function ProfilesBody({ start, onOpen = openInStudio }: { start?: string; onOpen?: Open }) {
 	const items = list();
 	const [current, setCurrent] = useState<string | undefined>(start ?? items[0]?.id);
 	const [incoming, setIncoming] = useState<{ file: unknown; preview: Preview } | null>(null);
@@ -873,7 +980,7 @@ export function ProfilesBody({ start }: { start?: string }) {
 					}}
 				/>
 			) : selected ? (
-				<Detail key={selected.id} {...actionsOf(selected)} />
+				<Detail key={selected.id} {...actionsOf(selected)} onOpen={onOpen} />
 			) : (
 				<div class="ext-detail auto-empty">
 					<span class="es-icon">

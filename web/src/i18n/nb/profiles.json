@@ -24,7 +24,6 @@
 	"profiles.import_name": "Import {name}",
 	"profiles.n_pages_n_items": "{pages} sider, {items} elementer",
 	"profiles.older_deck_file": "eldre filformat",
-	"profiles.also_n_sequences_n_automations": "Også {s}-sekvenser og {a}-automatiseringer. Automatiseringer kommer på pause.",
 	"profiles.missing_extensions": "Manglende utvidelser",
 	"profiles.missing_hint": "Elementer fra disse utvidelsene vises som utilgjengelige før du legger til eller slår på utvidelsen.",
 	"profiles.switched_off_until_you_check": "Avslått til du sjekker dem",
@@ -87,5 +86,10 @@
 	"profiles.nav_own": "Denne profilen har egne innstillinger.",
 	"profiles.nav_follows": "Følger innstillingene under Utseende.",
 	"profiles.move_up": "Flytt opp",
-	"profiles.move_down": "Flytt ned"
+	"profiles.move_down": "Flytt ned",
+	"profiles.automations_and_sequences": "Automatiseringer og sekvenser",
+	"profiles.automations_hint": "De følger med denne profilen når du eksporterer den. Hver automatisering starter fortsatt av seg selv, uansett hvilken profil som vises.",
+	"profiles.add_automation": "Legg til en automatisering eller sekvens",
+	"profiles.turn_on_automations": "Slå på automatiseringene i denne profilen",
+	"profiles.sensitive_wait": "De med sensitive handlinger venter på godkjenningen din."
 }

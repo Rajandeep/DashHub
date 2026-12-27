@@ -228,6 +228,7 @@ function Button({ w, data }: WidgetProps) {
 			: undefined;
 	const button = (
 		<Key
+			class="tile-key"
 			active={active}
 			background={background}
 			style={tint}

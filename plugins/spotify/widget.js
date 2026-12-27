@@ -744,6 +744,7 @@ const source = {
       pick.includes("next") && html`<${NextLine} />`,
     ].filter(Boolean);
   },
+  volume: () => (fallback() ? null : { control: "spotify.volume", level: sp().volume }),
   get panels() {
     return fallback() ? [] : PANELS;
   },

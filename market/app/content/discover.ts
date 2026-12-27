@@ -30,6 +30,7 @@ export const PHONE_QUESTIONS = [
 		a: "discover.yes_with_the_companion_app_choose",
 	},
 	{ q: "discover.does_it_work_on_an_iphone", a: "discover.yes_in_safari_there_is_no" },
+	{ q: "discover.shared_wi_fi", a: "discover.shared_wi_fi_yes" },
 	{ q: "discover.does_my_pc_need_to_be", a: "discover.yes_dashhub_runs_on_your_pc" },
 	{ q: "discover.do_i_need_a_stream_deck", a: "discover.no_dashhub_gives_you_keys_sliders" },
 ] as const;
@@ -90,6 +91,13 @@ export const VERSUS: { topic: string; dashhub: Cell; deck: Cell; macro: Cell; ph
 		macro: yes("versus.free"),
 		phonebox: yes("versus.free"),
 	},
+	{
+		topic: "versus.ways_to_connect",
+		dashhub: yes("versus.connect_dashhub"),
+		deck: part("versus.wi_fi"),
+		macro: yes("versus.wi_fi_or_usb"),
+		phonebox: yes("versus.wi_fi_or_usb"),
+	},
 	{ topic: "versus.google_nest_hub", dashhub: yes("versus.cast_from_your_pc"), deck: no, macro: no, phonebox: no },
 	{ topic: "versus.drives_a_stream_deck", dashhub: yes("versus.included"), deck: yes("versus.yes"), macro: part("versus.with_a_plugin"), phonebox: no },
 	{
@@ -101,7 +109,7 @@ export const VERSUS: { topic: string; dashhub: Cell; deck: Cell; macro: Cell; ph
 	},
 	{
 		topic: "versus.answers_claude_code_and_codex",
-		dashhub: yes("versus.allow_or_deny_with_a_tap"),
+		dashhub: yes("versus.yes"),
 		deck: part("versus.with_a_third_party_plugin"),
 		macro: no,
 		phonebox: yes("versus.yes"),
@@ -113,7 +121,7 @@ export const VERSUS: { topic: string; dashhub: Cell; deck: Cell; macro: Cell; ph
 		macro: part("versus.with_a_plugin"),
 		phonebox: yes("versus.line_by_line"),
 	},
-	{ topic: "versus.extension_store", dashhub: yes("versus.everything_is_free"), deck: part("versus.free_and_paid"), macro: yes("versus.yes"), phonebox: no },
+	{ topic: "versus.extension_store", dashhub: yes("versus.directly_in_the_app"), deck: part("versus.free_and_paid"), macro: yes("versus.yes"), phonebox: no },
 	{
 		topic: "versus.windows_linux_and_macos",
 		dashhub: yes("versus.all_three"),
@@ -198,6 +206,7 @@ export const COMPARISONS: Comparison[] = [
 			{ topic: "versus.price", dashhub: "versus.free_everything_included", other: part("discover.from_59_99_for_the_6") },
 			{ topic: "discover.keys_on_a_phone", dashhub: "discover.as_many_as_you_want", other: part("discover.6_free_up_to_64_with") },
 			{ topic: "discover.old_android_phones", dashhub: "discover.android_5_and_later_2_3", other: part("discover.android_9_and_later") },
+			{ topic: "versus.ways_to_connect", dashhub: "versus.connect_dashhub", other: part("versus.wi_fi") },
 			{ topic: "discover.ipad_laptop_any_browser", dashhub: "versus.yes", other: part("discover.iphone_and_ipad_app_only") },
 			{ topic: "versus.google_nest_hub", dashhub: "discover.yes_cast_from_your_pc", other: no },
 			{ topic: "discover.stream_deck_keys_dials_and_touch", dashhub: "discover.yes_over_usb", other: yes("versus.yes") },
@@ -233,6 +242,7 @@ export const COMPARISONS: Comparison[] = [
 		faq: [
 			{ q: "discover.is_there_a_free_alternative_to", a: "discover.yes_dashhub_is_free_and_open" },
 			{ q: "discover.can_i_use_my_phone_as", a: "discover.yes_install_the_free_dashhub_companion" },
+			{ q: "discover.shared_wi_fi", a: "discover.shared_wi_fi_yes" },
 			{ q: "discover.can_dashhub_control_my_stream_deck", a: "discover.yes_turn_on_the_stream_deck" },
 			{ q: "discover.does_dashhub_work_on_linux", a: "discover.yes_dashhub_runs_on_windows_linux" },
 			{ q: "discover.what_do_real_keys_do_better", a: "discover.you_can_find_them_without_looking" },
@@ -261,6 +271,7 @@ export const COMPARISONS: Comparison[] = [
 		],
 		rows: [
 			{ topic: "common.android_app", dashhub: "versus.free", other: part("discover.8_99_after_a_7_day") },
+			{ topic: "versus.ways_to_connect", dashhub: "versus.connect_dashhub", other: yes("versus.wi_fi_or_usb") },
 			{ topic: "discover.any_browser", dashhub: "versus.yes", other: yes("versus.yes") },
 			{ topic: "versus.google_nest_hub", dashhub: "discover.yes_cast_from_your_pc", other: no },
 			{ topic: "discover.stream_deck_keys", dashhub: "versus.included", other: part("versus.with_a_plugin") },
@@ -300,6 +311,7 @@ export const COMPARISONS: Comparison[] = [
 		faq: [
 			{ q: "discover.is_dashhub_a_good_alternative_to", a: "discover.yes_you_keep_buttons_sliders_widgets" },
 			{ q: "discover.is_the_dashhub_android_app_really", a: "discover.yes_theres_no_trial_and_no" },
+			{ q: "discover.shared_wi_fi", a: "discover.shared_wi_fi_yes" },
 			{ q: "discover.can_i_use_dashhub_on_a", a: "discover.yes_dashhub_casts_your_deck_from" },
 			{ q: "discover.can_dashhub_run_on_a_raspberry", a: "discover.yes_dashhub_server_runs_in_docker" },
 			{ q: "discover.does_it_work_on_an_iphone", a: "discover.yes_in_safari_for_free_open" },
@@ -340,7 +352,8 @@ export const COMPARISONS: Comparison[] = [
 		},
 		rows: [
 			{ topic: "versus.price", dashhub: "versus.free", other: yes("versus.free") },
-			{ topic: "discover.android_app_over_wi_fi_or", dashhub: "versus.yes", other: yes("versus.yes") },
+			{ topic: "common.android_app", dashhub: "versus.yes", other: yes("versus.yes") },
+			{ topic: "versus.ways_to_connect", dashhub: "versus.connect_dashhub", other: yes("versus.wi_fi_or_usb") },
 			{ topic: "discover.iphone_ipad_and_browsers", dashhub: "versus.yes", other: yes("versus.yes") },
 			{ topic: "versus.google_nest_hub", dashhub: "discover.yes_cast_from_your_pc", other: no },
 			{ topic: "discover.stream_deck_keys", dashhub: "discover.yes_over_usb", other: no },
@@ -378,12 +391,14 @@ export const COMPARISONS: Comparison[] = [
 		faq: [
 			{ q: "discover.what_is_the_best_phonebox_alternative", a: "discover.dashhub_does_the_same_job_on" },
 			{ q: "discover.does_dashhub_work_over_usb_like", a: "discover.yes_wi_fi_is_the_quick" },
+			{ q: "discover.shared_wi_fi", a: "discover.shared_wi_fi_yes" },
 			{ q: "discover.can_i_answer_claude_code_from", a: "discover.yes_when_claude_code_codex_github" },
 			{ q: "discover.can_i_keep_phonebox_while_i", a: "discover.yes_theyre_separate_programs_so_you" },
 		],
 		sources: [
 			{ href: "https://github.com/ersinkoc/phonebox", label: "discover.phonebox_readme" },
 			{ href: "https://github.com/ersinkoc/phonebox/blob/main/docs/GUIDE.md", label: "discover.phonebox_guide" },
+			{ href: "https://github.com/ersinkoc/phonebox/blob/main/docs/SETUP.md", label: "discover.phonebox_setup" },
 			{ href: "https://github.com/ersinkoc/phonebox/blob/main/docs/CONTROL-DECK.md", label: "discover.phonebox_control_deck_documentation" },
 			{ href: "https://github.com/ersinkoc/phonebox/blob/main/docs/COMMUNITY-ADDONS.md", label: "discover.phonebox_community_add_ons" },
 		],

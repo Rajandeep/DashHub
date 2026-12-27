@@ -24,7 +24,6 @@
 	"profiles.import_name": "Importar {name}",
 	"profiles.n_pages_n_items": "{pages} páginas, {items} itens",
 	"profiles.older_deck_file": "formato de arquivo antigo",
-	"profiles.also_n_sequences_n_automations": "Também {s} sequências e {a} automações. As automações chegam pausadas.",
 	"profiles.missing_extensions": "Extensões ausentes",
 	"profiles.missing_hint": "Os itens destas extensões aparecem como indisponíveis até você adicionar ou ativar a extensão.",
 	"profiles.switched_off_until_you_check": "Desativados até você conferir",
@@ -87,5 +86,10 @@
 	"profiles.nav_own": "Este perfil tem ajustes próprios.",
 	"profiles.nav_follows": "Segue os ajustes de Aparência.",
 	"profiles.move_up": "Mover para cima",
-	"profiles.move_down": "Mover para baixo"
+	"profiles.move_down": "Mover para baixo",
+	"profiles.automations_and_sequences": "Automações e sequências",
+	"profiles.automations_hint": "Elas vão junto quando você exporta este perfil. Cada automação continua iniciando sozinha, qualquer que seja o perfil na tela.",
+	"profiles.add_automation": "Adicionar uma automação ou sequência",
+	"profiles.turn_on_automations": "Ativar as automações deste perfil",
+	"profiles.sensitive_wait": "As que têm ações sensíveis aguardam a sua aprovação."
 }

@@ -26,6 +26,8 @@ export type Look = Nav & {
 	/** The page has no background: whatever is behind DashHub shows, such as the scene of a stream. */
 	clear?: true;
 	keys?: "badge";
+	/** The accent keeps its own lightness, where it is otherwise held dark under light text. */
+	vivid?: true;
 	/** The colours are worn exactly as they are, even where they make the screens hard to read. */
 	exact?: true;
 	css?: string;
@@ -150,6 +152,7 @@ export function readLook(raw: unknown): Look | string {
 	if (SIDES.includes(v.dotsAt as Side)) look.dotsAt = v.dotsAt as Side;
 	if (v.swipe === "x" || v.swipe === "y") look.swipe = v.swipe;
 	if (v.keys === "badge") look.keys = "badge";
+	if (v.vivid === true) look.vivid = true;
 	if (v.exact === true) look.exact = true;
 	if (v.clear === true) look.clear = true;
 	const css = typeof v.css === "string" ? themeCss(v.css) : "";
@@ -269,7 +272,7 @@ export function lookSheet(look: Look | undefined, day = false, desk?: boolean) {
 		const p = worn(look, mode, editor);
 		const page = look.clear && !editor ? { "--page": "transparent" } : undefined;
 		if (!p) return page ? block(selectors.join(","), page) : "";
-		return block(selectors.map((s) => s + (isPale(p) ? "[data-light]" : "")).join(","), { ...tokens(p), ...page, ...(look.exact && !editor ? {} : accentRoom(p)) });
+		return block(selectors.map((s) => s + (isPale(p) ? "[data-light]" : "")).join(","), { ...tokens(p), ...page, ...((look.exact || look.vivid) && !editor ? {} : accentRoom(p)) });
 	};
 	const font = fontOf(look);
 	const knobs: Record<string, string | number> = {

@@ -27,6 +27,14 @@
     <string name="settings_first">先に表示設定を調整する</string>
     <string name="scan_qr">コードをスキャン</string>
     <string name="enter_address">リンクまたはアドレスを入力</string>
+    <string name="bluetooth_use">Bluetooth で接続</string>
+    <string name="bluetooth_fallback">ネットワークが使えないときは Bluetooth</string>
+    <string name="bluetooth_fallback_hint">デバイスどうしがつながらない Wi-Fi では、ダッシュボードが自動で Bluetooth に切り替わります。PC から数メートル以内で使ってください。</string>
+    <string name="pair_bluetooth">このデバイスと PC を、Wi-Fi を使わずに Bluetooth でつなぎます。Bluetooth 設定で許可する操作はありません。</string>
+    <string name="pair_bluetooth_error">PC が Bluetooth で応答しませんでした。このデバイスと PC の Bluetooth をオンにしたまま、数メートル以内にいてください。それでも失敗する場合は、PC の Bluetooth 設定からこのデバイスを、このデバイスの設定から PC を削除し、新しいコードをスキャンしてください。</string>
+    <string name="bluetooth_settings">Bluetooth 設定を開く</string>
+    <string name="bluetooth_stuck">Bluetooth でも DashHub に接続できません。PC の電源が入っていて、近くにあることを確認してください。問題がなければ、PC の Bluetooth 設定からこのデバイスを、このデバイスの設定から PC を削除してください。その後、自動で再接続します。</string>
+    <string name="status_bluetooth">Bluetooth で PC と連携しています</string>
     <string name="usb_question">ケーブルで接続しますか？</string>
     <string name="pairing_progress">ペアリング中…</string>
     <string name="pair_code_error">このコードは期限切れか、すでに使用されています。DashHub で新しいコードを表示して、もう一度スキャンしてください。</string>

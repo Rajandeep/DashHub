@@ -293,7 +293,7 @@ IMPORT_BYTES = 200_000_000
 async def _import_body(req):
     try:
         return await req.clone(client_max_size=IMPORT_BYTES).json()
-    except ValueError:
+    except (ValueError, RecursionError):
         raise web.HTTPBadRequest(text=i18n.t("core.this_file_isnt_a_dashhub_profile")) from None
 
 
@@ -336,7 +336,7 @@ async def import_profile(req):
     body = await _import_body(req)
     try:
         await _import_photos(host, body, bool(remote))
-        pid = profiles.apply(cfg, body, host)
+        pid = profiles.apply(cfg, body, host, req.query.get("automations") == "1")
         if remote:
             rev = await host.mirror.save(cfg)
         else:

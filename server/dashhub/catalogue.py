@@ -2,6 +2,7 @@ import copy
 import re
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from . import deck, i18n, logic, starters, tiles
 from .focus import app_name
@@ -257,6 +258,10 @@ DAY_PAGES = (
     kit_page("my_apps", "core.tpl_my_apps", "core.tpl_my_apps_hint", "app", lambda k: k.my_apps()),
     # At most six large tiles each: the pages of the simple profiles.
     kit_page("calm_home", "core.tpl_calm_home", "core.tpl_calm_home_hint", "home", lambda k: k.calm_home()),
+    kit_page("calm_apps", "core.tpl_my_apps", "core.tpl_my_apps_hint", "app", lambda k: k.calm_apps()),
+    kit_page("calm_day", "core.tpl_calm_day", "core.tpl_calm_day_hint", "calendar", lambda k: k.calm_day()),
+    kit_page("calm_agents", "core.tpl_agents", "core.tpl_calm_agents_hint", "bot", lambda k: k.calm_agents(), primary="agents"),
+    kit_page("calm_controls", "core.tpl_calm_controls", "core.tpl_calm_controls_hint", "sliders", lambda k: k.calm_controls()),
     kit_page("calm_music", "core.tpl_calm_music", "core.tpl_calm_music_hint", "music", lambda k: k.calm_music()),
     Template("calm_lyrics", "core.tpl_calm_lyrics", "core.tpl_calm_lyrics_hint", "type", (
         tile("media.lyrics", 0, 0, 16, 8, style="fill", textSize="xl"), music(0, 8, 16, 2, "bar"))),
@@ -1318,6 +1323,7 @@ class Pack:
     extra: dict = None  # what else opens the profile by itself: trigger, when, hold, from, to
     minimal: bool = False  # a few large tiles, and the bar out of the way
     games: tuple = ()  # how the names of games in a launcher start, when they point to it too
+    autos: tuple = ()  # ids of web/src/edit/templates.ts that the editor adds with the profile
 
 
 def program(id, name, icon, pages, more, apps, opens="core.pack_program_hint", front=None, games=()):
@@ -1359,44 +1365,57 @@ RACING_GAMES = ("f1 23", "f1 24", "f1 25", "forza", "assetto corsa", "iracing", 
 
 PACKS = (
     Pack("everyday", "core.pack_everyday", "core.pack_everyday_hint", "home", ("home", "sound", "pc_controls"),
-         ("morning", "at_a_glance", "weather", "agenda", "music", "radio", "news", "laptop", "screen_time", "big_clock", "nightstand", "browser", "my_apps")),
-    Pack("calm", "core.pack_calm", "core.pack_calm_hint", "home", ("calm_home", "calm_music"),
-         ("my_apps", "calm_lyrics", "calm_focus", "calm_play", "weather", "big_clock"), minimal=True),
+         ("morning", "at_a_glance", "weather", "agenda", "music", "radio", "news", "laptop", "screen_time", "big_clock", "nightstand", "browser", "my_apps"),
+         autos=("lockpause", "remindpc", "lowbatt")),
+    Pack("calm", "core.pack_calm", "core.pack_calm_hint", "home", ("calm_home", "calm_apps", "calm_music", "calm_day", "calm_agents", "calm_controls"),
+         ("calm_lyrics", "calm_focus", "calm_play", "weather", "big_clock"), minimal=True,
+         autos=("lockpause", "timerdone", "lowbatt")),
     Pack("calm_music", "core.pack_calm_music", "core.pack_calm_music_hint", "music", ("calm_music", "calm_lyrics"),
          ("spotify_library", "radio", "multiroom", "big_clock"), minimal=True),
-    Pack("calm_focus", "core.pack_calm_focus", "core.pack_calm_focus_hint", "leaf", ("calm_focus", "calm_home"), ("agenda", "tasks", "habits"), minimal=True),
-    Pack("calm_play", "core.pack_calm_play", "core.pack_calm_play_hint", "gamepad", ("calm_play", "calm_music"), ("game_library", "party", "clips"), minimal=True),
+    Pack("calm_focus", "core.pack_calm_focus", "core.pack_calm_focus_hint", "leaf", ("calm_focus", "calm_home"), ("agenda", "tasks", "habits"), minimal=True,
+         autos=("focusquiet", "pomodoro", "focus", "focusend")),
+    Pack("calm_play", "core.pack_calm_play", "core.pack_calm_play_hint", "gamepad", ("calm_play", "calm_music"), ("game_library", "party", "clips"), minimal=True,
+         autos=("gamemode", "gameover", "batterydesk")),
     # Steam only points to it. A shop window in front is not a game that runs.
     Pack("gamer", "core.pack_gamer", "core.pack_gamer_hint", "gamepad", ("game_hud", "game_library", "discord_voice"),
          ("match", "clips", "performance", "gaming_stats", "what_to_play", "party", "game_server", "mixer", "sound"),
-         ("games", "steam"), starters.LAUNCHERS, opens="core.pack_gamer_opens", extra=while_true("games.playing", 30), games=("",)),
+         ("games", "steam"), starters.LAUNCHERS, opens="core.pack_gamer_opens", extra=while_true("games.playing", 30), games=("",),
+         autos=("gamemode", "gameover", "batterydesk")),
     Pack("discord", "core.discord", "core.pack_discord_hint", "discord", ("discord_voice", "party", "discord_chat"),
-         ("discord_call", "soundboard", "mod_desk", "stream_voice", "sound", "clips"), ("discord",), starters.DISCORD),
+         ("discord_call", "soundboard", "mod_desk", "stream_voice", "sound", "clips"), ("discord",), starters.DISCORD,
+         autos=("call",)),
     Pack("streamer", "core.pack_streamer", "core.pack_streamer_hint", "broadcast", ("obs_live", "stream_chat", "stream_standby", "stream_mod"),
          ("stream_solo", "stream_voice", "stream_stats", "multistream", "youtube_live", "kick_live", "streamlabs_live", "program", "lights"),
          ("obs", "streamlabs", "twitch", "youtube", "streamerbot", "kick"), (*starters.OBS, *starters.STREAMLABS), True,
-         opens="core.pack_program_hint", front=("OBS", "Streamlabs")),
+         opens="core.pack_program_hint", front=("OBS", "Streamlabs"),
+         autos=("golive", "endlive", "norecord", "livemic", "brb", "back")),
     Pack("racing", "core.pack_racing", "core.pack_racing_hint", "steering", ("racing", "hot_lap", "endurance", "discord_voice"),
          ("formula", "iracing", "pit_wall", "cruise", "game_hud", "performance"), ("simracing",), RACING, True,
          opens="core.pack_program_hint", front=("F1", "Forza", "iRacing", "Assetto Corsa"), games=RACING_GAMES),
     Pack("office", "core.pack_office", "core.pack_office_hint", "send", ("meetings", "agenda", "tasks"),
          ("inbox", "team", "time_zones", "focus", "at_a_glance", "screen_time", "morning", "news"), ("todoist", "calendar", "mail", "slack", "trello"),
-         OFFICE, True, opens="core.pack_program_hint", front=("Word", "Excel", "PowerPoint", "Outlook")),
+         OFFICE, True, opens="core.pack_program_hint", front=("Word", "Excel", "PowerPoint", "Outlook"),
+         autos=("meetsoon", "presentation", "presentationoff")),
     Pack("calls", "core.pack_calls", "core.pack_calls_hint", "video", ("meetings", "present"), ("agenda", "inbox", "sound", "time_zones"), ("meetings",),
          ("zoom.exe", "zoom workplace", "ms-teams.exe", "teams.exe", "microsoft teams.app"),
-         opens="core.pack_calls_opens", extra=while_true("meetings.in_call", 5)),
+         opens="core.pack_calls_opens", extra=while_true("meetings.in_call", 5),
+         autos=("meetsoon", "presentation", "presentationoff")),
     Pack("student", "core.pack_student", "core.pack_student_hint", "note", ("study", "habits", "screen_time"),
-         ("agenda", "tasks", "focus", "music", "nightstand"), ("calendar", "activity"), ("anki.exe", "anki.app", "obsidian.exe", "obsidian.app")),
+         ("agenda", "tasks", "focus", "music", "nightstand"), ("calendar", "activity"), ("anki.exe", "anki.app", "obsidian.exe", "obsidian.app"),
+         autos=("focusquiet", "pomodoro")),
     Pack("developer", "core.pack_developer", "core.pack_developer_hint", "terminal", ("dev_desk", "agents", "github"),
          ("incident", "gitlab", "linear", "jira", "coding_stats", "deep_work", "services", "servers", "inbox", "music"),
          ("github", "gitlab", "linear", "jira"), EDITORS, True,
-         opens="core.pack_program_hint", front=("VS Code", "Cursor", "Visual Studio", "IntelliJ IDEA")),
+         opens="core.pack_program_hint", front=("VS Code", "Cursor", "Visual Studio", "IntelliJ IDEA"),
+         autos=("cifail", "cifixed", "agentwait", "agentdone")),
     Pack("media", "core.pack_media", "core.pack_media_hint", "film", ("music", "cinema", "lyrics"),
          ("spotify", "spotify_library", "radio", "multiroom", "house_party", "downloads", "living_room", "universal_remote", "bluetooth_input", "mixer"),
          ("spotify", "jellyfin", "arr", "torrents"), PLAYERS, True,
-         opens="core.pack_program_hint", front=("Spotify", "Apple Music", "Deezer", "VLC")),
+         opens="core.pack_program_hint", front=("Spotify", "Apple Music", "Deezer", "VLC"),
+         autos=("like", "moviedim", "movieend")),
     Pack("smart_home", "core.pack_smart_home", "core.pack_smart_home_hint", "sofa", ("home_overview", "rooms", "climate"),
-         ("lights", "led_strips", "security", "living_room", "universal_remote", "google_home", "multiroom", "family", "weather"), ("homeassistant", "googlehome", "hue", "wled")),
+         ("lights", "led_strips", "security", "living_room", "universal_remote", "google_home", "multiroom", "family", "weather"), ("homeassistant", "googlehome", "hue", "wled"),
+         autos=("lightsleft", "alloff")),
     Pack("creator", "core.pack_creator", "core.pack_creator_hint", "record", ("record_studio", "capture", "prompter"),
          ("program", "youtube_live", "lights", "clips", "performance", "music"), ("obs", "youtube"), starters.OBS),
     Pack("podcast", "core.pack_podcast", "core.pack_podcast_hint", "mic-wave", ("podcast", "discord_voice", "sound"),
@@ -1409,17 +1428,21 @@ PACKS = (
          ("clips", "performance", "music", "gaming_stats"),
          games=("baldur s gate", "the witcher", "elden ring", "cyberpunk", "the elder scrolls", "diablo", "path of exile", "final fantasy", "world of warcraft")),
     Pack("focus", "core.pack_focus", "core.pack_focus_hint", "leaf", ("focus", "habits", "wind_down"),
-         ("screen_time", "study", "deep_work", "tasks", "music"), ("activity",)),
+         ("screen_time", "study", "deep_work", "tasks", "music"), ("activity",),
+         autos=("focusquiet", "pomodoro", "focus", "focusend")),
     Pack("minimal", "core.pack_minimal", "core.pack_minimal_hint", "moon", ("nightstand", "wind_down"), ("big_clock", "weather", "morning", "radio"),
-         opens="core.pack_minimal_opens", extra={"trigger": "hours", "from": "21:00", "to": "07:00"}),
+         opens="core.pack_minimal_opens", extra={"trigger": "hours", "from": "21:00", "to": "07:00"},
+         autos=("winddown",)),
     Pack("family", "core.tpl_family", "core.pack_family_hint", "group", ("family", "kitchen", "weather"),
          ("agenda", "radio", "multiroom", "home_overview", "habits", "big_clock")),
     Pack("kitchen", "core.tpl_kitchen", "core.pack_kitchen_hint", "fire", ("kitchen", "radio", "weather"), ("music", "multiroom", "family")),
     Pack("homelab", "core.pack_homelab", "core.pack_homelab_hint", "devices", ("services", "servers", "network"),
-         ("incident", "grafana_wall", "nas", "performance", "downloads", "security", "game_server"), ("websites", "network", "nas", "docker", "proxmox"), ("docker desktop.exe", "docker desktop.app")),
+         ("incident", "grafana_wall", "nas", "performance", "downloads", "security", "game_server"), ("websites", "network", "nas", "docker", "proxmox"), ("docker desktop.exe", "docker desktop.app"),
+         autos=("sitedown", "grafanafire")),
     Pack("maker", "core.pack_maker", "core.pack_maker_hint", "layers", ("printer", "workbench"),
          ("focus", "security", "radio", "pc_controls", "weather"), ("printers",), starters.SLICERS, True,
-         opens="core.pack_program_hint", front=("Bambu Studio", "OrcaSlicer", "PrusaSlicer", "Cura")),
+         opens="core.pack_program_hint", front=("Bambu Studio", "OrcaSlicer", "PrusaSlicer", "Cura"),
+         autos=("printdone",)),
     program("photoshop", "Photoshop", "palette", ("photoshop", "performance"), ("music", "focus", "pc_controls"), PHOTOSHOP),
     program("premiere", "Premiere Pro", "film", ("premiere", "performance"), ("after_effects", "sound", "focus"), PREMIERE),
     program("vscode", "VS Code", "terminal", ("vscode", "deep_work"), ("agents", "github", "incident"), VSCODE),
@@ -1448,10 +1471,16 @@ PACK_BY_ID = {p.id: p for p in PACKS}
 HOMES = (("homeassistant", ("home_overview", "rooms", "climate")), ("googlehome", ("google_home", "lights")), ("hue", ("lights",)), ("wled", ("led_strips", "lights")))
 
 
+def codes():
+    """Whether a coding agent left its folder on this PC."""
+    return any((Path.home() / folder).is_dir() for folder in (".claude", ".codex", ".gemini", ".config/opencode"))
+
+
 def first_pages(pack, ctx):
     """The pages picked from the start in a profile. A smart home shows those the user has the devices for, and the apps picked in the first setup go along."""
     ready = [t for pid, pages in HOMES if pid in ctx.ready for t in pages] if pack.id == "smart_home" else ()
-    return [*(t for t in list(dict.fromkeys(ready))[:4] or pack.pages if offered(BY_ID[t], ctx)), *(["my_apps"] if ctx.chosen and not pack.program else [])]
+    return [*(t for t in list(dict.fromkeys(ready))[:4] or pack.pages if offered(BY_ID[t], ctx) and (t != "calm_agents" or codes())),
+            *(["my_apps"] if ctx.chosen and not pack.program and "calm_apps" not in pack.pages else [])]
 
 
 def watched(pack):
@@ -1797,6 +1826,7 @@ def catalogue(ctx, detected=frozenset(), games=()):
     for pack in PACKS:
         out["profiles"].append({
             "id": pack.id, "name": ctx.label(pack.name), "description": ctx.label(pack.hint), "icon": pack.icon,
+            **({"autos": list(pack.autos)} if pack.autos else {}),
             **({"program": True} if pack.program else {}), **({"minimal": True} if pack.minimal else {}),
             **({"opens": {"text": i18n.t(pack.opens, name="{name}"), "names": [i18n.t(n) for n in pack.front]}} if pack.opens else {}),
             "pages": (first := first_pages(pack, ctx)), "more": [t for t in (*pack.pages, *pack.more) if t in ids and t not in first],

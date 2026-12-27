@@ -31,13 +31,13 @@ internal object CompanionClient {
     }
 
     /** The status of the PC's ping, 0 when it cannot be reached. */
-    fun ping(address: URI, cookie: String? = null): Int = runCatching {
+    fun ping(address: URI, cookie: String? = null, timeout: Int = 1800): Int = runCatching {
         val conn = URL(address.resolve("/api/ping").toString()).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "HEAD"
             conn.instanceFollowRedirects = false
-            conn.connectTimeout = 1800
-            conn.readTimeout = 1800
+            conn.connectTimeout = timeout
+            conn.readTimeout = timeout
             conn.useCaches = false
             if (cookie != null) conn.setRequestProperty("Cookie", cookie)
             conn.responseCode
@@ -92,7 +92,8 @@ internal object CompanionClient {
             connection.requestMethod = "POST"
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 2400
-            connection.readTimeout = timeout
+            // Over Bluetooth an answer may wait behind a picture on its way.
+            connection.readTimeout = if (BluetoothTunnel.leads(origin)) timeout + 6_000 else timeout
             connection.doOutput = true
             connection.useCaches = false
             connection.setRequestProperty("Content-Type", "application/json")

@@ -13,6 +13,7 @@ const DESCRIPTION = "docs-iphone-ipad.description";
 
 const CONTENTS: [string, string][] = [
 	["connect", "docs-iphone-ipad.connect"],
+	["direct", "docs-iphone-ipad.direct"],
 	["home-screen", "docs-iphone-ipad.home_screen"],
 	["awake", "docs-iphone-ipad.awake"],
 	["models", "docs-iphone-ipad.models"],
@@ -73,6 +74,14 @@ export default function IphoneIpadGuide() {
 			</ol>
 			<p>{rich("docs-iphone-ipad.first_setup", [<strong key={0} />])}</p>
 
+			<h2 id="direct">{t("docs-iphone-ipad.direct")}</h2>
+			<p>{t("docs-iphone-ipad.direct_why")}</p>
+			<ul>
+				<li>{rich("docs-iphone-ipad.direct_pc", [<Link key={0} to="/docs/connect#pc-hotspot" />])}</li>
+				<li>{rich("docs-iphone-ipad.direct_phone", [<Link key={0} to="/docs/connect#phone-hotspot" />])}</li>
+			</ul>
+			<p>{t("docs-iphone-ipad.direct_no_bt")}</p>
+
 			<h2 id="home-screen">{t("docs-iphone-ipad.home_screen")}</h2>
 			<p>{rich("docs-iphone-ipad.home_screen_text", [<strong key={0} />, <strong key={1} />])}</p>
 
@@ -88,7 +97,7 @@ export default function IphoneIpadGuide() {
 
 			<h2 id="troubleshoot">{t("docs-iphone-ipad.troubleshooting")}</h2>
 			<ul>
-				<li>{rich("docs-iphone-ipad.no_load", [<strong key={0} />, <strong key={1} />])}</li>
+				<li>{rich("docs-iphone-ipad.no_load", [<strong key={0} />, <strong key={1} />, <a key={2} href="#direct" />])}</li>
 				<li>{rich("docs-iphone-ipad.asks_again", [<strong key={0} />, <strong key={1} />, <strong key={2} />])}</li>
 				<li>{rich("docs-iphone-ipad.no_taps", [<strong key={0} />, <strong key={1} />])}</li>
 				<li>{rich("docs-iphone-ipad.cable", [<strong key={0} />])}</li>

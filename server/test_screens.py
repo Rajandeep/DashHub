@@ -27,12 +27,13 @@ from dashhub import themes  # noqa: E402
 assert len(themes.BUILTIN) >= 4 and all(t["dashhub_theme"] == 1 and t["dark"] and t["light"] for t in themes.BUILTIN)
 mine = {"dashhub_theme": 1, "id": "arcade-night-432197", "name": "Arcade", "accent": "#ff3366"}
 published = []
-flow.host = SimpleNamespace(deck={"themes": [mine, {"id": "ink", "name": "Fake ink"}, "junk"]}, set_state=lambda k, v: published.append((k, v)))
+flow.host = SimpleNamespace(deck={"themes": [mine, {"id": "dashhub-ocean", "name": "Fake ocean"}, "junk"]}, set_state=lambda k, v: published.append((k, v)))
 flow.theme("arcade-night-432197")
-flow.theme("ink")
+flow.theme("dashhub-ocean")
 flow.theme("usual")
-assert published == [("flow_theme", mine), ("flow_theme", themes.find({}, "ink")), ("flow_theme", None)], published
-assert published[1][1]["name"] == "Ink", "a saved theme never shadows a built-in one"
+assert published == [("flow_theme", mine), ("flow_theme", themes.find({}, "dashhub-ocean")), ("flow_theme", None)], published
+assert published[1][1]["name"] == "Ocean", "a saved theme never shadows a built-in one"
+assert themes.find({}, "ink")["name"] == "Ink" and "ink" not in {t["id"] for t in themes.every({})}, "a removed theme still works in an automation"
 try:
     flow.theme("gone-theme-918273")
     raise AssertionError("a missing theme is refused")

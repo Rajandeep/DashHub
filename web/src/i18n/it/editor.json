@@ -42,6 +42,10 @@
   "editor.columns": "Colonne",
   "editor.rows": "Righe",
   "editor.how_many_buttons_fit_across_and": "Quanti pulsanti ci stanno in larghezza e in altezza. Meno pulsanti significa pulsanti più grandi.",
+  "editor.page_scrolls": "Fai scorrere questa pagina",
+  "editor.page_scrolls_off": "Tutte le righe stanno nello schermo, anche se ne aggiungi.",
+  "editor.page_scrolls_on": "Le prime righe riempiono lo schermo. Scorri per vedere le altre.",
+  "editor.rows_at_once": "Righe sullo schermo",
   "editor.move_left": "Sposta a sinistra",
   "editor.move_right": "Sposta a destra",
   "editor.confirm": "Conferma",
@@ -692,7 +696,7 @@
   "editor.layout_taken": "{name} ora usa le disposizioni di {from}.",
   "editor.layout_take_none": "Nessuna di queste disposizioni è adatta a {name}.",
   "editor.layout_unlisted": "Non è più tra i tuoi schermi",
-  "editor.layout_phone": "{name} impila gli elementi da solo. Spostane uno per organizzare questa pagina solo lì.",
+  "editor.layout_phone": "{name} adatta da solo questa pagina al suo schermo. Sposta un elemento per disporla solo per questo schermo.",
   "editor.layout_sync": "Sincronizza",
   "editor.layout_sync_hint": "Torna alle posizioni e alle dimensioni di tutti gli schermi",
   "editor.layout_synced": "Questa pagina segue di nuovo tutti gli schermi.",
@@ -796,5 +800,6 @@
   "editor.ai_open": "Apri un file",
   "editor.ai_no_code": "In questo testo non c'è codice. Copia tutto il blocco di codice scritto dalla tua IA.",
   "editor.ai_cut": "Questo codice è tagliato o contiene un errore. Chiedi alla tua IA di inviarlo di nuovo per intero.",
-  "editor.ai_not_loaded": "Non è stato possibile caricare il prompt. Ricarica la pagina e riprova."
+  "editor.ai_not_loaded": "Non è stato possibile caricare il prompt. Ricarica la pagina e riprova.",
+  "editor.catalogue_autos": "Attiva le sue automazioni"
 }

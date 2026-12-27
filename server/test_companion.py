@@ -72,7 +72,7 @@ async def run(path):
                 assert res.status == 403
             async with client.post(normal + "/api/admin/companion/pair") as res:
                 data = await res.json()
-            assert data["expires"] == 1120
+            assert data["expires"] == 1120 and data["left"] == 120
             key = data["url"].split("companion_pair=")[1]
             async with client.get(normal + "/api/admin/companion/qr") as res:
                 assert res.status == 200 and "<svg" in await res.text()
@@ -88,7 +88,8 @@ async def run(path):
             async with client.post(url, headers=lan, json=payload) as res:
                 assert res.status == 403, "the used pairing ticket must not work twice"
             async with client.get(normal + "/api/test", headers=lan) as res:
-                assert await res.json() == {"role": "view", "commands": True}
+                assert await res.json() == {"role": "control", "commands": True}, "a phone paired with a code controls the PC from the start"
+            service.patch(paired["id"], None, {"can": "view"})
             for endpoint in ("/api/test", "/api/admin/companion/pair"):
                 async with client.post(normal + endpoint, headers=lan) as res:
                     assert res.status == 403

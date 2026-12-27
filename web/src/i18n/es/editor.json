@@ -42,6 +42,10 @@
   "editor.columns": "Columnas",
   "editor.rows": "Filas",
   "editor.how_many_buttons_fit_across_and": "Cuántos botones caben a lo ancho y a lo alto. Menos botones significa botones más grandes.",
+  "editor.page_scrolls": "Permitir desplazar esta página",
+  "editor.page_scrolls_off": "Todas las filas caben en la pantalla, incluso si añades más.",
+  "editor.page_scrolls_on": "Las primeras filas llenan la pantalla. Desliza para ver las demás.",
+  "editor.rows_at_once": "Filas en pantalla",
   "editor.move_left": "Mover a la izquierda",
   "editor.move_right": "Mover a la derecha",
   "editor.confirm": "Confirmar",
@@ -692,7 +696,7 @@
   "editor.layout_taken": "{name} usa ahora las disposiciones de {from}.",
   "editor.layout_take_none": "Ninguna de esas disposiciones encaja en {name}.",
   "editor.layout_unlisted": "Ya no está entre tus pantallas",
-  "editor.layout_phone": "{name} apila los elementos automáticamente. Mueve uno para organizar esta página solo ahí.",
+  "editor.layout_phone": "{name} ajusta esta página a su pantalla por sí solo. Mueve un elemento para colocarla solo en esta pantalla.",
   "editor.layout_sync": "Sincronizar",
   "editor.layout_sync_hint": "Volver a las posiciones y los tamaños de todas las pantallas",
   "editor.layout_synced": "Esta página vuelve a seguir a todas las pantallas.",
@@ -796,5 +800,6 @@
   "editor.ai_open": "Abrir un archivo",
   "editor.ai_no_code": "No hay código en este texto. Copia todo el bloque de código que escribió tu IA.",
   "editor.ai_cut": "Este código está cortado o tiene un error. Pide a tu IA que lo envíe otra vez completo.",
-  "editor.ai_not_loaded": "No se pudo cargar el prompt. Recarga la página e inténtalo de nuevo."
+  "editor.ai_not_loaded": "No se pudo cargar el prompt. Recarga la página e inténtalo de nuevo.",
+  "editor.catalogue_autos": "Activar sus automatizaciones"
 }

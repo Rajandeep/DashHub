@@ -1,6 +1,7 @@
 import argparse
 import json
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
@@ -68,7 +69,7 @@ def smoke(page, base, *, capture):
     image.wait_for()
     image.evaluate("el => el.decode()")
     assert links and "companion_pair" not in image.get_attribute("src")
-    assert pairing.get_by_text("Expires in", exact=False).is_visible()
+    assert pairing.get_by_text("New code in", exact=False).is_visible()
     if capture:
         pairing.screenshot(path=capture / "companion-pair.png")
     page.keyboard.press("Escape")
@@ -209,10 +210,13 @@ def smoke(page, base, *, capture):
     assert page.request.put(f"{base}/api/admin/settings", data={"clients": []}).ok
     page.get_by_role("tab", name="Devices", exact=True).click()
     panel.get_by_role("button", name="Settings for Kitchen Panel", exact=True).click()
-    ip_settings.get_by_role("radio", name="Display and control", exact=True).click()
-    ip_settings.get_by_role("button", name="Save", exact=True).click()
-    ip_settings.wait_for(state="hidden")
-    assert page.request.get(f"{base}/api/manifest", headers=PHONE_HEADERS).json()["access"] == "control"
+    for choice, access in (("Display only", "view"), ("Display and control", "control")):
+        ip_settings.get_by_role("radio", name=choice, exact=True).click()
+        ip_settings.get_by_role("button", name="Save", exact=True).click()
+        ip_settings.wait_for(state="hidden")
+        assert page.request.get(f"{base}/api/manifest", headers=PHONE_HEADERS).json()["access"] == access
+        if access == "view":
+            panel.get_by_role("button", name="Manage Kitchen Panel").click()
     assert page.request.get(f"{base}/api/admin/settings").json()["settings"]["clients"] == []
 
     page.get_by_role("tab", name="Companion Apps", exact=True).click()
@@ -265,6 +269,9 @@ def usb_guide(page, base):
     page.goto(f"{base}/setup")
     page.locator(".su-skipall").click()
     page.locator(".su-devices .su-key").first.click()
+    page.locator(".ways button").first.wait_for()
+    assert page.locator(".ways button strong").all_inner_texts() == ["With the app", "In the browser", "Direct connection", "With a USB cable", "Old device"]
+    assert page.locator(".ways button").first.get_attribute("aria-pressed") == "true", "Android starts with the app"
     page.get_by_role("button", name="With a USB cable").click()
     now = page.locator(".path-step.now")
     now.get_by_text("Get this PC ready").wait_for()
@@ -288,10 +295,75 @@ def usb_guide(page, base):
     page.get_by_text("DashHub is open on Pixel 7.", exact=True).wait_for()
     assert page.locator(".path-step.done").count() == 4
     page.get_by_role("button", name="With the app").click()
-    page.get_by_role("button", name="Yes, it").click()
+    with page.expect_response("**/api/admin/companion/pair") as made:
+        page.get_by_role("button", name="Yes, it").click()
     page.get_by_role("img", name="One-time QR code for DashHub Companion").wait_for()
+    ticket = parse_qs(urlsplit(made.value.json()["url"]).query)["companion_pair"][0]
+    paired = android(base, "/api/companion/pair", {"ticket": ticket, "name": "Desk Phone", "model": "Android test client"})
+    page.get_by_text("Desk Phone is ready. Its taps work on this PC.", exact=True).wait_for()
+    rights = page.get_by_role("group", name="Choose what it can do").get_by_role("button")
+    assert [b.get_attribute("aria-pressed") for b in rights.all()] == ["true", "false"], "a new phone controls the PC from the start"
+    rights.nth(1).click()
+    page.get_by_text("Desk Phone is ready. It shows your pages, and taps do nothing.", exact=True).wait_for()
+    assert page.request.delete(f"{base}/api/admin/companion/{paired['id']}").ok
     assert not errors, errors
     print("Setup: the USB guide follows the tool, the phone and the cable, and the app pairs in the page")
+
+
+def direct_connection(page, base):
+    """No real hotspot nor radio: the PC's answers are played back."""
+    errors, asked = [], []
+    page.set_default_timeout(9_000)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    hotspot = {"on": False, "why": "", "keep": False, "port": 47615, "os": "win32", "ssid": "DESK 1234", "password": "pass-1234", "via": "Ethernet", "clients": 0, "ip": ""}
+    now = {"hotspot": hotspot, "bluetooth": {"on": False, "wanted": False, "why": "", "linked": []}}
+
+    def direct(route):
+        if route.request.method == "GET":
+            return route.fulfill(json=now)
+        body = route.request.post_data_json
+        asked.append(body)
+        if body.get("hotspot"):
+            if len(asked) == 1:
+                return route.fulfill(status=409, json={**now, "error": "no_network"})
+            hotspot.update(on=True, ip="192.168.137.1", clients=1)
+        now["bluetooth"]["on"] = bool(body.get("bluetooth"))
+        route.fulfill(json=now)
+
+    page.route("**/api/admin/direct", direct)
+    codes = []
+
+    def code(route):
+        codes.append(1)
+        if len(codes) == 2:
+            return route.fulfill(status=409, json={"error": "bluetooth"})
+        route.fulfill(json={"url": "http://192.168.1.5/?companion_pair=x&bt=AABBCC001122", "left": 2 if len(codes) == 1 else 100})
+
+    page.route("**/api/admin/companion/pair?*", code)
+    page.goto(f"{base}/setup")
+    page.locator(".su-skipall").click()
+    page.locator(".su-devices .su-key").first.click()
+    page.get_by_role("button", name="Direct connection").click()
+    page.get_by_role("heading", name="This turns your PC into a Wi-Fi hotspot").wait_for()
+    page.get_by_text("A new Wi-Fi network named DESK 1234 appears", exact=False).wait_for()
+    assert not asked, "nothing is turned on before the owner says so"
+    page.get_by_role("button", name="Turn on the hotspot").click()
+    page.get_by_role("alert").get_by_text("only makes a hotspot when this PC is connected", exact=False).wait_for()
+    page.get_by_role("button", name="Try again").click()
+    page.get_by_text("The hotspot is on", exact=True).wait_for()
+    assert page.get_by_role("textbox", name="Password").input_value() == "pass-1234"
+    assert page.get_by_role("textbox", name="Address to open").input_value() == "http://192.168.137.1:47615/"
+    page.get_by_text("open http://192.168.137.1:47615/old-tablet", exact=False).wait_for()
+    page.get_by_role("group", name="How to connect them directly").get_by_role("button", name="Bluetooth").click()
+    page.get_by_role("button", name="Turn on the Bluetooth connection").click()
+    page.get_by_text("remove the phone", exact=False).wait_for()
+    with page.expect_request("**/api/admin/companion/pair?way=bluetooth"):
+        page.get_by_role("button", name="Yes, it").click()
+    page.get_by_role("alert").get_by_text("DashHub will try again in a moment", exact=False).wait_for()
+    page.get_by_text("New code in 1:", exact=False).wait_for()
+    assert len(codes) == 3, "a code that ends, or that cannot be made, is replaced with nobody asking"
+    assert asked == [{"hotspot": True}, {"hotspot": True}, {"bluetooth": True}] and not errors, (asked, errors)
+    print("Setup: the direct connection says what it does, then guides through the hotspot and Bluetooth")
 
 
 def main():
@@ -310,6 +382,7 @@ def main():
                 try:
                     page = browser.new_page(viewport={"width": 1380, "height": 900}, reduced_motion="reduce")
                     usb_guide(browser.new_page(viewport={"width": 1380, "height": 900}, reduced_motion="reduce"), f"http://127.0.0.1:{port}")
+                    direct_connection(browser.new_page(viewport={"width": 1380, "height": 900}, reduced_motion="reduce"), f"http://127.0.0.1:{port}")
                     smoke(page, f"http://127.0.0.1:{port}", capture=args.capture)
                 finally:
                     browser.close()

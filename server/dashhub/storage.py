@@ -19,6 +19,8 @@ def _authorize(action, arg1, arg2, db, source):
 
 
 def _connect(path):
+    path.touch(mode=0o600)  # it may hold sign-ins
+    path.chmod(0o600)
     db = sqlite3.connect(path, isolation_level=None)
     try:
         db.execute("PRAGMA journal_mode=WAL")

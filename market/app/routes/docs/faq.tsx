@@ -128,6 +128,19 @@ export const GROUPS: Group[] = [
 				also: "docs-faq.companion_apk_usb_cable_wired_adb",
 			},
 			{
+				id: "no-wifi",
+				q: "docs-faq.no_wifi",
+				a: "docs-faq.no_wifi_yes",
+				more: ["docs-faq.no_wifi_limits"],
+				also: "docs-faq.no_wifi_also",
+			},
+			{
+				id: "bluetooth",
+				q: "docs-faq.bluetooth",
+				a: "docs-faq.bluetooth_yes",
+				more: ["docs-faq.bluetooth_slow", "docs-faq.bluetooth_switch"],
+			},
+			{
 				id: "without-nest",
 				q: "docs-faq.can_i_use_dashhub_without_a",
 				a: "docs-faq.yes_an_old_phone_a_tablet",
@@ -422,6 +435,20 @@ export const GROUPS: Group[] = [
 				a: "docs-faq.allow_it_on_the_pc_its",
 				more: ["docs-faq.if_it_worked_before_its_address"],
 				also: "docs-faq.access_denied_blocked_doesnt_have_access",
+			},
+			{
+				id: "same-wifi",
+				q: "docs-faq.same_wifi",
+				a: "docs-faq.same_wifi_why",
+				more: ["docs-faq.same_wifi_more", "docs-faq.same_wifi_firewall"],
+				also: "docs-faq.same_wifi_also",
+			},
+			{
+				id: "bluetooth-no-answer",
+				q: "docs-faq.bluetooth_no_answer",
+				a: "docs-faq.bluetooth_unpair",
+				more: ["docs-faq.bluetooth_unpair_more"],
+				also: "docs-faq.bluetooth_unpair_also",
 			},
 			{
 				id: "blank",

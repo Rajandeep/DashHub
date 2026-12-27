@@ -66,6 +66,13 @@ class PanelActivity : ComponentActivity() {
     private lateinit var connectionTitle: TextView
     private lateinit var connectionHint: TextView
     private lateinit var retryButton: MaterialButton
+    private lateinit var bluetoothButton: MaterialButton
+    private val bluetooth = BluetoothAccess(this) { ready ->
+        if (ready) {
+            showConnection(failed = false)
+            probeNow()
+        }
+    }
     private lateinit var address: URI
     private lateinit var named: URI
     private lateinit var resumeUrl: String
@@ -436,6 +443,13 @@ class PanelActivity : ComponentActivity() {
             }
         }
         addView(retryButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) })
+        bluetoothButton = MaterialButton(context, null, M.attr.materialButtonTonalStyle).apply {
+            setText(R.string.bluetooth_use)
+            setIconResource(R.drawable.ic_bluetooth)
+            iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+            setOnClickListener { bluetooth.ask() }
+        }
+        addView(bluetoothButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         addView(MaterialButton(context, null, M.attr.materialButtonTonalStyle).apply {
             setText(R.string.open_apps)
             setIconResource(R.drawable.ic_apps)
@@ -460,11 +474,14 @@ class PanelActivity : ComponentActivity() {
     private fun showConnection(failed: Boolean) {
         handler.removeCallbacks(slowConnection)
         connectionTitle.text = if (failed || usbSession) getString(R.string.waiting_for_pc)
-            else getString(R.string.status_checking, address.rawAuthority)
+            else getString(R.string.status_checking, named.rawAuthority)
         for (index in 1 until connection.childCount) connection.getChildAt(index).visibility = if (failed) View.VISIBLE else View.GONE
         connection.animate().cancel()
         connection.alpha = 1f
         connection.visibility = View.VISIBLE
+        bluetoothButton.visibility = if (failed && !usbSession && storage.bluetoothPc() != null &&
+            BluetoothTunnel.missing(this) in setOf("permission", "off")) View.VISIBLE else View.GONE
+        if (!usbSession) connectionHint.setText(if (BluetoothTunnel.stuck) R.string.bluetooth_stuck else R.string.waiting_lan)
         if (!failed) handler.postDelayed(slowConnection, 5_000)
     }
 
@@ -770,11 +787,13 @@ class PanelActivity : ComponentActivity() {
         val sessionCookie = if (usbSession) CookieManager.getInstance().getCookie(resumeUrl) else null
         val session = wifiSession()
         val misses = retries
+        val opening = !connected
         probing = true
         worker.execute {
             // Coming back asks several times at once (screen, focus, network): only the last one is worth waiting for.
             if (round != probeRound) return@execute
-            val target = resolvePc(saved)
+            val tunnel = if (usbSession) null else BluetoothTunnel.origin(session)
+            var target = if (tunnel == null || BluetoothTunnel.directDue()) resolvePc(saved) else null
             fun ping() = target?.let { CompanionClient.ping(it, sessionCookie) } ?: 0
             var status = ping()
             // The PC lets a paired screen in by the address of its last check-in:
@@ -782,7 +801,15 @@ class PanelActivity : ComponentActivity() {
             if (status == 403 && session != null && runCatching {
                     CompanionClient.sync(session.copy(origin = target.toString()), device.snapshot(), org.json.JSONObject(), storage.ack())
                 }.isSuccess) status = ping()
+            // The network leads to the PC, again or still: faster than Bluetooth, so the page stays on it.
+            if (!usbSession && pcAnswers(status)) BluetoothTunnel.close()
+            else if (tunnel != null) {
+                target = URI(tunnel)
+                status = CompanionClient.ping(URI(tunnel), BluetoothTunnel.cookie, 8_000)
+            }
             val reachable = status in 200..299 || (!usbSession && status == 403)
+            if (!reachable && tunnel == null && session != null && (opening || misses >= 1))
+                BluetoothTunnel.connect(this, session) { handler.post { if (!isDestroyed) probeNow() } }
             // The app may have found the PC first, and only one search a minute runs for both.
             val moved = if (reachable || usbSession) null else movedAddress(saved)
             // The search takes seconds: on its own thread, it cannot hide a PC that comes back at the same address.
@@ -887,7 +914,11 @@ class PanelActivity : ComponentActivity() {
 
     private fun wifiSession() = if (usbSession || syncFailed) null else storage.session()?.takeIf {
         parseHttp(it.origin)?.let { remote -> sameOrigin(named, remote) } == true
-    }?.copy(origin = "${address.scheme}://${address.rawAuthority}/")
+    }?.let { session ->
+        // Once the link is closed, its port may belong to another app: the token never goes there.
+        val to = if (isLoopback(address) && !BluetoothTunnel.leads(address.toString())) named else address
+        session.copy(origin = "${to.scheme}://${to.rawAuthority}/")
+    }
 
     private fun syncPreferences() {
         if (!active || isDestroyed || syncFailed) return
@@ -939,6 +970,7 @@ class PanelActivity : ComponentActivity() {
                 if (sensing && syncPhase != "sync connected") postSensors()
                 reportSync("sync connected")
                 val nextRevision = response.optLong("revision", -1L)
+                if (!usbSession) storage.learnBluetooth(response)
                 val remote = response.optJSONObject("settings")
                 val oldPin = prefs.optBoolean("pinScreen")
                 val nextPrefs = storage.adopt(prefs, response, revision)

@@ -27,6 +27,14 @@
     <string name="settings_first">Régler l’affichage d’abord</string>
     <string name="scan_qr">Scanner le code</string>
     <string name="enter_address">Saisir un lien ou une adresse</string>
+    <string name="bluetooth_use">Se connecter en Bluetooth</string>
+    <string name="bluetooth_fallback">Bluetooth quand le réseau ne marche pas</string>
+    <string name="bluetooth_fallback_hint">Sur un Wi-Fi où les appareils ne se voient pas, le tableau de bord passe tout seul en Bluetooth. Restez à quelques mètres du PC.</string>
+    <string name="pair_bluetooth">Cet appareil et le PC vont se relier en Bluetooth, sans Wi-Fi. Il n’y a rien à accepter dans les réglages Bluetooth.</string>
+    <string name="pair_bluetooth_error">Le PC n’a pas répondu en Bluetooth. Laissez le Bluetooth activé ici et sur le PC, et restez à quelques mètres. Si ça échoue encore, supprimez cet appareil dans les réglages Bluetooth du PC, et le PC dans ceux de cet appareil, puis scannez un nouveau code.</string>
+    <string name="bluetooth_settings">Ouvrir les réglages Bluetooth</string>
+    <string name="bluetooth_stuck">Le Bluetooth n’atteint pas DashHub non plus. Vérifiez que le PC est allumé et tout près. Si c’est le cas, supprimez cet appareil dans les réglages Bluetooth du PC, et le PC dans ceux de cet appareil. La connexion revient ensuite toute seule.</string>
+    <string name="status_bluetooth">Relié à votre PC en Bluetooth</string>
     <string name="usb_question">Connexion par câble ?</string>
     <string name="pairing_progress">Association…</string>
     <string name="pair_code_error">Ce code a expiré ou a déjà servi. Affichez-en un nouveau dans DashHub et scannez-le.</string>

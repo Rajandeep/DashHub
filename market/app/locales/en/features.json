@@ -49,7 +49,7 @@
 	"features.lab_printers": "<0>3D printers</0> Progress and time left on Bambu Lab, Klipper and OctoPrint.",
 	"features.lab_api": "<0>Any web API</0> Show a value from any service, or send a webhook with a key.",
 	"features.own": "Screens and settings",
-	"features.own_android": "<0>Android phones and tablets</0> From Android 2.3, over Wi-Fi or USB.",
+	"features.own_android": "<0>Android phones and tablets</0> From Android 2.3. USB and Bluetooth work too from Android 5.",
 	"features.own_apple": "<0>iPhone and iPad</0> In Safari, with no app to install.",
 	"features.own_browser": "<0>Any web browser</0> A second monitor or an Echo Show works too.",
 	"features.own_cast": "<0>Google Nest Hub and Chromecast</0> Sent from your PC, with nothing to install on them.",

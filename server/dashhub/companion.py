@@ -15,6 +15,7 @@ TICKET_TTL = 120
 ONLINE_TTL = 45
 ACTION_TTL = 20
 AUDIO_TTL = 600
+BLUETOOTH = "bluetooth:"
 ACTIONS = ("open_companion_settings", "open_android_settings")
 MAX_DEVICES = 24
 MAX_LUX = 200_000
@@ -177,15 +178,15 @@ class Companions:
         device = self.devices.get(uid, {})
         safe = device.get("transport", transport)
         fields = [f"device={uid[:8]}"] if uid else []
-        if safe in ("wifi", "usb", "adb-wifi"):
+        if safe in ("wifi", "bluetooth", "usb", "adb-wifi"):
             fields.append(f"transport={safe}")
         if reason:
             fields.append(f"reason={reason}")
         suffix = " " + " ".join(fields) if fields else ""
         print(f"Companion {event}{suffix}", flush=True)
 
-    def rejected(self, reason, link):
-        mode = "usb" if link else "wifi"
+    def rejected(self, reason, link, mode=""):
+        mode = mode or ("usb" if link else "wifi")
         key, now = (reason, mode), self.clock()
         if now - self.last_warning.get(key, -1e20) >= 30:
             self.last_warning[key] = now
@@ -238,7 +239,7 @@ class Companions:
                              "transport": entry["transport"], "binding": binding, "hash": digest(token),
                              "revision": old.get("revision", 0), "settings": old.get("settings", {}),
                              "pendingAudio": old.get("pendingAudio", []), "audioAt": old.get("audioAt", 0),
-                             "screen": old.get("screen", {}), "usbWake": old.get("usbWake", False),
+                             "screen": old.get("screen", {"can": "control"}), "lan": old.get("lan", ""), "usbWake": old.get("usbWake", False),
                              "profile": entry.get("profile", "")}
         self.tickets.pop(link)
         self.actions.pop(uid, None)
@@ -258,18 +259,33 @@ class Companions:
                 devices.setdefault(record["ip"], uid)
         return devices
 
+    def arrive(self, uid, ip):
+        """A phone whose link already proved who it is: known before its first check-in, which its page may precede."""
+        now, live = self.clock(), self.live.get(uid, {})
+        self.live[uid] = {"state": {}, "ack": -1, **live, "lastSeen": now, "connectedSince": now, "online": True, "ip": ip, "link": ""}
+        self.log("connected", uid)
+
     def on_wifi(self):
-        return any(d.get("transport") == "wifi" for d in self.devices.values())
+        return any(d.get("transport") in ("wifi", "bluetooth") for d in self.devices.values())
 
     def browser_client(self, uid, clients):
-        ip = self.live.get(uid, {}).get("ip")
-        if self.wifi_devices().get(ip) == uid:
+        ip, wifi = self.live.get(uid, {}).get("ip"), self.wifi_devices()
+        if ip and ip.startswith(BLUETOOTH):
+            # Over Bluetooth it keeps the rights given to its network address, unless another phone has that address now.
+            ip = self.devices[uid].get("lan")
+            wifi = {ip: uid, **wifi}
+        if wifi.get(ip) == uid:
             return next((c for c in clients if isinstance(c, dict) and c.get("ip") == ip), None)
         return None
 
-    def screen_for(self, ip):
-        uid = self.wifi_devices().get(ip)
-        return self.screen(uid) if uid else None
+    def uid_at(self, ip):
+        # A Bluetooth link names its phone for as long as it is open, checked in lately or not.
+        uid = ip[len(BLUETOOTH):] if ip.startswith(BLUETOOTH) else self.wifi_devices().get(ip)
+        return uid if uid in self.devices else None
+
+    def screen_for(self, ip, clients=()):
+        uid = self.uid_at(ip)
+        return self.screen(uid, clients) if uid else None
 
     def screen(self, uid, clients=()):
         client = self.browser_client(uid, clients) if clients else None
@@ -345,6 +361,9 @@ class Companions:
             action["status"] = action_ack["result"]
             self.log("settings shortcut handled", uid, reason=action["status"])
         changed = False
+        if not link and not ip.startswith(BLUETOOTH) and device.get("lan") != ip:
+            device["lan"] = ip
+            changed = True
         # A ringer or volume change is for now: a phone that comes back later keeps its own.
         if device.get("pendingAudio") and now - device.get("audioAt", now) > AUDIO_TTL:
             device["pendingAudio"] = []
@@ -389,9 +408,12 @@ class Companions:
         if live.get("link") and live["link"] != link:
             online = False
         self.expire_action(uid)
-        return {"id": uid, "name": d["name"], "model": d["model"], "transport": d["transport"],
+        address = live.get("ip") if not live.get("link") else None
+        wireless = bool(address and address.startswith(BLUETOOTH))
+        transport = "bluetooth" if wireless else "wifi" if address and d["transport"] == "bluetooth" else d["transport"]
+        return {"id": uid, "name": d["name"], "model": d["model"], "transport": transport,
                 "settings": d["settings"], "revision": d["revision"], "lastSeen": seen,
-                "online": online, "address": live.get("ip") if not live.get("link") else None,
+                "online": online, "address": address,
                 "state": clean_state(live.get("state")), "ack": live.get("ack", -1),
                 "connectedSince": live.get("connectedSince") if online else None, "action": self.actions.get(uid),
                 "screen": self.screen(uid, clients), "usbWake": d.get("usbWake", False)}

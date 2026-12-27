@@ -3,6 +3,8 @@ import platform
 import time
 import traceback
 
+from .paths import hotspot_ip
+
 SERVICE = "_dashhub._tcp.local."
 MAX_ADDRESSES = 8
 RETRY = 300
@@ -10,8 +12,8 @@ RETRY = 300
 
 def advert(settings):
     """What a paired phone needs to try this DashHub again. It still asks for a proof before it trusts an address."""
-    addresses = list(dict.fromkeys([settings["pc_ip"], *(settings.get("_addresses") or settings.get("_local") or ())]))
-    return tuple(ip for ip in addresses if not ip.startswith("127."))[:MAX_ADDRESSES], settings["port"]
+    addresses = list(dict.fromkeys([settings["pc_ip"], *(settings.get("_addresses") or settings.get("_local") or ()), hotspot_ip(settings)]))
+    return tuple(ip for ip in addresses if ip and not ip.startswith("127."))[:MAX_ADDRESSES], settings["port"]
 
 
 class Beacon:

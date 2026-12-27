@@ -24,7 +24,7 @@ from collections import Counter, OrderedDict
 
 from dashhub.xdg import clean_env
 from . import accounts, approvals, chats, conversation, edits, pace, pictures, ponytail, quotas, sources, tools, workflows
-from .approval_hook import APPROVERS, TEST_COMMAND
+from .approval_hook import APPROVERS, QUESTIONERS, TEST_COMMAND
 from .approval_hook import changes as relay_changes
 from .approval_hook import normalize as relay_normalize
 from . import install
@@ -64,8 +64,11 @@ READING = {"read", "glob", "grep", "ls", "notebookread", "read_file", "view", "l
 SEARCHING = {"websearch", "webfetch", "google_web_search", "web_fetch"}
 RESOLVED_KEEP = 20
 PUBLIC_FIELDS = ("id", "kind", "tool", "app", "project", "expires", "since")
-PRIVATE_SESSION = ("log", "subagents", "workflows", "files", "cwd", "pr")
+PRIVATE_SESSION = ("choices", "log", "subagents", "workflows", "files", "cwd", "pr")
 ASK_TIMEOUT = 600
+CLAUDE_TIMEOUT = 3600
+ASK_GRACE = 3
+QUESTION_TIMEOUT = 590
 SILENT = 600
 USAGE_FRESH = 3600
 QUOTA_WINDOWS = [["all", "agents.both_windows"], ["five_hour", "agents.5_hours"], ["seven_day", "agents.7_days"]]
@@ -201,6 +204,7 @@ class Agents(Plugin):
         field("need_screen", "agents.only_with_a_screen", kind="bool", default=True, help="agents.only_with_a_screen_hint", advanced=True),
         field("reply_on_stop", "agents.reply_on_stop", kind="bool", default=False, help="agents.reply_on_stop_hint", advanced=True),
         field("unblock", "agents.unblock", kind="bool", default=True, help="agents.unblock_hint", advanced=True),
+        field("hold_questions", "agents.hold_questions", kind="bool", default=True, help="agents.hold_questions_hint", advanced=True),
         field("cursor_approvals", "agents.cursor_approvals", kind="bool", default=False, help="agents.cursor_approvals_hint", advanced=True),
         field("antigravity_approvals", "agents.antigravity_approvals", kind="bool", default=False, help="agents.antigravity_approvals_hint",
               advanced=True),
@@ -214,7 +218,7 @@ class Agents(Plugin):
         field("extra_accounts", "agents.extra_accounts", default="", help="agents.extra_accounts_hint", advanced=True, when="account_usage"),
     ]
     widgets = [
-        dict(type="agents.sessions", may=[], needs=["reply_on_stop", "unblock", "cursor_approvals", "antigravity_approvals"],
+        dict(type="agents.sessions", may=[], needs=["reply_on_stop", "unblock", "hold_questions", "cursor_approvals", "antigravity_approvals"],
              label="agents.ai_agent_sessions", icon="bot", w=6, h=4, keywords=["claude", "claude code", "codex", "ia", "ai", "agent", "agents", "session", "cursor"], fields=[
             field("only", "agents.sessions_shown", kind="select", default="all",
                   choices=[["all", "agents.all_agents"], *[[agent, name] for agent, name in NAMES.items()]]),
@@ -265,7 +269,7 @@ class Agents(Plugin):
         self.usage_refresh_task, self.usage_refresh_at = None, float("-inf")
         self.quota_seen, self.started, self.session_files, self.reset_seen = {}, time.time(), {}, set()
         self.hooked = set()
-        self.blocked, self.grants = {}, {}
+        self.blocked, self.grants, self.asked = {}, {}, {}
         self._sync_grants()
         self.probe = None
         self.providers, self.quota_next, self.quota_fails = {}, {}, {}
@@ -343,6 +347,9 @@ class Agents(Plugin):
             # A reply card is the end of a turn: only a new turn (a prompt, a tool) or the end of the session clears it.
             if bool(pending.get("reply")) != replies:
                 continue
+            # Other calls of the same turn go on beside a held question: only its own agent letting go ends it.
+            if pending.get("held") and before != float("inf"):
+                continue
             if thread is not None and str(asked.get("agent_id") or "") != thread:
                 continue
             # Async hooks can arrive late: a prompt only settles requests from other prompts, a stop only its own.
@@ -372,7 +379,9 @@ class Agents(Plugin):
                 ("GET", "git", self.git),
                 ("GET", "codex-limits", self.codex_limits), ("POST", "codex-reset", self.codex_reset),
                 *[("POST", agent, self.agent_hook) for agent in AGENTS], ("POST", "claude-reply", self.reply_hook),
+                ("POST", "claude-answer", self.answer_hook),
                 ("POST", "claude-unblock", self.unblock_hook),
+                *[("POST", f"{agent}-question", self.question_hook) for agent in ("claude", *sorted(QUESTIONERS))],
                 ("POST", "remote", self.remote_hook),
                 *[("POST", f"{agent}-approval", self.approval_hook) for agent in APPROVERS]]
 
@@ -928,7 +937,8 @@ class Agents(Plugin):
                           "options": [{"id": o["id"], "label": o["label"]} for o in r.get("options", [])]}
                     for rid, r in value.items()}
         if key == "agents":
-            return {**value, "sessions": [{**{k: v for k, v in session.items() if k not in PRIVATE_SESSION}, "private": True}
+            return {**value, "sessions": [{**{k: v for k, v in session.items() if k not in PRIVATE_SESSION}, "private": True,
+                                           **({"detail": ""} if "choices" in session else {})}
                                           for session in value.get("sessions", [])]}
         return value
 
@@ -1057,7 +1067,8 @@ class Agents(Plugin):
             options, decisions = approvals.choices(agent, event, rules=not risky)
         self._set(session, "waiting" if kind else "approval", tool, quiet=True)
         # Claude also asks in its own window meanwhile, so a long wait here holds nobody up.
-        wait = ASK_TIMEOUT if kind or agent == "claude" else APPROVAL_TIMEOUT
+        # The hooks in WSL and on other PCs are not updated from here and still give up after 10 minutes.
+        wait = CLAUDE_TIMEOUT if agent == "claude" and not event.get("machine") else ASK_TIMEOUT if kind or agent == "claude" else APPROVAL_TIMEOUT
         request_id = uuid.uuid4().hex
         answer = asyncio.get_running_loop().create_future()
         pending = {
@@ -1104,7 +1115,8 @@ class Agents(Plugin):
             raise web.HTTPBadRequest()
         blocked = self.blocked.get(("claude", sid))
         described = approvals.describe("claude", blocked) if blocked and not blocked.get("cut") else None
-        if (not described and not self.config.get("reply_on_stop", False) or str(event.get("entrypoint") or "").startswith("sdk")
+        session = self.sessions.get(("claude", sid), {})
+        if (not described and (not self.config.get("reply_on_stop", False) or session.get("ask") or "choices" in session) or str(event.get("entrypoint") or "").startswith("sdk")
                 or len(self.pending) >= 30 or await self._hand_back()):
             self._no_card(("claude", sid))
             return web.json_response({})
@@ -1145,6 +1157,129 @@ class Agents(Plugin):
             return web.json_response({"decision": "block", "reason": decision} if decision else {})
         finally:
             self._close(request_id, pending, outcome)
+
+    async def answer_hook(self, req):
+        """Claude Code's background Stop hook: the question the app shows after the turn becomes a card with its choices.
+        The turn is already over, so the card holds nothing up, and the answer wakes Claude."""
+        if req.remote not in LOCAL or req.headers.get("Origin"):
+            raise web.HTTPForbidden()
+        if req.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        try:
+            event = await req.json()
+        except ValueError:
+            raise web.HTTPBadRequest()
+        if not isinstance(event, dict) or event.get("hook_event_name") != "Stop":
+            raise web.HTTPBadRequest()
+        sid = event.get("session_id")
+        if not isinstance(sid, str) or not sid or len(sid) > 200:
+            raise web.HTTPBadRequest()
+        key = ("claude", sid)
+        # The async Stop hook runs beside this one and can come in after it.
+        until = time.monotonic() + ASK_GRACE
+        while key not in self.asked and self.sessions.get(key, {}).get("status") == "working" and time.monotonic() < until:
+            await asyncio.sleep(0.1)
+        asked, session = self.asked.pop(key, None), self.sessions.get(key)
+        if not asked or not session or len(self.pending) >= 30:
+            return web.json_response({})
+        questions = [{"question": asked["text"], "header": "", "options": asked["options"], "multiSelect": False}]
+        decision = await self._question_card(req, "claude", event, session, questions, CLAUDE_TIMEOUT, reply=True, notify=False)
+        if not decision or decision["behavior"] != "allow":
+            return web.json_response({})
+        text = decision["updatedInput"]["answers"][asked["text"]]
+        line = next((o["description"] for o in asked["options"] if o["label"] == text), "")
+        return web.json_response({"answer": (
+            f"The user answered your question \"{asked['text']}\" from DashHub: {text}{f' ({line})' if line else ''}\n"
+            "Take it as their next message and go on with it now.")})
+
+    async def _question_card(self, req, agent, event, session, questions, wait, reply=False, notify=True, finish=None):
+        """Shows questions with their choices and waits. The decision, or None when they are left to the agent."""
+        options, decisions = approvals.question_choices()
+        if reply:
+            options, decisions = [o for o in options if o["id"] == "defer"], {"defer": None}
+        request_id, detail = uuid.uuid4().hex, questions[0]["question"]
+        pending = {
+            "key": (agent, session["id"]), "answer": asyncio.get_running_loop().create_future(), "decisions": decisions,
+            "transport": req.transport, "event": {**event, "tool_input": {}}, "agent": agent, "at": time.time(),
+            "expires": time.monotonic() + wait, "held": not reply, "finish": finish, **({"reply": True} if reply else {}),
+            "public": {"id": request_id, "kind": "question", "tool": self.t("agents.question"), "detail": detail,
+                       "cwd": str(event.get("cwd") or "")[:2048], "app": NAMES[agent], "project": session["project"], "questions": questions,
+                       "other": bool(self.config.get("free_answer", True)) and not finish or any(not q["options"] for q in questions), "options": options,
+                       **({"machine": session["machine"]} if session.get("machine") else {}),
+                       "since": round(time.time()), "expires": round(time.time() + wait)},
+        }
+        self.pending[request_id] = pending
+        outcome = "disconnected"
+        try:
+            self._emit()
+            if notify and self.config.get("notify_approval", True):
+                self.notify(self.t("agents.who_is_waiting_for_your_answer", who=NAMES[agent]), f"{session['project']} · {self.t('agents.question')}",
+                            NAMES[agent], sticky=True, approval_id=request_id, open={"agent": agent, "id": session["id"]}, kind="attention")
+            decision, outcome = await self._wait(req, pending)
+            return decision
+        finally:
+            self._close(request_id, pending, outcome)
+
+    async def question_hook(self, req):
+        """The hook before a tool, for a question an agent is about to ask, and the forms of MCP servers in Claude Code. The agent
+        shows nothing until this ends, so at the PC it is short. An answer replaces the question."""
+        if req.remote not in LOCAL or req.headers.get("Origin"):
+            raise web.HTTPForbidden()
+        if req.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        try:
+            event = await req.json()
+        except ValueError:
+            raise web.HTTPBadRequest()
+        agent = req.match_info["name"].split("-")[0]
+        sid = event.get("session_id") if isinstance(event, dict) else None
+        if not isinstance(sid, str) or not sid or len(sid) > 200:
+            raise web.HTTPBadRequest()
+        event.pop("remote", None)
+        elicited = event.get("hook_event_name") == "Elicitation"
+        if agent != "codex":
+            self.hooked.add(agent)
+            if not elicited:
+                self._event(agent, event)
+        elif not self.config.get("codex", True):
+            return web.json_response({})
+        if str(event.get("entrypoint") or "").startswith("sdk"):
+            return web.json_response({})
+        fields = []
+        if elicited:
+            schema = event.get("requested_schema")
+            fields = approvals.form(schema, str(event.get("message") or "").strip()[:600]) if isinstance(schema, dict) and event.get("mode") != "url" else []
+            questions = [field["question"] for field in fields]
+        else:
+            questions = approvals.asked(event.get("tool_input"))
+        if not questions:
+            if elicited:
+                self._event(agent, event)
+            return web.json_response({})
+        session = self._session(agent, sid)
+        self._origin(session, event)
+        if event.get("cwd") and session["project"] == "Session":
+            session["project"] = project_of(str(event["cwd"])[:2048])
+        decision = None
+        why = await self._hand_back() if self.config.get("hold_questions", True) else "off"
+        shown = not why and len(self.pending) < 30
+        self._set(session, "waiting", questions[0]["question"][:200], quiet=shown or why in ("off", "present"))
+        # Left to the agent, the question stays in sight with its choices.
+        session["choices"] = [o["label"][:60] for o in questions[0]["options"]][:4]
+        if shown:
+            wait = QUESTION_TIMEOUT if await self._away() else APPROVAL_TIMEOUT
+            if isinstance(event.get("wait"), (int, float)) and event["wait"] > 0:
+                wait = min(wait, event["wait"])
+            finish = (lambda answers: approvals.form_content(fields, answers)) if elicited else None
+            decision = await self._question_card(req, agent, event, session, questions, wait, finish=finish)
+        if not decision:
+            self._emit(soon=True)
+            return web.json_response({})
+        if elicited:
+            accepted = decision["behavior"] == "allow"
+            return web.json_response({"hookSpecificOutput": {"hookEventName": "Elicitation", "action": "accept" if accepted else "decline",
+                                                             **({"content": decision["content"]} if accepted else {})}})
+        return web.json_response({"answer": approvals.answered(decision)})
 
     async def _blocked_card(self, req, key, session, event, tool, detail):
         """Auto mode blocked the last call of the turn. Claude Code asks about it itself, but only once the turn is over and
@@ -1291,12 +1426,14 @@ class Agents(Plugin):
         ):
             raise web.HTTPConflict(text=self.t("agents.this_request_is_no_longer_pending"))
         kind = pending["public"]["kind"]
-        if pending.get("reply") and not pending.get("blocked"):
+        if pending["public"].get("reply"):
             decision = self._reply_text(choice, body)
             pending["outcome"] = "answered"
         elif kind == "question" and choice == "answer":
             try:
                 decision = approvals.answer(pending["agent"], pending["event"], pending["public"]["questions"], body.get("answers"))
+                if pending.get("finish"):
+                    decision["content"] = pending["finish"](body["answers"])
             except ValueError:
                 raise web.HTTPBadRequest(text=self.t("agents.invalid_answer"))
         elif choice in pending["decisions"]:
@@ -1471,6 +1608,7 @@ class Agents(Plugin):
         key = (agent, sid)
         if name == "SessionEnd":
             self.blocked.pop(key, None)
+            self.asked.pop(key, None)
             if self.grants.pop(key, None):
                 self._sync_grants()
             self._settle(key, outcome="disconnected")
@@ -1568,8 +1706,9 @@ class Agents(Plugin):
             s.pop("compacting", None)
         elif name == "UserPromptSubmit":
             s.pop("ask", None)
+            self.asked.pop(key, None)
         elif name == "Stop" and s.get("ask"):
-            asked = s.pop("ask")
+            asked = self.asked[key] = s.pop("ask")
             status, detail, s["choices"] = "waiting", asked["text"], asked["choices"]
         elif name == "StopFailure" and e.get("error") in STOP_ERRORS:
             detail = self.t(STOP_ERRORS[e["error"]])

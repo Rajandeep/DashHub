@@ -42,6 +42,10 @@
   "editor.columns": "Colonnes",
   "editor.rows": "Lignes",
   "editor.how_many_buttons_fit_across_and": "Le nombre de boutons en largeur et en hauteur. Moins il y en a, plus ils sont gros.",
+  "editor.page_scrolls": "Laisser défiler cette page",
+  "editor.page_scrolls_off": "Toutes les lignes tiennent sur l'écran, même quand tu en ajoutes.",
+  "editor.page_scrolls_on": "Les premières lignes remplissent l'écran. Fais glisser pour voir les autres.",
+  "editor.rows_at_once": "Lignes à l'écran",
   "editor.move_left": "Avancer",
   "editor.move_right": "Reculer",
   "editor.confirm": "Confirmer",
@@ -692,7 +696,7 @@
   "editor.layout_taken": "{name} utilise maintenant les dispositions de {from}.",
   "editor.layout_take_none": "Aucune de ces dispositions ne convient à {name}.",
   "editor.layout_unlisted": "Absent de tes écrans",
-  "editor.layout_phone": "{name} empile les éléments tout seul. Déplaces-en un pour arranger cette page rien que pour lui.",
+  "editor.layout_phone": "{name} adapte cette page à son écran tout seul. Déplace un élément pour l'arranger rien que pour lui.",
   "editor.layout_sync": "Synchroniser",
   "editor.layout_sync_hint": "Reprendre les positions et les tailles de tous les écrans",
   "editor.layout_synced": "Cette page suit de nouveau tous les écrans.",
@@ -796,5 +800,6 @@
   "editor.ai_open": "Ouvrir un fichier",
   "editor.ai_no_code": "Il n'y a pas de code dans ce texte. Copie tout le bloc de code écrit par ton IA.",
   "editor.ai_cut": "Ce code est coupé ou contient une erreur. Demande à ton IA de le renvoyer en entier.",
-  "editor.ai_not_loaded": "Le prompt n'a pas pu être chargé. Recharge la page et réessaie."
+  "editor.ai_not_loaded": "Le prompt n'a pas pu être chargé. Recharge la page et réessaie.",
+  "editor.catalogue_autos": "Activer ses automatisations"
 }

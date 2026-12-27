@@ -94,6 +94,10 @@ def main():
         from .vision_worker import run_stdio
 
         return run_stdio()
+    if "--bluetooth-worker" in sys.argv:
+        from .macos.rfcomm import main as bluetooth_worker
+
+        return bluetooth_worker(sys.argv[sys.argv.index("--bluetooth-worker") + 1])
     if "--script" in sys.argv:
         return run_script()
     if "admin" in sys.argv[1:]:

@@ -75,10 +75,20 @@ def check_rail(page, directory):
     assert names() == wanted, names()
 
 
+def open_profile(page, name):
+    """The profiles that suit this PC come first, the others are folded."""
+    tile, more = page.locator(f".su-pick[aria-label='{name}']"), page.locator(".su-more-apps > summary")
+    more.wait_for()
+    if not tile.count():
+        more.click()
+    tile.wait_for()
+    return tile
+
+
 def check_ai_pages(page, base, directory):
     page.goto(f"{base}/setup?step=apps")
     page.get_by_role("button", name="Continue", exact=True).click()
-    page.locator(".su-pick[aria-label='Streamer']").click()
+    open_profile(page, "Streamer").click()
     page.get_by_role("button", name="Continue", exact=True).click()
     page.get_by_role("button", name="Replace my pages", exact=True).click()
     expect(page.get_by_role("heading", name="Want to add more pages?", exact=True)).to_be_visible()
@@ -98,14 +108,22 @@ def check_ai_pages(page, base, directory):
     assert "Made by my AI" in [p["name"] for p in json.loads((Path(directory) / "deck.json").read_text(encoding="utf-8"))["pages"]]
 
 
+def past_settings(page):
+    """The step of the extensions only shows when one of them needs something."""
+    heading = page.locator(".su-step h1")
+    expect(heading).to_have_text(re.compile("Set up your extensions|Connect your screen"))
+    if heading.text_content() == "Set up your extensions":
+        page.get_by_role("button", name="Continue", exact=True).click()
+    expect(page.get_by_role("heading", name="Connect your screen", exact=True)).to_be_visible()
+
+
 def check_changed_mind(page, base):
     enabled = lambda: {p["id"] for p in page.request.get(f"{base}/api/manifest").json()["plugins"] if p["enabled"]}
     listed = page.request.get(f"{base}/api/admin/catalogue").json()
     pages = next(p for p in listed["profiles"] if p["id"] == "streamer")["pages"]
     page.goto(f"{base}/setup?step=apps")
     page.get_by_role("button", name="Continue", exact=True).click()
-    streamer = page.locator(".su-pick[aria-label='Streamer']")
-    streamer.wait_for()
+    streamer = open_profile(page, "Streamer")
     page.wait_for_load_state("networkidle")
     before = enabled()
     needs = {n["id"] for t in listed["templates"] if t["id"] in pages for n in t["needs"]} - before
@@ -124,9 +142,8 @@ def check_changed_mind(page, base):
             streamer.click()
             page.wait_for_timeout(40)
         settles(wanted)
-    page.get_by_role("button", name="Continue", exact=True).click()
+    page.locator(".su-stepbtn").filter(has_text="Pages").click()
     page.get_by_role("button", name="Replace my pages", exact=True).click()
-    connect = page.get_by_role("heading", name="Connect your screen", exact=True)
     more = page.get_by_role("heading", name="Want to add more pages?", exact=True)
     expect(more).to_be_visible()
     back = page.locator(".su-stepbtn").filter(has_text="Profiles")
@@ -134,7 +151,7 @@ def check_changed_mind(page, base):
     page.get_by_role("button", name="Keep my pages", exact=True).click()
     settles(before | needs)
     page.get_by_role("button", name="Continue", exact=True).click()
-    expect(connect).to_be_visible()
+    past_settings(page)
     back.click()
     page.get_by_role("button", name="Everyday", exact=True).click()
     page.get_by_role("button", name="Skip", exact=True).click()
@@ -142,6 +159,85 @@ def check_changed_mind(page, base):
     settles(before | needs)
     back.click()
     expect(page.locator(".su-picked")).to_contain_text("Streamer profile")
+
+
+def check_minimal(page, base, directory):
+    read = lambda name="deck.json": json.loads((Path(directory) / name).read_text(encoding="utf-8"))
+    button = lambda name: page.get_by_role("button", name=name, exact=True)
+    step = lambda name: page.locator(".su-stepbtn").filter(has_text=name).click()
+    style = lambda name: page.locator(".su-styles .su-key", has_text=name).click()
+    connect = page.get_by_role("heading", name="Connect your phone or tablet", exact=True)
+    mine = {**read(), "theme": {"accent": "#3f8fb0", "bar": "show", "dots": False}, "automations": []}
+    assert page.request.put(f"{base}/api/admin/deck", data={**mine, "rev": None}).ok
+    mine = read()
+
+    def reaches_the_end():
+        for name in ("Theme", "Which device", "Apps"):
+            expect(page.locator(".su-stepbtn[aria-current=step]")).to_contain_text(name)
+            if name == "Which device":
+                expect(page.locator(".su-devices .su-key.on")).to_contain_text("Android phone or tablet")
+            if name == "Apps":
+                expect(page.locator(".su-app").first).to_be_visible()
+                expect(page.get_by_text("Looking for apps and local devices")).to_have_count(0)
+            button("Continue").click()
+
+    page.goto(f"{base}/setup")
+    button("Get started").click()
+    style("Minimal")
+    button("Continue").click()
+    reaches_the_end()
+    button("Cancel").click()
+    page.wait_for_timeout(800)
+    parts = lambda deck: {k: v for k, v in deck.items() if k not in ("theme", "rev")}
+    assert parts(read()) == parts(mine), "no page nor automation of the owner changes before they say yes"
+    button("Continue").click()
+    button("Replace my pages").click()
+    expect(connect).to_be_visible()
+    made = read()
+    assert made["theme"]["look"]["id"] == "minimal" and made["automations"] and made["pages"] != mine["pages"]
+    assert read("deck.backup.json")["pages"] == mine["pages"]
+    step("Style")
+    style("Complete")
+    page.wait_for_timeout(1000)
+    assert {k: v for k, v in read()["theme"].items() if k != "previous"} == mine["theme"], "the theme of before comes back whole"
+    style("Minimal")
+    page.locator(".su-autos .switch").click()
+    button("Continue").click()
+    reaches_the_end()
+    expect(connect).to_be_visible()
+    assert read()["theme"]["look"]["id"] == "minimal" and not read()["automations"], "an automation of the setup goes when it is turned off"
+    assert read("deck.backup.json")["pages"] == mine["pages"], "a second build keeps the owner's copy"
+
+    found = {pid: {"detected": pid != "gog", "suggested": wanted, "configured": True, "app": None}
+             for pid, wanted in (("github", True), ("obs", None), ("gog", False))}
+    enabled = lambda: {p["id"] for p in page.request.get(f"{base}/api/manifest").json()["plugins"] if p["enabled"]}
+    page.route("**/api/admin/setup/apps", lambda route: route.fulfill(json=found))
+    turn = lambda pid, on: page.request.put(f"{base}/api/admin/plugin/{pid}", data={"enabled": on})
+    for pid, on in (("github", False), ("obs", True), ("gog", True)):
+        assert turn(pid, on).ok
+    # Run again, reloaded halfway with its pages made, then new on an empty deck.
+    for onboarded, new in ((True, False), (False, False), (False, True)):
+        assert page.request.put(f"{base}/api/admin/settings", data={"onboarded": onboarded}).ok
+        if new:
+            empty = {"id": "blank", "name": "Page", "icon": "grid", "cols": 16, "rows": 10, "widgets": []}
+            assert page.request.put(f"{base}/api/admin/deck", data={**read(), "pages": [empty], "profiles": [], "automations": [], "rev": None}).ok
+        page.goto(f"{base}/setup")
+        button("Get started").click()
+        expect(page.locator(".su-styles .su-key.on")).to_have_count(int(new))
+        if new:
+            expect(page.locator(".su-styles .su-key.on")).to_contain_text("Complete")
+        style("Minimal")
+        button("Continue").click()
+        reaches_the_end()
+        if not new:
+            button("Replace my pages").click()
+        expect(connect).to_be_visible()
+        now = enabled()
+        assert "github" in now, "what the PC has is turned on"
+        assert ("gog" in now) == (not new) and "obs" in now, "only a new setup turns a launcher off, and OBS is left alone"
+        turn("github", False)
+    page.unroute("**/api/admin/setup/apps")
+    assert page.request.put(f"{base}/api/admin/settings", data={"onboarded": True}).ok
 
 
 def check_extension_menu(page, base):
@@ -370,7 +466,12 @@ def main():
             page.set_viewport_size({"width": 1024, "height": 700})
             page.goto(f"{base}/setup")
             page.get_by_role("button", name="Get started", exact=True).click()
-            expect(page.get_by_role("heading", name="Pick your look", exact=True)).to_be_visible()
+            page.locator(".su-styles .su-key", has_text="Minimal").click()
+            expect(page.locator(".su-stepbtn")).to_have_count(6)
+            page.locator(".su-styles .su-key", has_text="Complete").click()
+            expect(page.locator(".su-stepbtn")).to_have_count(7)
+            page.get_by_role("button", name="Continue", exact=True).click()
+            expect(page.get_by_role("heading", name="Pick your theme", exact=True)).to_be_visible()
             page.get_by_role("button", name="Let your AI design it").click()
             answer = page.get_by_role("textbox", name="Paste its answer here")
             answer.fill("Sorry, no theme today.")
@@ -384,12 +485,19 @@ def main():
             expect(page.locator(".color-card", has_text="Tiles")).to_contain_text("Transparent")
             page.keyboard.press("Escape")
             page.get_by_role("button", name="Minimal", exact=True).click()
+            expect(page.get_by_role("dialog")).to_have_count(0)
+            page.evaluate("() => { const { state } = window.DashHub; state.subscribe((v) => { if (v.appearance?.accent !== '#12a5c8') state.value = { ...v, appearance: { os: 'Windows', accent: '#12a5c8' } }; }); }")
+            editor = page.locator(".su-look-accent", has_text="Editor accent")
+            expect(editor.get_by_role("button", name="Same as the theme")).to_have_attribute("aria-pressed", "true")
+            editor.get_by_role("button", name="Windows accent color").click()
+            expect(editor.get_by_role("button", name="Windows accent color")).to_have_attribute("aria-pressed", "true")
+            page.wait_for_function("document.documentElement.style.getPropertyValue('--accent-raw') === document.querySelector('.su-look-accent + .su-look-accent .swatch.auto.on')?.style.getPropertyValue('--c')")
             page.locator(".color-card", has_text="Tiles").click()
             page.locator(".color-pop:popover-open input").last.fill("#1f1a")
             page.keyboard.press("Escape")
             page.get_by_role("radio", name="Top", exact=True).click()
             page.get_by_role("button", name="Continue", exact=True).click()
-            expect(page.get_by_role("heading", name="Pick your look", exact=True)).to_have_count(0)
+            expect(page.get_by_role("heading", name="Pick your theme", exact=True)).to_have_count(0)
             page.goto(f"{base}/setup?step=apps")
             expect(page.get_by_role("heading", name="Which apps do you use?", exact=True)).to_be_visible()
             page.get_by_role("searchbox", name="Find an app or an extension").fill("Jellyfin")
@@ -404,6 +512,10 @@ def main():
             packs = {p["name"]: [named[t] for t in p["pages"]] for p in listed["profiles"]}
             picked = page.locator(".su-picked")
             gamer = page.get_by_role("button", name="Gamer", exact=True)
+            gamer.hover()
+            expect(page.locator(".su-shown b")).to_have_text("Gamer")
+            expect(page.locator(".su-look-stage .page .tile").first).to_be_visible()
+            expect(gamer).to_have_attribute("aria-pressed", "false")
             gamer.click()
             expect(gamer).to_have_attribute("aria-pressed", "true")
             expect(page.get_by_role("button", name="Keep my pages", exact=True)).to_have_attribute("aria-pressed", "false")
@@ -419,8 +531,13 @@ def main():
             expect(picked).to_contain_text(f"{len(expected)} pages selected · 3 profiles, Everyday first")
             if screenshots:
                 page.screenshot(path=str(Path(screenshots) / "onboarding-want.png"), animations="disabled")
+            page.get_by_role("searchbox", name="Search the catalogue").fill("")
+            expect(page.get_by_role("group", name="Catalogue", exact=True).get_by_role("button", name=re.compile("^All"))).to_have_attribute("aria-pressed", "true")
+            expect(page.locator(".su-app-config")).to_have_count(0)
             page.get_by_role("button", name="Continue", exact=True).click()
-            expect(page.get_by_role("heading", name="Connect your screen", exact=True)).to_be_visible()
+            page.locator(".su-setup-list").get_by_role("button", name="Jellyfin", exact=True).click()
+            expect(page.get_by_role("heading", name="Jellyfin", exact=True)).to_be_visible()
+            past_settings(page)
             theme = json.loads((Path(directory) / "deck.json").read_text(encoding="utf-8"))["theme"]
             assert (theme["look"]["id"], theme["look"]["nav"], theme["side"]) == ("minimal", "slim", "top"), theme
             page.get_by_role("button", name="Open the editor", exact=True).click()
@@ -437,6 +554,7 @@ def main():
             check_rail(page, directory)
             check_changed_mind(page, base)
             check_ai_pages(page, base, directory)
+            check_minimal(page, base, directory)
             check_usage_refresh(page, base)
             assert not errors, errors
             print("widget setup, page catalogue and onboarding: ok")

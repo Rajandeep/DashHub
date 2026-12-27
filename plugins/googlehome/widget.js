@@ -337,6 +337,7 @@ player.register("googlehome.player", {
     return c && { has: c.has, title: c.title, artist: c.artist, playing: c.playing, pos: c.pos, dur: c.dur, at: c.at, app: c.app ?? "googlehome" };
   },
   path: (w) => ["googlehome_casts", w.device],
+  volume: (m, w) => ({ control: "googlehome.volume", level: casts()[w.device]?.volume }),
   art: (m, w) => casts()[w.device]?.art ?? "",
   actions: { toggle: "googlehome.media", next: "googlehome.media", prev: "googlehome.media", seek: "googlehome.seek" },
   params: (w, name) => ({ device: w.device, command: { toggle: "toggle", next: "next", prev: "previous" }[name] }),

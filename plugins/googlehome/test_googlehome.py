@@ -67,7 +67,7 @@ class FakeGoogle:
         assert host == gh.ASSISTANT and path == gh.ASSIST
         fields = gh.unpb(message)
         config = gh.unpb(fields[1][0])
-        dialog = gh.unpb(config[4][0])
+        dialog = gh.unpb(config[3][0])
         text = config[6][0].decode()
         self.said.append((text, dialog[2][0].decode(), bool(dialog.get(1)), token))
         status = self.next_status.pop(0) if self.next_status else "0"
@@ -143,8 +143,8 @@ def check_protobuf():
     fields = gh.unpb(gh.assist_request("turn on lamp", "en-US"))
     config = gh.unpb(fields[1][0])
     assert config[6] == [b"turn on lamp"] and gh.unpb(config[2][0]) == {1: [2], 2: [24000], 3: [100]}
-    assert gh.unpb(config[4][0]) == {2: [b"en-US"], 7: [1]} and gh.unpb(config[8][0]) == {1: [3]}
-    follow = gh.unpb(gh.unpb(gh.unpb(gh.assist_request("and now", "fr-FR", b"st"))[1][0])[4][0])
+    assert gh.unpb(config[3][0]) == {2: [b"en-US"], 7: [1]} and gh.unpb(config[4][0]) == {1: [b"default"], 3: [b"default"]} and gh.unpb(config[8][0]) == {1: [3]}
+    follow = gh.unpb(gh.unpb(gh.unpb(gh.assist_request("and now", "fr-FR", b"st"))[1][0])[3][0])
     assert follow == {1: [b"st"], 2: [b"fr-FR"]}
     framed = b"".join(b"\x00" + len(m).to_bytes(4, "big") + m for m in (b"ab", b"", b"cde"))
     assert gh.frames(framed) == [b"ab", b"", b"cde"]

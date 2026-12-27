@@ -42,6 +42,10 @@
   "editor.columns": "列数",
   "editor.rows": "行数",
   "editor.how_many_buttons_fit_across_and": "縦横に並ぶボタンの数です。数が少ないほどボタンは大きくなります。",
+  "editor.page_scrolls": "このページをスクロールする",
+  "editor.page_scrolls_off": "行を増やしても、すべて画面に収まります。",
+  "editor.page_scrolls_on": "最初の行が画面いっぱいに表示されます。スワイプすると残りが見えます。",
+  "editor.rows_at_once": "画面に表示する行数",
   "editor.move_left": "左に移動",
   "editor.move_right": "右に移動",
   "editor.confirm": "確定",
@@ -692,7 +696,7 @@
   "editor.layout_taken": "{name}は{from}の配置を使うようになりました。",
   "editor.layout_take_none": "{name}に合う配置がありません。",
   "editor.layout_unlisted": "現在の画面一覧にありません",
-  "editor.layout_phone": "{name}は項目を自動で縦に並べます。項目を動かすと、このページをこの画面専用に配置できます。",
+  "editor.layout_phone": "{name}はこのページを自動で画面に合わせます。項目を動かすと、この画面だけの配置になります。",
   "editor.layout_sync": "同期",
   "editor.layout_sync_hint": "すべての画面の位置とサイズに戻す",
   "editor.layout_synced": "このページは再びすべての画面の配置に従います。",
@@ -796,5 +800,6 @@
   "editor.ai_open": "ファイルを開く",
   "editor.ai_no_code": "このテキストにはコードがありません。AIが書いたコードブロックをすべてコピーしてください。",
   "editor.ai_cut": "コードが途中で切れているか、間違いがあります。もう一度全部送るようAIに頼んでください。",
-  "editor.ai_not_loaded": "プロンプトを読み込めませんでした。ページを再読み込みしてもう一度お試しください。"
+  "editor.ai_not_loaded": "プロンプトを読み込めませんでした。ページを再読み込みしてもう一度お試しください。",
+  "editor.catalogue_autos": "このプロファイルのオートメーションをオンにする"
 }

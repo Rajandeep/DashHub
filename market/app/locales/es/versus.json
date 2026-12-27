@@ -1,14 +1,13 @@
 {
 	"versus.6_free_keys": "6 teclas gratis",
 	"versus.all_three": "Los tres",
-	"versus.allow_or_deny_with_a_tap": "Permitir o denegar con un toque",
 	"versus.android_phones_and_tablets": "Móviles y tablets Android",
 	"versus.answers_claude_code_and_codex": "Responde a Claude Code y Codex",
 	"versus.cast_from_your_pc": "Envío desde tu PC",
 	"versus.cs2_dota_2_league_of_legends": "CS2, Dota 2, League of Legends",
 	"versus.december_2026": "diciembre de 2026",
 	"versus.drives_a_stream_deck": "Maneja un Stream Deck",
-	"versus.everything_is_free": "Todo es gratis",
+	"versus.directly_in_the_app": "Directamente en la app",
 	"versus.extension_store": "Tienda de extensiones",
 	"versus.free": "Gratis",
 	"versus.free_and_paid": "Gratis y de pago",
@@ -42,5 +41,9 @@
 	"versus.caption": "Lo que saben hacer DashHub, Stream Deck, Macro Deck y PhoneBox",
 	"versus.in_part": "En parte:",
 	"versus.read_more": "Comprobado en {0} en las páginas de cada proyecto. Lee la comparación completa con <0>Stream Deck</0>, <1>Macro Deck</1> o <2>PhoneBox</2>.",
-	"versus.game_integration": "Integración con juegos"
+	"versus.game_integration": "Integración con juegos",
+	"versus.ways_to_connect": "Conecta un móvil por",
+	"versus.connect_dashhub": "Wi-Fi, punto de acceso o USB, y Bluetooth en Android",
+	"versus.wi_fi": "Wi-Fi",
+	"versus.wi_fi_or_usb": "Wi-Fi o USB"
 }

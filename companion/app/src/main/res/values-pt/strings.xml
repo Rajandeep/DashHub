@@ -27,6 +27,14 @@
     <string name="settings_first">Ajustar a tela primeiro</string>
     <string name="scan_qr">Escanear o código</string>
     <string name="enter_address">Digitar um link ou endereço</string>
+    <string name="bluetooth_use">Conectar por Bluetooth</string>
+    <string name="bluetooth_fallback">Bluetooth quando a rede falha</string>
+    <string name="bluetooth_fallback_hint">Em um Wi-Fi onde os dispositivos não se veem, o painel passa sozinho para o Bluetooth. Fique a poucos metros do PC.</string>
+    <string name="pair_bluetooth">Este dispositivo e o PC vão se conectar por Bluetooth, sem Wi-Fi. Não há nada para aceitar nas configurações de Bluetooth.</string>
+    <string name="pair_bluetooth_error">O PC não respondeu por Bluetooth. Deixe o Bluetooth ligado aqui e no PC e fique a poucos metros. Se ainda falhar, remova este dispositivo nas configurações de Bluetooth do PC e o PC nas deste dispositivo, depois escaneie um novo código.</string>
+    <string name="bluetooth_settings">Abrir as configurações de Bluetooth</string>
+    <string name="bluetooth_stuck">O Bluetooth também não alcança o DashHub. Confira se o PC está ligado e por perto. Se estiver, remova este dispositivo nas configurações de Bluetooth do PC e o PC nas deste dispositivo. Depois disso, a conexão volta sozinha.</string>
+    <string name="status_bluetooth">Vinculado ao seu PC por Bluetooth</string>
     <string name="usb_question">Vai conectar com cabo?</string>
     <string name="pairing_progress">Pareando…</string>
     <string name="pair_code_error">Esse código expirou ou já foi usado. Mostre um novo no DashHub e escaneie de novo.</string>

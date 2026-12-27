@@ -43,7 +43,7 @@ class PcWatchService : Service() {
             var down = false
             // Off power the watch ends, so a battery is never drained by it.
             while (!power.isInteractive && BatteryHealth.get(this).read().plugged == true) {
-                if (pcAnswers(resolvePc(named)?.let { CompanionClient.ping(it) } ?: 0)) {
+                if (pcAnswers(resolvePc(named)?.let { CompanionClient.ping(it) } ?: 0) || BluetoothTunnel.origin(storage.session()) != null) {
                     if (down) {
                         @Suppress("DEPRECATION")
                         power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "dashhub:wake").acquire(10_000)
@@ -52,6 +52,7 @@ class PcWatchService : Service() {
                 } else {
                     down = true
                     storage.session()?.takeIf { parseHttp(it.origin)?.let { saved -> sameOrigin(named, saved) } == true }?.let { session ->
+                        BluetoothTunnel.connect(this, session)
                         PcFinder.find(this, session)?.takeIf { storage.move(session, it) }?.let { named = java.net.URI(it) }
                     }
                 }

@@ -491,6 +491,18 @@ function FieldRow({ field: f, values, onChange }: { field: Field; values: Values
 	if (f.kind === "correction") return <CorrectionField field={f} value={value && typeof value === "object" ? value : {}} set={set} />;
 	if (f.kind === "ambient") return <AmbientField field={f} value={value && typeof value === "object" ? value : {}} values={values} set={set} />;
 	if (f.kind === "screens") return <ScreensField field={f} value={Array.isArray(value) ? value : []} values={values} set={set} />;
+	if (f.kind === "order") return <OrderField field={f} value={Array.isArray(value) ? value : []} set={set} />;
+	if (f.kind === "link") {
+		return (
+			<div class="field">
+				<a class="btn" href={f.url} target="_blank" rel="noopener">
+					<Icon name="external" size={16} />
+					{f.label}
+				</a>
+				{f.help && <span class="hint">{linked(f.help)}</span>}
+			</div>
+		);
+	}
 	if (f.kind === "devices") {
 		return (
 			<>
@@ -1082,6 +1094,33 @@ function ConditionField({ value, set }: { value?: Cond; set: (v: unknown) => voi
 			{!conds.length && <span class="hint">{t("editor.always_shown")}</span>}
 			<CondList optional conds={conds} join={value?.join} onChange={(next, join) => set(next.length ? { conds: next, join } : undefined)} />
 		</>
+	);
+}
+
+function OrderField({ field: f, value, set }: { field: Field; value: string[]; set: (v: string[]) => void }) {
+	const names = new Map((f.choices ?? []).map(([v, label]) => [String(v), label]));
+	const order = [...new Set([...value.filter((v) => names.has(v)), ...names.keys()])];
+	const swap = (i: number, to: number) => set(order.map((v, k) => (k === i ? order[to] : k === to ? order[i] : v)));
+	return (
+		<div class="field" role="group" aria-label={f.label}>
+			<span class="label">{f.label}</span>
+			<ol class="order-list">
+				{order.map((v, i) => (
+					<li key={v} class="state-head">
+						<span class="state-name">
+							{i + 1}. {names.get(v)}
+						</span>
+						<button type="button" class="mini" disabled={i === 0} aria-label={`${t("profiles.move_up")}: ${names.get(v)}`} title={t("profiles.move_up")} onClick={() => swap(i, i - 1)}>
+							<Icon name="chevron-up" size={14} />
+						</button>
+						<button type="button" class="mini" disabled={i === order.length - 1} aria-label={`${t("profiles.move_down")}: ${names.get(v)}`} title={t("profiles.move_down")} onClick={() => swap(i, i + 1)}>
+							<Icon name="chevron-down" size={14} />
+						</button>
+					</li>
+				))}
+			</ol>
+			{f.help && <span class="hint">{linked(f.help)}</span>}
+		</div>
 	);
 }
 

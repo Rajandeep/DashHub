@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copied, isPhone, laid, layoutKey, layoutOf, phoneLayout } from "../src/deck/layout.ts";
+import { copied, isPhone, laid, layoutKey, layoutOf, phoneLayout, viewOf } from "../src/deck/layout.ts";
 
 const page = {
   id: "p", cols: 8, rows: 5,
@@ -19,13 +19,20 @@ assert.deepEqual(laid(page, layoutOf(shown, false)).widgets, shown.widgets, "a s
 const full = laid(page, { cols: 2, rows: 2, at: { a: [0, 0, 4, 4] } });
 assert.deepEqual(full.left.map((w) => w.id), ["b", "c"], "what has no room is left out, and said so");
 
-const phone = laid(page, phoneLayout(page.widgets));
+const phone = laid(page, phoneLayout(page));
 assert.equal(phone.left.length, 0);
 assert.ok(phone.widgets.every((w) => w.x + w.w <= 8));
 apart(phone.widgets);
 const grown = laid({ ...page, widgets: [...page.widgets, { id: "d", type: "clock", x: 0, y: 6, w: 16, h: 4 }] }, layoutOf(phone, true));
-assert.equal(grown.left.length, 0, "a phone scrolls, so there is always room");
+assert.equal(grown.left.length, 0, "a phone's page gets the rows it needs");
 apart(grown.widgets);
+assert.equal(viewOf(phone), undefined, "a phone shows the whole page");
+assert.equal(viewOf(laid(page, { ...layoutOf(phone, true), view: undefined })), undefined);
+const long = { ...page, rows: 10, view: 5, widgets: [...page.widgets, { id: "d", type: "clock", x: 0, y: 10, w: 16, h: 10 }] };
+const longPhone = laid(long, phoneLayout(long));
+assert.ok(viewOf(longPhone) < longPhone.rows, "a page that scrolls does so on a phone too");
+assert.equal(laid(page, layoutOf({ ...shown, rows: 12, view: 6 }, false)).view, 6);
+assert.equal(viewOf(laid(page, { cols: 4, rows: 20, scroll: true, at: { a: [0, 0, 8, 30] } })), 8, "an older phone layout still scrolls");
 
 const layouts = { "b:1@p": portrait, "800x1280": portrait, "360x800": { ...portrait, scroll: true } };
 assert.equal(layoutKey(layouts, "b:1@p", 800, 1280), "b:1@p", "a screen's own layout comes first");

@@ -239,7 +239,7 @@ class Desktop:
                 if info.playback_status == 4:
                     pos += (dt.datetime.now(dt.timezone.utc) - t.last_updated_time).total_seconds()
                 repeat = info.auto_repeat_mode
-                return {"title": p.title, "pos": pos, "shuffle": info.is_shuffle_active,
+                return {"title": p.title, "pos": pos, "at": time.time(), "shuffle": info.is_shuffle_active,
                         "repeat": REPEAT.get(int(repeat)) if repeat is not None else None}
             except (ImportError, OSError, RuntimeError):
                 self.manager = None
@@ -247,7 +247,7 @@ class Desktop:
         m = self.media() or {}
         if m.get("has") and "spotify" in str(m.get("app") or "").lower():
             moved = dt.datetime.now().timestamp() - m["at"] if m.get("playing") and m.get("at") else 0
-            return {"title": m.get("title"), "pos": (m.get("pos") or 0) + moved, "shuffle": None, "repeat": None}
+            return {"title": m.get("title"), "pos": (m.get("pos") or 0) + moved, "at": time.time(), "shuffle": None, "repeat": None}
         return None
 
     async def player(self):
@@ -261,11 +261,13 @@ class Desktop:
             return {"is_playing": False, "device": device} if device else None
         title, _, artist = str(current.get("description") or "").partition(" — ")
         item = (await self.lookup([uri])).get(uri) or basic({"uri": uri, "name": title, "artist": artist})
+        playing = current.get("is_playing") is True
         same = live and str(live.get("title") or "").casefold() == item["name"].casefold()
         return {
-            "is_playing": current.get("is_playing") is True,
+            "is_playing": playing,
             "item": item,
-            "progress_ms": round(max(0, live["pos"]) * 1000) if same else None,
+            # The song went on while the CLI answered.
+            "progress_ms": round(max(0, live["pos"] + (time.time() - live["at"] if playing else 0)) * 1000) if same else None,
             "shuffle_state": live.get("shuffle") if same else None,
             "repeat_state": live.get("repeat") if same else None,
             "device": device,

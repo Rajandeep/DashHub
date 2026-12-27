@@ -4,7 +4,7 @@ What the pages can show, and how to connect each app or device. Discord has [its
 
 ## What the pages show
 
-<img src="media/pages.webp" alt="Six DashHub pages on a Nest Hub: Discord voice and chat, Spotify playlists, a SteelSeries Sonar mixer, OBS with its live view, Home Assistant rooms, and a PC page with power keys and system load" width="100%">
+<img src="media/pages.webp" alt="Six DashHub pages on a Nest Hub: Discord voice and chat, Spotify playlists, a SteelSeries Sonar mixer, OBS with its live view, a Home Assistant room with its camera, and a PC page with system load, power keys and the volume" width="100%">
 
 - **Discord:** see who's in your voice channel and who's talking, mute, deafen or leave, and read a text channel, your direct messages and your groups.
 - **Now playing:** cover art, controls and lyrics synced word by word when they're available. Works with Spotify and your browser. Once the Spotify, Deezer or Apple Music extension is connected, the same player gets like, shuffle and repeat buttons while that app is playing.
@@ -21,7 +21,7 @@ What the pages can show, and how to connect each app or device. Discord has [its
 - **TVs, boxes and amplifiers:** one remote for Android TV, LG, Samsung, Apple TV, Roku, Denon, Marantz and Yamaha, plus anything that has an infrared remote. See [Universal remote](#universal-remote).
 - **Music and shows:** faders, pads and a piano for anything that speaks [MIDI](#midi) or [OSC](#osc), and your controller's own buttons to drive DashHub.
 - **Another computer or a TV:** a keyboard and a trackpad over Bluetooth, through an Android phone. See [Bluetooth keyboard and mouse](#bluetooth-keyboard-and-mouse).
-- **Calendar and reminders:** your agenda from Google Calendar, Outlook or iCloud, a "next up" key with a countdown, a month view, and local reminders that stay on screen until you tap them.
+- **Calendar and reminders:** your agenda from Google Calendar, iCloud, Outlook or Notion, a "next up" key with a countdown, a month view, and local reminders that stay on screen until you tap them.
 - **Work:** GitHub pull requests, CI, notifications and contributions, with buttons to re-run CI and start workflows, GitLab pipelines, merge requests and to-dos, Jira and Linear issues with the current sprint or cycle, your Todoist tasks, Slack mentions and direct messages, Trello cards by due date, and unread counts for up to three mail accounts.
 - **Game state:** your health, armor, money or gold, level and kills live from Counter-Strike 2, Dota 2 and League of Legends.
 - **Sim racing:** dashes, a track map, opponents, delta, tyres, fuel, stints and flags from Assetto Corsa, Competizione, AC EVO, AC Rally, iRacing, Le Mans Ultimate, RaceRoom, Automobilista 2, F1, Forza, DiRT Rally 2.0 and BeamNG.drive.
@@ -662,13 +662,28 @@ The **Web page** widget shows a site inside a tile, with a zoom and an optional 
 
 ## Calendar
 
-Shows your agenda from Google Calendar, Outlook or iCloud. DashHub reads each calendar through its private link, so there's nothing to sign in to and it can't change your calendar.
+Shows your agenda from Google Calendar, iCloud, Outlook, Notion or an .ics file. DashHub only reads your calendars, it never changes them.
+
+### Connect an account or add a file
+
+In **Editor → Extensions → Calendar**, turn it on and click **Connect a calendar**. A page opens with one block per service. Once connected, tick the calendars you want to see. Then add the **Agenda**, **Next up** or **Month** widget from the library.
+
+- **Google Calendar:** the page walks you through a small free Google project of your own, about three minutes, then you sign in. The private link below is quicker to set up. Signing in only works on the PC that runs DashHub, so a DashHub Server uses the private link.
+- **iCloud:** create an app-specific password on Apple's page and paste it with your Apple email. Your usual Apple password doesn't work here. The same block takes Nextcloud, Fastmail and other CalDAV servers: replace the server's address.
+- **Notion:** create a token on Notion's page and paste it. DashHub lists the databases that have a date, and you tick the ones to show. The Notion Calendar app can't be read: connect the Google or iCloud account it shows instead.
+- **Calendar file:** pick an .ics file. DashHub keeps a copy, so add it again when the file changes.
+
+You know it worked when the calendar appears under **Your calendars**, at the top of the page. To disconnect an account, click **Remove** there.
+
+### Use a private link
+
+A link needs no account, and it's the way to go for Outlook.
 
 1. Copy the calendar's private link:
     - **Google Calendar:** Settings, click the calendar on the left, then **Integrate calendar**, and copy **Secret address in iCal format**.
     - **Outlook:** Settings, Calendar, **Shared calendars**, **Publish a calendar**, then copy the **ICS** link.
     - **iCloud:** share the calendar as a **Public Calendar** and copy its link.
-2. In **Editor → Extensions → Calendar**, turn it on and add one line per calendar: the link, or a name, a `|` and the link, like `Work | https://…`. A calendar file saved on the PC works too.
+2. In **Editor → Extensions → Calendar**, turn it on and add one row per calendar: a name if you like, and the link.
 3. Add the **Agenda**, **Next up** or **Month** widget from the library.
 
 DashHub checks each calendar every 15 minutes (you can change this). Anyone with one of these links can read that calendar, so keep them to yourself. If one leaks, make a new one in the calendar's settings. The links stay on the PC and never reach the screens. A banner shows 10 minutes before an event (set 0 to turn it off). `calendar.now`, `calendar.minutes_to_next` and `calendar.today_count` can drive buttons and automations.

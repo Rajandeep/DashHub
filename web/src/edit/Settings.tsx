@@ -4,7 +4,7 @@ import { OldEngine } from "../core/engine";
 import { t } from "../core/i18n";
 import { Icon } from "../core/icons";
 import { PHOTO_DIM } from "../core/registry";
-import { asLook, LOOK_BYTES } from "../core/theme";
+import { asLook, LOOK_BYTES, type Theme } from "../core/theme";
 import { accentOf, actionMeta, api, appearance, deck, editingServer, hosting, linkInfo, plugins, state, systemAccent, type Idle, type Saver, type Side } from "../core/store";
 import { OVERLAYS, SAVERS } from "../deck/idle";
 import { SLEEP_SHOWS, SleepFace, sleepShows } from "../deck/Link";
@@ -88,6 +88,7 @@ const INDEX: [tab: Tab, id: string, label: string][] = [
 	["companions", "android-companion", "android.pair_device"],
 	["companions", "old-tablets", "android.old_title"],
 	["devices", "connect", "setup.way_usb"],
+	["devices", "direct", "setup.way_direct"],
 	["companions", "android-debug", "android.wireless"],
 	["devices", "others", "access.every_other_device_on_the_network"],
 	["devices", "network", "settings.network"],
@@ -200,17 +201,20 @@ const SLEEP_LABELS: Record<string, string> = { date: "editor.sleep_show_date", w
 const systemLabel = () => t("settings.accent_system", { os: appearance.value?.os ?? "Windows" });
 
 export function ScreenAccent({ value, onChange }: { value: string; onChange: (c: string) => void }) {
-	const auto = systemAccent.value || value === "system" ? { color: accentOf({ accent: "system" })!, label: systemLabel(), icon: "computer" } : undefined;
-	return <AccentPicker value={value} auto={auto} onChange={onChange} />;
+	const autos = systemAccent.value || value === "system" ? [{ value: "system", color: accentOf({ accent: "system" })!, label: systemLabel(), icon: "computer" }] : [];
+	return <AccentPicker value={value} autos={autos} onChange={onChange} />;
 }
 
-export function EditorAccent({ screens, themed, value = editorAccent.value, onChange }: { screens: string; themed?: string; value?: string; onChange?: (c: string) => void }) {
-	const auto = themed
-		? { color: themed, label: t("settings.accent_same_as_theme"), icon: "palette" }
-		: systemAccent.value
-		? { color: systemAccent.value, label: systemLabel(), icon: "computer" }
-		: { color: screens, label: t("settings.accent_same_as_screens"), icon: "tv" };
-	return <AccentPicker value={value} auto={auto} onChange={onChange ?? setEditorAccent} />;
+export function EditorAccent({ theme }: { theme: Theme }) {
+	const themed = asLook(theme.look)?.editor;
+	const os = systemAccent.value;
+	const value = editorAccent.value === "os" && !(themed && os) ? "system" : editorAccent.value;
+	const autos = [
+		...(themed ? [{ value: "system", color: themed, label: t("settings.accent_same_as_theme"), icon: "palette" }] : []),
+		...(os ? [{ value: themed ? "os" : "system", color: os, label: systemLabel(), icon: "computer" }] : []),
+		...(!themed && !os ? [{ value: "system", color: accentOf(theme)!, label: t("settings.accent_same_as_screens"), icon: "tv" }] : []),
+	];
+	return <AccentPicker value={value} autos={autos} onChange={setEditorAccent} />;
 }
 
 // The owner's own CSS: kept to the screens, never the editor, so a broken rule can always be turned off from here.
@@ -291,7 +295,7 @@ function Appearance() {
 					/>
 				</Setting>
 				<Setting id="editor-accent" label={t("settings.editor_accent")} hint={t("settings.editor_accent_hint")}>
-					<EditorAccent screens={accentOf(d.theme)!} themed={asLook(d.theme.look)?.editor} />
+					<EditorAccent theme={d.theme} />
 				</Setting>
 				<Setting id="photo" for="theme-photo" label={t("settings.background_photo")} hint={t("settings.background_photo_hint")}>
 					<PhotoField

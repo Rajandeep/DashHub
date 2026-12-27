@@ -134,6 +134,9 @@ class Host:
     def kick(self, *_):
         pass
 
+    def observe_state(self, *_):
+        return lambda: None
+
     async def set_config(self, plugin_id, values):
         self.saved = (plugin_id, values)
         self.plugin.config = values
@@ -221,7 +224,7 @@ async def test_desktop_mode():
     assert {"spotify.jam", "spotify.taste", "spotify.about"} <= {w["type"] for w in plugin.widgets}
 
     async def live():
-        return {"title": "song", "pos": 30.0, "shuffle": True, "repeat": "context"}
+        return {"title": "song", "pos": 30.0, "at": time.time(), "shuffle": True, "repeat": "context"}
 
     path = Path("/Applications/Spotify.app/Contents/MacOS/spotify_cli")
     with patch.object(spotify.desktop, "executable", return_value=path), patch.object(spotify.desktop, "run", fake_cli), \
@@ -243,6 +246,31 @@ async def test_desktop_mode():
             plugin.due = 0
             s = await plugin.poll()
             assert s["volume"] == 0.6 and s["device"] == "PC", "paused long enough that no device is active, this PC's volume still shows"
+        plugin.due = 0
+        await plugin.poll()
+
+        def heard(title, dur=200, app="Spotify.exe", playing=True):
+            plugin.due = 99
+            plugin._heard({"has": True, "app": app, "title": title, "playing": playing, "dur": dur}, 0)
+            return plugin.due == 0
+
+        assert heard("Song") and heard("Song", playing=False) and heard("Song"), "the CLI is asked as soon as the system sees a change"
+        assert not heard("Song", dur=150) and heard("Next", dur=150), "the next song's length comes before its title"
+        assert not heard("Video", app="chrome.exe"), "another app's song is not Spotify's"
+        slow = fake_cli
+
+        async def changing(path, *args, timeout=10):
+            if args[0] == "devices":
+                heard("Later")
+            return await slow(path, *args, timeout=timeout)
+
+        plugin.due = 0
+        plugin.saved.clear()
+        plugin.host.published.clear()
+        with patch.object(spotify.desktop, "run", changing):
+            await plugin.poll()
+        assert plugin.due == 0, "a song that changes during a reading is read again"
+        assert json.loads(plugin.host.published[0])["track"] == "Song", "the song shows before DashHub knows whether it is liked"
         plugin.due = 0
         await plugin.poll()
 

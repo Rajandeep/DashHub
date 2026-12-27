@@ -98,6 +98,7 @@ import {
 	stepOf,
 	steps,
 	storeSlug,
+	swapWidgets,
 	surface,
 	tilesOf,
 	undo,
@@ -105,7 +106,8 @@ import {
 import { Profiles } from "./Profiles";
 import { reopen as openDialog, Settings, settingsJump } from "./Settings";
 import { DeckLink, DeckPanel, DeckSetup, DeckStatus, firstPage, KeyShots, levelOf, marks, marksOf, noteOf, openScreens, openStreamDeck, presets } from "./StreamDeck";
-import { Menu, Select, Toast, type MenuItem, type Option } from "./ui";
+import { viewOf } from "../deck/layout";
+import { Menu, Select, Switch, Toast, type MenuItem, type Option } from "./ui";
 import { WhatsNew } from "./WhatsNew";
 import { ThemeButton, ThemeEditor } from "./Themes";
 import { missingFields, WidgetSetup } from "./WidgetSetup";
@@ -206,7 +208,7 @@ const EDGES: Record<string, [number, number, number, number]> = {
 	se: [0, 0, 1, 1],
 };
 
-type Ghost = { id: string; x: number; y: number; w: number; h: number; ok: boolean };
+type Ghost = { id: string; x: number; y: number; w: number; h: number; ok: boolean; swap?: Widget };
 
 const nameOf = (w: Widget) =>
 	w.label ||
@@ -326,6 +328,7 @@ function Stage({ page }: { page: Page & { left?: Widget[] } }) {
 	const keys = page.target === "streamdeck";
 	const frame = keys ? { w: page.cols * KEY + CASE * 2, h: page.rows * KEY + CASE * 2 } : (canvas.value ?? HUB);
 	const phone = !keys && canvasIsPhone();
+	const view = keys ? undefined : viewOf(page);
 	const nav = canvasNav();
 	const bare = !keys && nav.bar !== "show";
 	const gap = keys ? 0 : 8,
@@ -348,7 +351,7 @@ function Stage({ page }: { page: Page & { left?: Widget[] } }) {
 
 	const spotAt = (px: number, py: number, wide: number, high: number) => {
 		const r = grid.current?.getBoundingClientRect();
-		// A phone's page is taller than the frame that scrolls it.
+		// A page that scrolls is taller than its frame.
 		const seen = grid.current?.parentElement?.getBoundingClientRect();
 		if (!r || !seen || px < r.left || px > r.right || py < Math.max(r.top, seen.top) || py > Math.min(r.bottom, seen.bottom)) return null;
 		const { w, h } = keySized(page, { w: wide, h: high });
@@ -387,6 +390,7 @@ function Stage({ page }: { page: Page & { left?: Widget[] } }) {
 			const dx = snap((ev.clientX - from.x) / stepX),
 				dy = snap((ev.clientY - from.y) / stepY);
 			let box = { x: w.x + dx, y: w.y + dy, w: w.w, h: w.h };
+			let swap: Widget | undefined;
 			if (edge) {
 				const left = l ? Math.min(dx, w.w - step) : 0,
 					top = u ? Math.min(dy, w.h - step) : 0;
@@ -396,10 +400,13 @@ function Stage({ page }: { page: Page & { left?: Widget[] } }) {
 				box = seat(page, box);
 				// Let go off the grid and the move is called off, so only aim inside it.
 				const inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
-				const fit = inside && fitAround(page, box, w.id, { x: (ev.clientX - rect.left) / stepX, y: (ev.clientY - rect.top) / stepY });
-				if (fit) box = fit;
+				const mid = { x: (ev.clientX - rect.left) / stepX, y: (ev.clientY - rect.top) / stepY };
+				const strip = dialTop(page);
+				swap = inside && w.y < strip && !fits(page, box, w.id) ? page.widgets.find((o) => o.id !== w.id && o.y < strip && mid.x >= o.x && mid.x < o.x + o.w && mid.y >= o.y && mid.y < o.y + o.h) : undefined;
+				const fit = swap ?? (inside && fitAround(page, box, w.id, mid));
+				if (fit) box = { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
 			}
-			live.current = { id: w.id, ...box, ok: fits(page, box, w.id) };
+			live.current = { id: w.id, ...box, ok: !!swap || fits(page, box, w.id), swap };
 			setGhost(live.current);
 		};
 		const onUp = () => {
@@ -408,7 +415,8 @@ function Stage({ page }: { page: Page & { left?: Widget[] } }) {
 			const g = live.current;
 			live.current = null;
 			setGhost(null);
-			if (g?.ok && (g.x !== w.x || g.y !== w.y || g.w !== w.w || g.h !== w.h)) placeWidget(w.id, { x: g.x, y: g.y, w: g.w, h: g.h });
+			if (g?.swap) swapWidgets(w.id, g.swap.id);
+			else if (g?.ok && (g.x !== w.x || g.y !== w.y || g.w !== w.w || g.h !== w.h)) placeWidget(w.id, { x: g.x, y: g.y, w: g.w, h: g.h });
 			else if (g && !g.ok) say(t("editor.that_spot_is_taken_or_goes"));
 		};
 		window.addEventListener("pointermove", onMove);
@@ -417,9 +425,9 @@ function Stage({ page }: { page: Page & { left?: Widget[] } }) {
 
 	const tiles = (
 		<div
-			class={`grid ed-grid${keys ? " sd-grid" : ""}${phone ? " stack" : ""}`}
+			class={`grid ed-grid${keys ? " sd-grid" : ""}${view ? " scrolls" : ""}`}
 			ref={grid}
-			style={{ "--cols": page.cols * 2, "--rows": page.rows * 2 }}
+			style={{ "--cols": page.cols * 2, "--rows": page.rows * 2, ...(view && { "--view": view * 2 }) }}
 			onContextMenu={(e) => {
 				e.preventDefault();
 				selected.value = null;
@@ -427,6 +435,8 @@ function Stage({ page }: { page: Page & { left?: Widget[] } }) {
 			}}>
 			{page.widgets.map((w) => {
 				const g = ghost?.id === w.id ? ghost : null;
+				const away = ghost?.swap?.id === w.id && page.widgets.find((o) => o.id === ghost.id);
+				const at = { ...w, ...(g ?? (away && { x: away.x, y: away.y, w: away.w, h: away.h })) };
 				const Component = widgetFor(w.type);
 				const dial = isDial(w);
 				return (
@@ -437,7 +447,7 @@ function Stage({ page }: { page: Page & { left?: Widget[] } }) {
 						tabIndex={0}
 						aria-label={dial ? t("streamdeck.dial_n", { n: w.x / 2 + 1 }) : t("editor.name_w_by_h", { name: nameOf(w), w: units(w.w), h: units(w.h) })}
 						class={`tile ed-tile${keys ? " sd-tile" : ""}${dial ? " sd-dial" : w.y >= dialTop(page) ? " sd-strip" : ""}${selected.value === w.id ? " sel" : ""}${g && !g.ok ? " bad" : ""}${g ? " moving" : ""}${isShown(w) ? "" : " cond-off"}`}
-						style={{ ...place({ ...w, ...(g ?? {}) }), ...(keys ? {} : tileStyle(w)) }}
+						style={{ ...place(at), ...(keys ? {} : tileStyle(w)) }}
 						onPointerDown={(e) => begin(e, w)}
 						onContextMenu={(e) => {
 							e.preventDefault();
@@ -450,7 +460,7 @@ function Stage({ page }: { page: Page & { left?: Widget[] } }) {
 							selected.value = w.id;
 							showPanel("right", true);
 						}}>
-						<div class="ed-inner">{keys ? <KeyShots page={page} w={{ ...w, ...(g ?? {}) }} /> : Component ? <Component w={w} /> : <Missing type={w.type} />}</div>
+						<div class="ed-inner">{keys ? <KeyShots page={page} w={at} /> : Component ? <Component w={w} /> : <Missing type={w.type} />}</div>
 						{!dial && Object.keys(EDGES).map((edge) => <span key={edge} class={`ed-edge ed-${edge}`} onPointerDown={(e) => begin(e, w, edge)} />)}
 						{g && (
 							<span class="ed-size">
@@ -521,7 +531,7 @@ function Stage({ page }: { page: Page & { left?: Widget[] } }) {
 					</div>
 				) : (
 					<div
-						class={`hub${backdrop(deck.value!.theme) ? " photo" : ""}${phone ? " phone" : ""}${bare ? " bare" : ""}${nav.slim ? " slim-nav" : ""}${nav.dots ? " dot-nav" : ""}`}
+						class={`hub${backdrop(deck.value!.theme) ? " photo" : ""}${phone ? " phone" : ""}${view ? " page-scrolls" : ""}${bare ? " bare" : ""}${nav.slim ? " slim-nav" : ""}${nav.dots ? " dot-nav" : ""}`}
 						data-side={bare ? "bottom" : (nav.side ?? (phone ? "bottom" : "left"))}
 						style={{ width: `${frame.w}px`, height: `${frame.h}px`, "--page-w": `${frame.w}px`, "--rail": `${canvas.value?.rail?.size ?? nav.size}px`, transform: `scale(${scale})`, "--k": scale, ...backdrop(deck.value!.theme) }}>
 						<StageRail scale={scale} />
@@ -1084,6 +1094,12 @@ function PagePanel({ page }: { page: Page }) {
 		if (page.widgets.some((w) => w.x + w.w > next.cols * 2 || w.y + w.h > next.rows * 2)) return say(t("editor.some_items_wouldnt_fit_move_them"));
 		arrangePage((p) => Object.assign(p, next));
 	};
+	const scrolls = !!page.view;
+	// Turned on, the page shows as it was, with room to add under it. Turned off, the empty rows under the last item go.
+	const letScroll = (on: boolean) => {
+		const used = Math.max(2, page.view ?? 0, ...page.widgets.map((w) => Math.ceil((w.y + w.h) / 2)));
+		arrangePage((p) => Object.assign(p, on ? { view: page.rows, rows: page.rows + Math.ceil(page.rows / 2) } : { view: undefined, rows: Math.min(used, page.rows) }));
+	};
 	return (
 		<>
 			<header class="insp-head">
@@ -1119,11 +1135,17 @@ function PagePanel({ page }: { page: Page }) {
 				<Section title={t("editor.grid")}>
 					<div class="steppers">
 						<Stepper label={t("editor.columns")} value={page.cols} min={2} max={12} text={String(page.cols)} onChange={(v) => resize({ cols: v })} />
-						{!canvasIsPhone() && (
-							<Stepper label={t("editor.rows")} value={page.rows} min={2} max={canvas.value ? 12 : 8} text={String(page.rows)} onChange={(v) => resize({ rows: v })} />
+						<Stepper label={t("editor.rows")} value={page.rows} min={2} max={scrolls ? 40 : 12} text={String(page.rows)} onChange={(v) => resize({ rows: v })} />
+						{scrolls && (
+							<Stepper label={t("editor.rows_at_once")} value={page.view!} min={2} max={12} text={String(page.view)} onChange={(v) => arrangePage((p) => void (p.view = v))} />
 						)}
 					</div>
 					<span class="hint">{t("editor.how_many_buttons_fit_across_and")}</span>
+					<label class="row">
+						<Switch label={t("editor.page_scrolls")} checked={scrolls} onChange={letScroll} />
+						<span>{t("editor.page_scrolls")}</span>
+					</label>
+					<span class="hint">{t(scrolls ? "editor.page_scrolls_on" : "editor.page_scrolls_off")}</span>
 				</Section>
 			)}
 			{machines.length > 0 && (

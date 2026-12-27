@@ -42,6 +42,10 @@
 	"editor.columns": "Columns",
 	"editor.rows": "Rows",
 	"editor.how_many_buttons_fit_across_and": "How many buttons fit across and down. Fewer buttons means bigger buttons.",
+	"editor.page_scrolls": "Let this page scroll",
+	"editor.page_scrolls_off": "All the rows fit on the screen, even when you add some.",
+	"editor.page_scrolls_on": "The first rows fill the screen. Swipe to see the others.",
+	"editor.rows_at_once": "Rows on screen",
 	"editor.move_left": "Move left",
 	"editor.move_right": "Move right",
 	"editor.confirm": "Confirm",
@@ -692,7 +696,7 @@
 	"editor.layout_taken": "{name} now uses the layouts of {from}.",
 	"editor.layout_take_none": "None of those layouts fit {name}.",
 	"editor.layout_unlisted": "Not in your screens now",
-	"editor.layout_phone": "{name} stacks the items by itself. Move one to arrange this page for it alone.",
+	"editor.layout_phone": "{name} fits this page on its screen by itself. Move an item to arrange it for this screen alone.",
 	"editor.layout_sync": "Sync",
 	"editor.layout_sync_hint": "Go back to the positions and sizes used on all screens",
 	"editor.layout_synced": "This page follows all screens again.",
@@ -796,5 +800,6 @@
 	"editor.ai_open": "Open a file",
 	"editor.ai_no_code": "There's no code in this text. Copy the whole code block your AI wrote.",
 	"editor.ai_cut": "This code is cut off or has a mistake. Ask your AI to send it again in full.",
-	"editor.ai_not_loaded": "The prompt couldn't be loaded. Reload the page and try again."
+	"editor.ai_not_loaded": "The prompt couldn't be loaded. Reload the page and try again.",
+	"editor.catalogue_autos": "Turn on its automations"
 }

@@ -42,6 +42,10 @@
   "editor.columns": "Kolommen",
   "editor.rows": "Rijen",
   "editor.how_many_buttons_fit_across_and": "Hoeveel knoppen er naast en onder elkaar passen. Minder knoppen betekent grotere knoppen.",
+  "editor.page_scrolls": "Deze pagina laten scrollen",
+  "editor.page_scrolls_off": "Alle rijen passen op het scherm, ook als je er toevoegt.",
+  "editor.page_scrolls_on": "De eerste rijen vullen het scherm. Veeg om de andere te zien.",
+  "editor.rows_at_once": "Rijen op het scherm",
   "editor.move_left": "Naar links",
   "editor.move_right": "Naar rechts",
   "editor.confirm": "Bevestigen",
@@ -692,7 +696,7 @@
   "editor.layout_taken": "{name} gebruikt nu de indelingen van {from}.",
   "editor.layout_take_none": "Geen van die indelingen past op {name}.",
   "editor.layout_unlisted": "Staat nu niet bij je schermen",
-  "editor.layout_phone": "{name} stapelt de items vanzelf. Verplaats er een om deze pagina alleen daarvoor in te delen.",
+  "editor.layout_phone": "{name} past deze pagina zelf aan zijn scherm aan. Verplaats een item om de pagina alleen voor dit scherm in te delen.",
   "editor.layout_sync": "Synchroniseren",
   "editor.layout_sync_hint": "Terug naar de posities en formaten van alle schermen",
   "editor.layout_synced": "Deze pagina volgt weer alle schermen.",
@@ -796,5 +800,6 @@
   "editor.ai_open": "Bestand openen",
   "editor.ai_no_code": "Er staat geen code in deze tekst. Kopieer het hele codeblok dat je AI schreef.",
   "editor.ai_cut": "Deze code is afgebroken of bevat een fout. Vraag je AI om hem opnieuw volledig te sturen.",
-  "editor.ai_not_loaded": "De prompt kon niet worden geladen. Laad de pagina opnieuw en probeer het nog eens."
+  "editor.ai_not_loaded": "De prompt kon niet worden geladen. Laad de pagina opnieuw en probeer het nog eens.",
+  "editor.catalogue_autos": "De automatiseringen aanzetten"
 }

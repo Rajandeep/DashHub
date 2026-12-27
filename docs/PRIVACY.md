@@ -1,9 +1,11 @@
 # Privacy and security
 
 - By default, only the PC itself and the Cast device you picked can connect. Every other device on the network is refused.
-- You can allow more devices by IP address, each one either **view** (it sees the pages, its taps do nothing) or **control** (it can press your keys). A device that was refused shows up in the settings, so you can allow it in one click.
+- You can allow more devices by IP address, each one either **view** (it sees the pages, its taps do nothing) or **control** (it can press your keys). A device that was refused shows up in the settings, so you can allow it in one click. A phone paired with a code from DashHub Companion gets **control** from the start, because the code only shows on your PC. You can change it to **view** at the end of the pairing or in **Settings → Devices**.
 - Each allowed browser gets a random secret in a cookie, so the device keeps its access when your router gives it a new address. The old address then loses that access. If another browser is still using the old address, DashHub asks you on the PC whether it's the same device before it changes anything. DashHub stores only a digest of the secret. Removing the device from the list cancels it.
 - While an Android device is paired over Wi-Fi, DashHub announces its addresses and port on your local network (mDNS), so the phone can find the PC again. The announcement holds neither the PC's name nor anything about your setup.
+- The Bluetooth connection is off until you turn it on. The phone and the PC then prove to each other that they know the pairing key, and everything between them is encrypted with AES-256-GCM. A phone linked that way has the rights you gave it, and can't open the editor.
+- **Direct connection** can turn your PC into a Wi-Fi hotspot, only when you ask. A device that joins it still has to be allowed before it sees a page.
 - A view-only screen shows a lock in its side rail. It sees that an agent is waiting and for how long, but not the command, the files or the session log, and it can't answer.
 - Screens you added show what each agent is running by default. In **Access**, or in a cast screen's settings, turn off **Show agent commands** to hide it on that screen. The activity, the time and the result stay, and the setting never gives the right to approve anything. A device you didn't add never receives a command, even when you open the pages to the local network.
 - You can also open the pages to the whole local network, view only or with control. Both are off by default, and full control asks you to confirm first, because a key can start apps and run commands on your PC. This option only covers local addresses.
@@ -51,7 +53,8 @@ The website and its store have their own [privacy policy](https://dashhub.alexis
 | Radio | Radio Browser and the station | Your search and the station you play |
 | Soundboard | myinstants.com | Your search and the sounds you download |
 | Network, for the speed test | Cloudflare | Test data |
-| Mail, calendar, RSS, websites and API requests | The addresses you enter | What that server needs, including the sign-in you typed |
+| Google Calendar, iCloud, Notion or a CalDAV server | That service, only if you connect an account | A read of the calendars or databases you ticked, with the sign-in you gave. A copy of the events stays on your PC |
+| Mail, calendar links, RSS, websites and API requests | The addresses you enter | What that server needs, including the sign-in you typed |
 | Home Assistant, Jellyfin, Plex, Kodi, Docker, Proxmox, Grafana, your MQTT broker and other services you host | The address you enter | Your commands and the sign-in you typed. If you turn on **Show this PC in Home Assistant**, the sensors you pick go to your own MQTT broker |
 
 Any service you contact sees your IP address. HTML and web page widgets, and extensions made by other people, can contact any address they contain, so read what they do before you add them.

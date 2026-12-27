@@ -24,7 +24,6 @@
 	"profiles.import_name": "导入 {name}",
 	"profiles.n_pages_n_items": "{pages} 个页面，{items} 个项目",
 	"profiles.older_deck_file": "旧版文件格式",
-	"profiles.also_n_sequences_n_automations": "另含 {s} 个序列和 {a} 个自动化。自动化导入后处于暂停状态。",
 	"profiles.missing_extensions": "缺少的扩展",
 	"profiles.missing_hint": "在你添加或开启这些扩展之前，它们的项目会显示为不可用。",
 	"profiles.switched_off_until_you_check": "在你检查前保持关闭",
@@ -87,5 +86,10 @@
 	"profiles.nav_own": "此配置文件有自己的设置。",
 	"profiles.nav_follows": "使用“外观”中的设置。",
 	"profiles.move_up": "上移",
-	"profiles.move_down": "下移"
+	"profiles.move_down": "下移",
+	"profiles.automations_and_sequences": "自动化和序列",
+	"profiles.automations_hint": "导出此配置文件时会一并带上。无论屏幕上是哪个配置文件，每个自动化仍会自行启动。",
+	"profiles.add_automation": "添加自动化或序列",
+	"profiles.turn_on_automations": "开启此配置文件的自动化",
+	"profiles.sensitive_wait": "含敏感操作的自动化需等你批准。"
 }

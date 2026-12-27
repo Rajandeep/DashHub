@@ -23,6 +23,7 @@ export type Theme = {
 	swipe?: string;
 	keys?: "badge";
 	exact?: true;
+	vivid?: true;
 	clear?: true;
 };
 export type Widget = { dashhub_widget: 1; name: string; widget: { type: string; [key: string]: unknown }; needs?: string[] };
@@ -214,6 +215,7 @@ export function readTheme(raw: unknown): Theme | string {
 	if (["x", "y"].includes(v.swipe)) look.swipe = v.swipe;
 	if (v.keys === "badge") look.keys = "badge";
 	if (v.exact === true) look.exact = true;
+	if (v.vivid === true) look.vivid = true;
 	if (v.clear === true) look.clear = true;
 	// Same rule as the app: no @import, no escapes, and no address of another site.
 	const css = typeof v.css === "string" ? themeCss(v.css) : "";

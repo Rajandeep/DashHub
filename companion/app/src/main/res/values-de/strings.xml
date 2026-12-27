@@ -27,6 +27,14 @@
     <string name="settings_first">Zuerst die Anzeige einstellen</string>
     <string name="scan_qr">Code scannen</string>
     <string name="enter_address">Link oder Adresse eingeben</string>
+    <string name="bluetooth_use">Über Bluetooth verbinden</string>
+    <string name="bluetooth_fallback">Bluetooth, wenn das Netzwerk ausfällt</string>
+    <string name="bluetooth_fallback_hint">In einem WLAN, in dem sich Geräte nicht sehen, läuft das Dashboard von selbst über Bluetooth. Bleib höchstens ein paar Meter vom PC entfernt.</string>
+    <string name="pair_bluetooth">Dieses Gerät und der PC verbinden sich über Bluetooth, ohne WLAN. In den Bluetooth-Einstellungen gibt es nichts zu bestätigen.</string>
+    <string name="pair_bluetooth_error">Der PC hat über Bluetooth nicht geantwortet. Lass Bluetooth hier und am PC eingeschaltet und bleib in der Nähe. Klappt es weiterhin nicht, entferne dieses Gerät in den Bluetooth-Einstellungen des PCs und den PC in denen dieses Geräts. Scanne dann einen neuen Code.</string>
+    <string name="bluetooth_settings">Bluetooth-Einstellungen öffnen</string>
+    <string name="bluetooth_stuck">Auch über Bluetooth ist DashHub nicht erreichbar. Prüfe, ob der PC an und in der Nähe ist. Wenn ja, entferne dieses Gerät in den Bluetooth-Einstellungen des PCs und den PC in denen dieses Geräts. Danach kommt die Verbindung von selbst zurück.</string>
+    <string name="status_bluetooth">Über Bluetooth mit deinem PC verbunden</string>
     <string name="usb_question">Verbindung per Kabel?</string>
     <string name="pairing_progress">Wird gekoppelt…</string>
     <string name="pair_code_error">Dieser Code ist abgelaufen oder wurde schon verwendet. Lass in DashHub einen neuen anzeigen und scanne erneut.</string>

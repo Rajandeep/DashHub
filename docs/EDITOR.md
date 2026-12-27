@@ -1,12 +1,14 @@
 # The editor, profiles and sharing
 
-<img src="media/editor.webp" alt="The DashHub editor with a widget library on the left, a live preview of the Hub in the middle and the settings of the selected music player on the right" width="100%">
+<img src="media/editor.webp" alt="The DashHub editor with the library on the left, a live preview of the page in the middle and, on the right, the settings of the selected widget stack, which shows the call, the song or the weather" width="100%">
 
 The first time you open the editor, a short tutorial walks you through it on a practice page: place a widget, move and resize it, add a page, hide the side bar. Do what the card asks and it moves on by itself. Nothing you do there touches your own pages, and you can leave it at any step.
 
 **Settings → Tutorials** plays it again, whole or by chapter: first steps, buttons that do more, profiles, themes and screensaver, extensions, automations, macros, sequences and API requests.
 
-Pages slide with a swipe. Widgets go anywhere on a free grid in half-button steps, from 0.5 × 2 up to 4 × 2 and beyond.
+Pages slide with a swipe. Widgets go anywhere on a free grid in half-button steps, from 0.5 × 2 up to 4 × 2 and beyond. Drop an item on another one and they trade places.
+
+A page always fits its screen, upright phones included: add rows and everything gets smaller. To scroll instead, click an empty spot of the page and turn on **Let this page scroll** under **Grid**, then choose how many rows show at once. With 10 rows and 5 on screen, a swipe reaches the other 5. Pick a phone in the screen list above the preview to set this for that phone alone.
 
 A button can run several actions in a row, branch on a condition, do something else on a long press or a double tap, and change its look when a variable changes. Automations run actions on their own at startup, at a set time, when a condition turns true, or when you press a keyboard shortcut or click a mouse button.
 
@@ -40,8 +42,8 @@ What is sent, and to whom, is in [Privacy](PRIVACY.md#what-leaves-your-pc). To u
 
 ## Import and export
 
-**Editor → Profiles → Export** saves a profile with its pages and the sequences they call, as a JSON file. **Export every page** saves the whole deck. The layout and the plain settings stay. Everything that could hold a secret is left out: header values, address parameters and any odd-looking part of an address path, request bodies, and the text of typed texts, commands and scripts. Whatever was left out shows up on import as a field to fill in again. The file isn't copied to your clipboard, and your own profile isn't changed.
+**Editor → Profiles → Export** saves a profile with its pages, its automations and sequences and the sequences they call, as a JSON file. Vision automations are left out. **Export every page** saves the whole deck. The layout and the plain settings stay. Everything that could hold a secret is left out: header values, address parameters and any odd-looking part of an address path, request bodies, and the text of typed texts, commands and scripts. The messages your automations show stay in the file, like the names of your buttons, unless they hold an address or a long code. Whatever was left out shows up on import as a field to fill in again. The file isn't copied to your clipboard, and your own profile isn't changed.
 
 To have an AI assistant build a profile for you, click **Let your AI build it**: DashHub copies a prompt for ChatGPT, Claude, Gemini or another one, and you paste the answer back in the same window. **Let your AI design it**, in the Themes store, does the same for a theme. Both are also in the first setup. The guides behind them are [HUB_CREATOR.md](../HUB_CREATOR.md) and [THEME_CREATOR.md](../THEME_CREATOR.md).
 
-**Import** reads a profile file, or a `deck.json` from an older DashHub. Before anything changes, DashHub shows what the file holds: the pages, the extensions it needs that you don't have, and the actions it will switch off. Nothing runs during the import. The pages arrive as a new profile next to yours. Actions that run commands, open apps, sleep or shut down the PC, type text, call the network, or act on any Home Assistant device or service stay off, and so do actions from missing extensions and every imported automation, until you turn each one on in the editor.
+**Import** reads a profile file, or a `deck.json` from an older DashHub. Before anything changes, DashHub shows what the file holds: the pages, the extensions it needs that you don't have, and the actions it will switch off. Nothing runs during the import. The pages arrive as a new profile next to yours. Actions that run commands, open apps, sleep or shut down the PC, type text, call the network, or act on any Home Assistant device or service stay off, and so do actions from missing extensions until you approve them. If the file has automations, one switch says whether to turn them on. Those that hold something to approve stay off until you do. In the catalogue, a profile with ready-made automations has the same kind of switch. On a profile, **Automations and sequences** lists what travels with it, and lets you add or remove some.

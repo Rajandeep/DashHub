@@ -439,8 +439,7 @@ class StreamDecks:
         (title, artist, duration), keyart.LYRICS = keyart.LYRICS, None
         media, key = self.host.plugins.get("media"), f"{title}|{artist}"
         try:
-            if key not in media.lyrics_cache:
-                media.lyrics_cache = {key: await media._find_lyrics(title, artist, duration)}
+            await media.lyrics_of(key, title, artist, duration)
         except Exception:
             keyart.MISSES[key] = time.monotonic()
         self.singing = None

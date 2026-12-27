@@ -1005,7 +1005,7 @@ export function AutomationStudio({ onClose }: { onClose: () => void }) {
 				{tab === "webhooks" && <Webhooks />}
 				{tab === "profiles" && (
 					<div class="studio-page studio-profiles">
-						<ProfilesBody start={pick} />
+						<ProfilesBody start={pick} onOpen={go} />
 					</div>
 				)}
 				{tab === "templates" && <Templates onUse={use} />}

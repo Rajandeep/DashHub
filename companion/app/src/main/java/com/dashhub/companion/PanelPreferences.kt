@@ -51,7 +51,7 @@ internal class PanelPreferences(context: Context) {
     fun pair(session: CompanionSession): Boolean {
         val settings = read().put("address", session.origin)
         return store.edit().putString("origin", session.origin).putString("id", session.id)
-            .putString("token", session.token).remove("ack").remove("lastAction").remove("lastActionResult")
+            .putString("token", session.token).remove("bluetoothPc").remove("ack").remove("lastAction").remove("lastActionResult")
             .putString("settings", sanitize(settings).toString()).commit()
     }
 
@@ -63,8 +63,24 @@ internal class PanelPreferences(context: Context) {
             .putString("settings", sanitize(read().put("address", origin)).toString()).commit()
     }
 
+    /** The radio of the paired PC, unless this device was told not to use it. */
+    fun bluetoothPc(): String? = store.getString("bluetoothPc", null)?.takeIf { bluetoothOn() }
+    fun knowsBluetooth() = store.contains("bluetoothPc")
+    fun bluetoothOn() = store.getBoolean("bluetoothOn", true)
+    fun setBluetoothOn(on: Boolean) { store.edit().putBoolean("bluetoothOn", on).apply() }
+    fun saveBluetoothPc(address: String) { store.edit().putString("bluetoothPc", address).putBoolean("bluetoothOn", true).apply() }
+
+    /** At each check-in the PC says where its Bluetooth is, or nothing once its owner turned that connection off. */
+    fun learnBluetooth(response: JSONObject) {
+        if (!response.has("bluetooth")) return
+        val address = response.optString("bluetooth")
+        if (address == store.getString("bluetoothPc", "")) return
+        if (address.matches(Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}"))) store.edit().putString("bluetoothPc", address).apply()
+        else store.edit().remove("bluetoothPc").apply()
+    }
+
     fun forget() {
-        store.edit().remove("origin").remove("id").remove("token").remove("ack").remove("lastAction").remove("lastActionResult").apply()
+        store.edit().remove("bluetoothPc").remove("bluetoothOn").remove("origin").remove("id").remove("token").remove("ack").remove("lastAction").remove("lastActionResult").apply()
     }
 
     fun ack(): Long = store.getLong("ack", -1L)
