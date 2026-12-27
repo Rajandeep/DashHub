@@ -7,7 +7,9 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -70,17 +72,19 @@ if '--companion-lan-fixture' in sys.argv:
     device_names._reverse_name = lambda ip: 'workshop.local' if ip == '192.168.10.43' else ''
 runpy.run_module('dashhub', run_name='__main__')
 """
-    server = subprocess.Popen([sys.executable, "-c", code, "--data", str(data), *(["--companion-lan-fixture"] if companion_lan else [])], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    # A file, not a pipe: nobody reads a pipe during the test, and a full one freezes the server.
+    log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
+    server = subprocess.Popen([sys.executable, "-c", code, "--data", str(data), *(["--companion-lan-fixture"] if companion_lan else [])], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     for _ in range(60):
         try:
             socket.create_connection(("127.0.0.1", port), timeout=1).close()
             return server
         except OSError:
             if server.poll() is not None:
-                sys.exit(f"the server stopped:\n{server.stdout.read()}")
+                sys.exit(f"the server stopped:\n{log.seek(0) or log.read()}")
             time.sleep(1)
     server.kill()
-    sys.exit(f"the server never listened on {port}:\n{server.stdout.read()}")
+    sys.exit(f"the server never listened on {port}:\n{log.seek(0) or log.read()}")
 
 
 CONTRAST = """() => {
@@ -137,8 +141,8 @@ def check_themes(page, base):
     page.goto(f"{base}/edit")
     page.wait_for_selector(".ed-grid")
     looks = page.evaluate("fetch('/api/admin/themes').then((r) => r.json())")
-    paper, ink = (next(look for look in looks if look["id"] == want) for want in ("paper", "ink"))
-    page.evaluate(PUT_DECK, {"drop": THEME_KEYS, "themes": [{**ink, "id": "tide", "name": "Tide", "editor": "#12a5c8"}]})
+    paper, ocean = (next(look for look in looks if look["id"] == want) for want in ("paper", "dashhub-ocean"))
+    page.evaluate(PUT_DECK, {"drop": THEME_KEYS, "themes": [{**ocean, "id": "tide", "name": "Tide", "editor": "#12a5c8"}]})
     page.evaluate("localStorage.setItem('dashhub.editor_accent', '#ff00aa')")
     page.reload()
     page.wait_for_selector(".ed-grid")
@@ -163,7 +167,7 @@ def check_themes(page, base):
     for look in looks:
         page.evaluate(PUT_DECK, {"theme": {"look": look, "accent": look["accent"], "mode": "light"}})
         page.reload()
-        page.wait_for_selector("nav.rail")
+        page.wait_for_selector("nav.rail", state="attached")
         wait_token(page, "--ground", look["light"]["ground"], f"{look['id']} in light mode")
         check_contrast(page, f"theme {look['id']}")
 
@@ -171,8 +175,8 @@ def check_themes(page, base):
     page.reload()
     page.wait_for_selector("nav.rail")
     switch = lambda theme: page.request.post(f"{base}/api/admin/run", data={"actions": [{"do": "flow.theme", "theme": theme}]})
-    assert switch("ink").ok
-    wait_token(page, "--ground", ink["light"]["ground"], "an automation switches the screens to another theme")
+    assert switch("dashhub-ocean").ok
+    wait_token(page, "--ground", ocean["light"]["ground"], "an automation switches the screens to another theme")
     assert switch("usual").ok
     wait_token(page, "--ground", paper["light"]["ground"], "an automation puts the usual theme back")
     page.evaluate("() => { const { state } = window.DashHub; state.value = { ...state.value, flow_theme: { dashhub_theme: 1, name: 'x', accent: 'red' } }; }")
@@ -277,6 +281,42 @@ def check_agent_conversation(page, data):
     assert history.evaluate("el => el.scrollHeight - el.scrollTop - el.clientHeight") > 40
     page.get_by_role("button", name="Close", exact=True).click()
     print("agents: message layout, Markdown and scrolling")
+
+
+def check_waiting_requests(page, base):
+    def post(path, sid, event, **more):
+        body = json.dumps({"session_id": sid, "cwd": f"C:/{sid}", "hook_event_name": event, "permission_mode": "auto", **more}).encode()
+        with urllib.request.urlopen(urllib.request.Request(f"{base}/p/agents/{path}", body, {"Content-Type": "application/json"}), timeout=60) as res:
+            return json.loads(res.read())
+
+    def blocked(sid):
+        post("claude", sid, "UserPromptSubmit", prompt="x")
+        post("claude", sid, "PermissionDenied", tool_name="Bash", tool_use_id="t", tool_input={"command": f"run {sid}"}, reason="[Rule]")
+        answer = threading.Thread(target=lambda: answers.update({sid: post("claude-reply", sid, "Stop")}), daemon=True)
+        answer.start()
+        return answer
+
+    # No request is allowed here: that would write in the real settings of Claude Code.
+    answers, card = {}, page.locator(".banner-approval")
+    first = blocked("first")
+    card.get_by_text("run first").wait_for()
+    second = blocked("second")
+    post("claude", "third", "UserPromptSubmit", prompt="x")
+    post("claude", "third", "Stop")
+    page.wait_for_function("Object.keys(window.DashHub.state.value.agents_approvals ?? {}).length === 2")
+    page.wait_for_timeout(700)
+    card.get_by_text("run first").wait_for()
+    card.get_by_role("button", name="Deny").click()
+    card.get_by_text("run second").wait_for()
+    card.get_by_role("button", name="Deny").click()
+    page.wait_for_timeout(700)
+    assert "second" not in answers, "a tap meant for the card before does not answer this one"
+    card.get_by_role("button", name="Deny").click()
+    page.locator(".banner.show:not(.banner-approval)").wait_for()
+    for thread in (first, second):
+        thread.join(10)
+    assert all("refused" in answers[sid]["reason"] for sid in ("first", "second")), answers
+    print("requests: one waits behind the other, and a finished session hides neither")
 
 
 def check_readouts(page):
@@ -655,6 +695,136 @@ def check_shared_webrtc(page, base):
     print(f"shared HTML and WebRTC: constructors gone, added frame removed, nothing sent until the owner allows it ({proof})")
 
 
+def check_html_early_state(page, base):
+    open_loaded(page, f"{base}/edit")
+    page.wait_for_function("window.DashHub.deck.value?.pages")
+    before = page.evaluate("window.DashHub.deck.value")
+    before.pop("rev", None)
+    html = '<p id="out">wait</p><img src="http://slow-551903.invalid/a.png"><script>dashhub.on(function (s) { if (s.appearance) document.getElementById("out").textContent = "ready" })</script>'
+    widget = {"id": "early-551903", "type": "html", "label": "Early", "x": 0, "y": 0, "w": 2, "h": 2, "shared": True,
+              "allow": ["http://slow-551903.invalid"], "paths": ["appearance"], "html": html}
+    fixture = {**before, "profiles": [], "pages": [{"id": "early-page", "name": "Early", "icon": "grid", "cols": 4, "rows": 2, "widgets": [widget]}]}
+    slow, held = "http://slow-551903.invalid/**", []
+    page.route(slow, lambda route: held.append(route))
+    try:
+        assert page.request.put(f"{base}/api/admin/deck", data=fixture).ok
+        page.goto(f"{base}/", wait_until="commit")
+        out = page.frame_locator(".tile[data-type='html'] iframe").frame_locator("iframe").locator("#out")
+        expect(out).to_have_text("ready", timeout=10000)
+        assert held, "the image is still loading when the values arrive"
+    finally:
+        for route in held:
+            route.fulfill(status=200, content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg"/>')
+        page.unroute(slow)
+        assert page.request.put(f"{base}/api/admin/deck", data=before).ok
+        open_loaded(page, f"{base}/")
+    print("shared HTML: values arrive while an image is still loading")
+
+
+SWIPE_WIDGETS = """() => {
+  const { deck, html, registerWidget } = window.DashHub;
+  window.taps = 0;
+  const list = (n, css) => () => html`<ul data-noswipe style=${`display:flex;height:100%;margin:0;padding:0;${css}`}>
+    ${Array.from({ length: n }, () => html`<li style="flex:none"><button type="button" style="width:200px;height:60px" onClick=${() => window.taps++}>row</button></li>`)}</ul>`;
+  registerWidget("swipe-short", list(1, "flex-direction:column;overflow-y:auto;touch-action:pan-y"));
+  registerWidget("swipe-long", list(30, "flex-direction:column;overflow-y:auto;touch-action:pan-y"));
+  registerWidget("swipe-wide", list(30, "overflow-x:auto;touch-action:pan-x"));
+  deck.value = { ...deck.value };
+}"""
+
+
+def check_page_swipe(browser, base):
+    context = browser.new_context(viewport={"width": 1200, "height": 900}, has_touch=True, service_workers="block")
+    page = context.new_page()
+    open_loaded(page, f"{base}/")
+    page.wait_for_function("window.DashHub.deck.value?.pages")
+    before = page.evaluate("window.DashHub.deck.value")
+    before.pop("rev", None)
+    frame = '<div style="height:100%;touch-action:{}">still</div>'
+    kinds = {
+        "button": {"type": "button", "label": "Key"},
+        "slider": {"type": "slider", "control": "audio.master", "direction": "h"},
+        "fader": {"type": "slider", "control": "audio.master", "direction": "v"},
+        "short": {"type": "swipe-short"}, "long": {"type": "swipe-long"}, "wide": {"type": "swipe-wide"},
+        "frame": {"type": "html", "html": frame.format("auto")}, "pad": {"type": "html", "html": frame.format("none")},
+    }
+    widgets = [{**w, "id": f"swipe-{k}", "x": i % 4 * 2, "y": i // 4 * 2, "w": 2, "h": 2} for i, (k, w) in enumerate(kinds.items())]
+    pages = [{"id": f"swipe-{i}", "name": f"Swipe {i}", "icon": "grid", "cols": 8, "rows": 4, "widgets": w} for i, w in enumerate((widgets, []))]
+    turned = "() => document.querySelector('.page[aria-hidden=false]').getAttribute('aria-label') === 'Swipe 1'"
+    touch = context.new_cdp_session(page)
+
+    def swipe(kind, dx, dy, mouse=False):
+        page.locator("nav.rail").get_by_role("button", name="Swipe 0").click()
+        page.wait_for_timeout(450)
+        box = page.locator(f".tile[data-id='swipe-{kind}']").bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + min(box["height"] / 2, 40)
+        if mouse:
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + dx, y + dy, steps=8)
+            page.mouse.up()
+        else:
+            touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            for i in range(1, 9):
+                touch.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + dx * i / 8, "y": y + dy * i / 8}]})
+            touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_timeout(250)
+        return page.evaluate(turned)
+
+    try:
+        for way, (dx, dy), stay in (("x", (-260, -10), {"slider", "wide", "pad"}), ("y", (-10, -260), {"slider", "fader", "long", "pad"})):
+            fixture = {**before, "profiles": [], "theme": {**before["theme"], "swipe": way}, "pages": pages}
+            assert page.request.put(f"{base}/api/admin/deck", data=fixture).ok
+            open_loaded(page, f"{base}/")
+            page.wait_for_selector(".tile[data-id='swipe-button']")
+            page.evaluate(SWIPE_WIDGETS)
+            page.wait_for_selector(".tile[data-id='swipe-wide'] li")
+            for kind in kinds:
+                assert swipe(kind, dx, dy) == (kind not in stay), f"a swipe along {way} from {kind}"
+            assert way == "y" or swipe("short", dx, dy, mouse=True) and page.evaluate("window.taps") == 0, "a drag that turns the page does not press the button under it"
+    finally:
+        assert page.request.put(f"{base}/api/admin/deck", data=before).ok
+        context.close()
+    print("page swipe: starts from buttons, still lists and frames, and leaves sliders and scrolling lists alone")
+
+
+def check_live_stream(browser, base):
+    page = browser.new_page(service_workers="block")
+    streams = []
+    page.on("request", lambda r: "/api/events" in r.url and streams.append(r.url))
+    try:
+        page.clock.install()
+        page.goto(f"{base}/")
+        page.wait_for_selector("nav.rail")
+        page.evaluate("window.kept = true")
+        page.clock.fast_forward(20_000)
+        page.wait_for_timeout(500)
+        assert len(streams) == 1, streams
+        with page.expect_request("**/api/events*", timeout=15000):
+            page.clock.fast_forward(90_000)
+        assert page.evaluate("window.kept") is True, "the page is not reloaded"
+    finally:
+        page.close()
+
+    page = browser.new_page(service_workers="block")
+    down = lambda route: route.fulfill(status=502, content_type="text/html", body="proxy error")
+    loads = []
+    try:
+        page.route("**/api/events*", down)
+        page.route("**/api/ping", down)
+        page.on("framenavigated", lambda f: f == page.main_frame and loads.append(f.url))
+        page.goto(f"{base}/", wait_until="commit")
+        page.wait_for_timeout(8000)
+        assert len(loads) == 1, "the Hub never reloads into the error page of a proxy"
+        page.unroute("**/api/events*")
+        page.unroute("**/api/ping")
+        page.wait_for_selector("nav.rail", timeout=15000)
+        assert len(loads) == 2, loads
+    finally:
+        page.close()
+    print("live stream: a silent one is opened again, an error page of a proxy is never loaded")
+
+
 def main():
     port = free_port()
     with tempfile.TemporaryDirectory() as tmp:
@@ -670,18 +840,20 @@ def main():
                 # The shared widget of the widget code check is meant to be refused its hidden addresses.
                 note = lambda text: "due to access control checks" in text or "-884213.invalid" in text or errors.append(f"{page.url}: {text}")
                 page.on("pageerror", lambda e: note(str(e)))
-                page.on("console", lambda m: m.type == "error" and note(m.text))
+                # The server sees the games of this PC, and one without a cover is normal: the page shows its name instead.
+                page.on("console", lambda m: m.type == "error" and "/p/games/cover" not in (m.location or {}).get("url", "") and note(m.text))
                 base = f"http://127.0.0.1:{port}"
 
                 page.goto(f"{base}/")
                 page.wait_for_selector("nav.rail")
-                pages = page.locator("nav.rail > button.rail-btn:not(.rail-view):not(.rail-immersive)")
+                pages = page.locator("nav.rail > button.rail-btn:not(.rail-view)")
                 for i in range(pages.count()):
                     pages.nth(i).click()
                     page.wait_for_timeout(300)
                 print(f"hub: {pages.count()} pages")
                 check_agent_conversation(page, Path(tmp))
                 check_readouts(page)
+                check_waiting_requests(page, base)
                 check_hold_slider(page, base)
 
                 guessed = page.evaluate("""async () => {
@@ -696,6 +868,10 @@ def main():
                 if sys.platform == "darwin":
                     page.goto(f"{base}/setup")
                     page.get_by_role("button", name="Get started", exact=True).click()
+                    page.locator(".su-styles .su-key", has_text="Complete").click()
+                    page.get_by_role("button", name="Continue", exact=True).click()
+                    page.get_by_role("heading", name="Pick your theme", exact=True).wait_for()
+                    page.get_by_role("button", name="Continue", exact=True).click()
                     page.get_by_role("heading", name="macOS permissions", exact=True).wait_for()
                     page.get_by_role("button", name="Request access", exact=True).wait_for()
                     page.goto(f"{base}/setup?step=macos")
@@ -728,6 +904,28 @@ def main():
                 page.wait_for_timeout(300)
                 assert page.locator(".api-work .api-url").count() == 1, "a new API request opens its workspace"
                 print("profiles and automations: opened")
+
+                page.locator(".studio-tab[data-tab=automations]").click()
+                page.locator(".kind[data-card=click]").click()
+                page.locator(".keys-record").click()
+                page.locator(".keys.listening").wait_for()
+                page.keyboard.down("Control")
+                page.locator(".guide h2").click()
+                page.keyboard.up("Control")
+                page.locator(".keycap", has_text="Left click").wait_for()
+                page.locator(".btn[data-quick=hours]").click()
+                page.get_by_role("button", name="Continue", exact=True).click()
+                page.locator(".acts-ideas .chip", has_text="Type").click()
+                page.locator(".kind[data-mode=again]").click()
+                page.get_by_role("button", name="Continue", exact=True).click()
+                page.locator(".guide-on").wait_for()
+                page.get_by_role("button", name="See every setting", exact=True).click()
+                page.locator(".save.saved").wait_for(timeout=8000)
+                made = page.evaluate("window.DashHub.deck.value.automations.at(-1)")
+                assert (made["trigger"]["kind"], made["trigger"]["keys"], made["trigger"]["button"]) == ("click", "ctrl", "left"), made
+                assert made["repeat"]["mode"] == "again" and made["actions"][0]["do"] == "keyboard.text" and made["enabled"] is False, made
+                assert made["name"].startswith("Ctrl + Left click") and [c["value"] for c in made["only"]["conds"][0]["conds"]] == ["540", "1080"], made
+                print("automations: a guided one with a key, a click, hours and a loop")
 
                 page.goto(f"{base}/edit")
                 page.wait_for_selector(".ed-grid")
@@ -841,8 +1039,10 @@ def main():
                 page.get_by_role("button", name="Settings", exact=True).click()
                 page.get_by_role("tab", name="Appearance", exact=True).click()
                 page.get_by_role("radio", name="Auto", exact=True).click()
-                page.locator("#light-from").fill("07:30")
-                page.locator("#light-to").fill("07:31")
+                for button, at, option in (("#light-from", "07:30", "07:30 AM"), ("#light-to", "07:31", "07:31")):
+                    page.locator(button).click()
+                    page.locator(f"{button} ~ .select-pop input").fill(at)
+                    page.locator(f"{button} ~ .select-pop .select-opt", has_text=option).click()
                 page.wait_for_selector(".save.saved")
                 page.wait_for_selector(".hub-frame:not([data-light])", state="attached")
                 page.reload()
@@ -860,6 +1060,11 @@ def main():
                 check_widget_code(page, base)
                 check_html_widget(page, base)
                 check_shared_webrtc(page, base)
+                check_html_early_state(page, base)
+                # Touches are sent through the DevTools protocol, which WebKit does not have.
+                if browser_name == "chromium":
+                    check_page_swipe(page.context.browser, base)
+                check_live_stream(page.context.browser, base)
                 check_themes(page, base)
         finally:
             if errors:

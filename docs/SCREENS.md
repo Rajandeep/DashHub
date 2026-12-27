@@ -1,10 +1,10 @@
 # Screens
 
-<img src="media/every-screen.webp" alt="A desk at night: a game on the PC monitor, and DashHub on a Nest Hub, a phone and a tablet around the keyboard" width="100%">
+<img src="media/every-screen.webp" alt="A white desk with a game on the PC monitor, and DashHub on a Nest Hub, a phone and a tablet around the keyboard" width="100%">
 
 Your game stays on the monitor while the music, the voice channel and the mixer sit on the screens around it. Each screen can show its own profile.
 
-<img src="media/screens.webp" alt="DashHub on a tablet, a Nest Hub and a phone at the same time" width="100%">
+<img src="media/screens.webp" alt="DashHub on a tablet, a Nest Hub and two phones at the same time" width="100%">
 
 DashHub was designed on a first-generation Nest Hub: a 1024 × 600 touch screen. Any screen that can load a web page works too, and the grid stretches to fill it. Landscape works best.
 
@@ -20,7 +20,7 @@ DashHub was designed on a first-generation Nest Hub: a 1024 × 600 touch screen.
 
 **Google Cast devices without touch.** The page shows, and you watch it: a clock, your music, notifications, agent sessions. Use the PC or another screen for the buttons. This covers the Chromecast with a screen attached, Chromecast with Google TV, Google TV Streamer, and TVs with Chromecast built in (Google TV and Android TV sets from Sony, TCL, Philips and others). Speakers such as the Nest Mini, Nest Audio and Google Home have no screen and can't show anything.
 
-**Any recent browser.** DashHub needs Chrome or Edge 120 or newer (late 2023), Firefox 121 or newer, or Safari 17 or newer. An older tablet that can't update its browser shows a message saying so after a few seconds. Open the address that DashHub shows (`http://<PC address>:<port>/`) in Chrome, Firefox, Safari or Edge on a tablet, a phone, an old laptop or a Raspberry Pi with a touch screen in kiosk mode. You pick which devices may do that, and whether they can only view or also control (see [Privacy and security](PRIVACY.md)).
+**Any recent browser.** DashHub needs Chrome or Edge 95 or newer (late 2021), Firefox 121 or newer, or Safari 15.4 or newer. An older tablet that can't update its browser shows a message saying so after a few seconds. Open the address that DashHub shows (`http://<PC address>:<port>/`) in Chrome, Firefox, Safari or Edge on a tablet, a phone, an old laptop or a Raspberry Pi with a touch screen in kiosk mode. You pick which devices may do that, and whether they can only view or also control (see [Privacy and security](PRIVACY.md)).
 
 **Android companion.** On an Android phone or tablet, the optional [DashHub Companion](ANDROID.md) adds full screen, display brightness and standby. Connect over Wi-Fi, or use ADB for a wired panel. A browser still works.
 
@@ -28,7 +28,26 @@ DashHub was designed on a first-generation Nest Hub: a 1024 × 600 touch screen.
 
 A Nest Hub sometimes drops a cast after a while. DashHub notices and puts the page back by itself, waiting a little longer after each failure (up to two minutes). **Settings → Connection** shows where it's stuck: the device doesn't answer, the cast was refused, or the page shows but hasn't connected. When something's wrong it also shows a QR code of the page address, to open it in a browser instead. The QR code holds only the address: the device still has to be allowed in **Access**, and DashHub never opens access by itself. The Lenovo Smart Clock can't show cast web pages.
 
+If your router gives a Nest Hub or another Cast device a new address, DashHub recognizes it by its Cast identifier, finds it again and keeps its settings. This can take a minute or two, and DashHub then searches again every ten minutes. It never casts to another device that took the old address, unless you choose **Cast again** and the first device is nowhere on the network.
+
 When the PC sleeps or can't be reached, the screen switches to a dim clock. In **Settings → Appearance** you pick what goes with the time: the date, the weather and the next hours. While the PC is off, the screen gets the weather from Open-Meteo itself, so it stays current.
+
+## The navigation bar
+
+The bar switches pages. In **Settings → Appearance** you choose when it shows, on every kind of screen:
+
+- **Automatic:** visible on a tablet or a PC, hidden on a phone.
+- **Always visible.**
+- **On a swipe:** the pages take the whole screen. Swipe from the edge, with a finger or the mouse, to bring the bar back.
+- **With a button:** the pages take the whole screen and a small button at the edge brings the bar back, without any gesture.
+
+You also choose its side (left, right, top or bottom), a full or a slim style, and dots that show which page is open. The dots sit with the bar, or on the edge you pick under **Dots position**.
+
+**Change pages** sets the direction: swipe sideways, or up and down. When you choose one, dots without a position of their own move to the edge that matches it. A page that scrolls, or a list, scrolls first, and the next swipe changes the page.
+
+Tapping the dots brings a hidden bar back too, which helps on a device that keeps edge swipes for itself, such as a Nest Hub or an Android phone.
+
+A theme can set all of this. When you pick one that would change your navigation, DashHub asks first, and you can take its colors alone. A setting in **Appearance** goes before the theme, a profile's own setting goes before Appearance, and a screen's own setting goes before everything.
 
 ## Install as an app
 
@@ -49,7 +68,7 @@ The icon, the manifest and the offline page follow the rule of the Hub page: a d
 If the dashboard stays open while its host goes offline, it can switch to a second DashHub on the
 same network. This also applies to the dashboard inside an active Cast session.
 
-1. Open **Settings → Devices → Browsers → Network** on both installations.
+1. Open **Settings → Devices → Network settings** on both installations.
 2. In **Backup display address**, enter the other installation's screen address (for example
    `http://192.168.1.20:8770`) and save. Use the actual IP, scheme and port the screen uses on each
    installation. Use two different addresses, and use the same scheme on both for compatibility.

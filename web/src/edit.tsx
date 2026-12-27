@@ -1,16 +1,20 @@
+import "./core/legacy";
+// Before the store, which adds the theme's own sheet: under Vite's dev server the last one added wins.
+import "./styles/deck.css";
+import "./styles/edit.css";
+import "./styles/direct.css";
 import { render } from "preact";
 import { editorColor, openNewTabLinks } from "./core/server";
-import { applyAccent, connect, editing, loadPlugins } from "./core/store";
+import { applyAccent, connect, editing, loadPlugins, practicing } from "./core/store";
 import { CommandPalette } from "./edit/CommandPalette";
 import { Editor } from "./edit/Editor";
 import "./core/fit";
-import "./styles/deck.css";
-import "./styles/edit.css";
 import "./widgets/charts";
 import "./widgets/pc";
 import "./widgets/core";
 import "./widgets/Gallery";
 import "./widgets/Mixer";
+import "./widgets/OpenWindows";
 import "./widgets/Video";
 import "./widgets/Stack";
 
@@ -18,12 +22,15 @@ import "./widgets/Stack";
 applyAccent(editorColor());
 editing.value = true;
 openNewTabLinks();
+if (!CSS.supports("container-type", "inline-size")) await import("container-query-polyfill").catch(console.error);
 await loadPlugins().catch(console.error);
+const Tour = practicing ? (await import("./edit/Tour")).startPractice() : null;
 connect();
 render(
 	<>
 		<Editor />
 		<CommandPalette />
+		{Tour && <Tour />}
 	</>,
 	document.getElementById("app")!
 );

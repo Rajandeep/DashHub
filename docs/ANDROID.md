@@ -13,13 +13,29 @@ On a dedicated screen, you can separately choose DashHub as Android's Home app. 
 ## Connect over Wi-Fi (recommended)
 
 1. On the PC, open **Settings → Companion apps** and choose **Pair an Android device**.
-2. **Get the app.** If the phone doesn't have DashHub Companion yet, scan the first code with its camera to open the download page, then install the file that ends in `.apk`. Android may ask you to allow installs from your browser.
-3. **Scan the code.** Open DashHub Companion, tap **Scan the code** and point the camera at the pairing code. You can paste the pairing link instead. Both devices must be on the same local network. A code works once and expires in two minutes.
-4. **Choose what it can do.** Pick whether the phone's taps control this PC or only show the pages. You can change it later in **Settings → Devices**.
+2. **Say whether the app is installed.** If it isn't, scan the **download code** with the phone's own camera app, open the downloaded file and install it. Android may ask you to allow installs from your browser. Then click **The app is installed**. For a device on Android 4.4 or older, see [Android 2.3 to 4.4](#android-23-to-44).
+3. **Scan the code.** Open DashHub Companion, tap **Scan the code** and point the camera at the **pairing code**. The download code only downloads the app: if you scan that one with DashHub Companion, the app tells you to go to the next code. You can paste the pairing link instead. Both devices must be on the same local network. A code works once and lasts two minutes, then DashHub shows a new one by itself.
+4. **Check what it can do.** The phone's taps control this PC right away. If it should only show the pages, choose that here, or later in **Settings → Devices**. A phone you paired before keeps the choice it had.
 
-The local QR scanner prefers the standard rear camera when Android exposes several lenses. It picks a preview size for the screen (up to 1080p on compatible cameras) and adjusts the preview as the screen rotates. Use +/− or pinch to zoom when supported by the camera. It does not need Google Play services. If the camera is unavailable or you don't want to grant permission, paste the pairing link instead.
+The local QR scanner prefers the standard rear camera when Android exposes several lenses. It picks a preview size for the screen (up to 1080p on compatible cameras) and adjusts the preview as the screen rotates. When it sees a code that is too small to read, it zooms in by itself. When it sees none, it tries a closer view, a wider one, then the other rear cameras. Use +/− or pinch to zoom yourself when the camera supports it. It does not need Google Play services. If the camera is unavailable or you don't want to grant permission, paste the pairing link instead.
 
-You can still paste an ordinary dashboard address and allow it in **Settings → Devices**, but doing that alone doesn't give the PC remote control of the phone's settings. If the PC address changes, pair again or update the saved address. You can enter the PC's name instead of its address, such as `http://my-pc.lan:47615`: the app looks the name up each time it connects, so it keeps working when the address changes. Use HTTP only on a trusted local network. The app does not ignore invalid HTTPS certificates.
+Pairing and browser access are separate. If you forget a device on the PC but its address is still allowed, its dashboard keeps opening while the app says the PC can no longer manage it. Tap **Scan the code** there and scan a new code to pair it again.
+
+You can still paste an ordinary dashboard address and allow it in **Settings → Devices**, but doing that alone doesn't give the PC remote control of the phone's settings. If the PC gets a new address on your home network, a phone paired over Wi-Fi looks for it and reconnects by itself, usually within a minute. The PC announces itself on the local network for that, only while a phone is paired over Wi-Fi, and the phone checks that it is the same PC before it connects. If your network blocks these announcements (mDNS), pair again or update the saved address. You can enter the PC's name instead of its address, such as `http://my-pc.lan:47615`: the app looks the name up each time it connects, so it keeps working when the address changes. Use HTTP only on a trusted local network. The app does not ignore invalid HTTPS certificates.
+
+## Connect over Bluetooth
+
+For a Wi-Fi where the phone and the PC can't see each other, or for no Wi-Fi at all.
+
+1. On the PC, open **Settings → Devices**, choose **Direct connection**, then **Bluetooth**, and turn the connection on.
+2. In DashHub Companion, tap **Scan the code** and scan the code shown on the PC. Allow Bluetooth when Android asks. You have nothing to pair in the Bluetooth settings of the phone or the PC. If the two were paired there before and the connection fails, remove each one from the other's Bluetooth settings, then scan again: a damaged pairing blocks it.
+3. Choose what the phone can do, as over Wi-Fi.
+
+An older version of the app doesn't know this code and refuses it, so update the app first.
+
+A phone already paired over Wi-Fi needs no new code. It learns the PC's Bluetooth address the next time it connects over the network, goes to Bluetooth by itself when the network stops working, and goes back to the network when it answers again. After DashHub or the PC restarts, or once Bluetooth is back on, it reconnects by itself, usually within half a minute. You can turn this off in the **Connection** page of the app with **Bluetooth when the network fails**.
+
+Bluetooth carries about 1 to 2 Mbit/s and reaches a few meters. Pages, buttons, covers and lyrics work. Cameras, videos and screen mirroring are too heavy. iPhone and iPad can't use it, because iOS doesn't give web pages or this kind of app access to it: use a hotspot there, see [Direct connection](SETUP.md#direct-connection).
 
 ## Manage a phone from the PC
 
@@ -37,6 +53,24 @@ The phone sends a value only when it really changes, and stops reading the senso
 
 This needs the Android app. Browsers don't give web pages these sensors, so a phone or tablet that shows the dashboard in a browser has none of them.
 
+## Keyboard and mouse
+
+A phone or tablet with Android 9 or later can be the Bluetooth keyboard and mouse of a computer, a TV or a console. The other device needs no app, and DashHub doesn't have to run.
+
+1. In DashHub Companion, open **Keyboard and mouse** and allow nearby devices when Android asks.
+2. Tap **Make visible**. On the computer or TV, open the Bluetooth settings, add a device and choose the name of your phone. Accept on both sides.
+3. Slide on the trackpad to move the pointer and tap to click. Two fingers scroll, or tap for a right click. The keyboard button opens the phone's own keyboard.
+
+Under **More options**, choose the **Keyboard of the other device** (its layout, such as French or US). A Bluetooth keyboard sends key positions, so with the wrong layout some letters change. **Stay on outside this screen** keeps the connection when you open another app, with a notification to turn it off.
+
+If a device you paired earlier refuses to connect, remove the phone from its Bluetooth settings and pair it again: it learned the phone before it was a keyboard. Some makers turn this part of Android off, and the app then says so. On Android 5 to 8, the rest of DashHub Companion works as before.
+
+When the phone is paired with DashHub on a PC, the dashboard and your automations can use this keyboard too. See [Bluetooth keyboard and mouse](INTEGRATIONS.md#bluetooth-keyboard-and-mouse).
+
+## Infrared
+
+If your phone has an infrared emitter, the **Universal remote** extension of DashHub can use it to send the buttons of an old TV or amplifier. DashHub Companion must be open on the phone, close to the device and pointed at it. See [Universal remote](INTEGRATIONS.md#universal-remote).
+
 ## Dedicated tablet
 
 Enable **Dedicated tablet** in the companion and choose DashHub as your Home app in Android when asked. After unlocking, Home returns to DashHub, which can wait for the PC and reconnect. Use the companion settings to open Android's Home app settings and change back. This is separate from optional screen pinning and from a managed Android Enterprise kiosk. A dedicated tablet left on its charger turns its screen back on when the PC comes back, and skips Android's swipe screen. While the screen is off, a notification shows that it is waiting for the PC. This stops as soon as the tablet is unplugged. DashHub never bypasses a PIN, pattern or password, so leave the tablet without a screen lock if it should come back by itself.
@@ -49,9 +83,30 @@ How the Wi-Fi wake works and where it stops:
 - It needs the **Turn the screen on** and **Run in the background** permissions that the companion asks for in Dedicated screen mode. Some brands still stop background apps aggressively. Exclude DashHub from battery optimization on those.
 - The wait keeps Wi-Fi and the processor awake for up to 24 hours. After that Android may delay the checks.
 
+## Android 2.3 to 4.4
+
+These tablets are too old for the Companion app. They can still show your dashboard with a small separate app, DashHub Viewer. Your PC does the work: it opens the dashboard in a hidden browser and sends the picture to the tablet.
+
+This is off by default because it slows the PC down. While a tablet is connected, expect about 500 MB of memory, plus a lot of processor time on pages with animations. When no tablet is connected, nothing runs.
+
+You need Google Chrome, Microsoft Edge, Brave or Chromium on the PC. On Linux, the snap version of Chromium does not work.
+
+1. On the PC, open **Settings → Companion apps** and turn on **Show the dashboard on old tablets**. An address appears below the switch.
+2. On the tablet, open that address in the browser. The first time, the tablet says it doesn't have access yet: on the PC, allow it in **Settings → Devices**. The page on the tablet continues by itself.
+3. Tap **Download the app** and install it. Android may ask you to allow unknown sources in its security settings.
+4. Go back to the page and tap **Open the app**. Your dashboard appears.
+
+On a Wi-Fi that keeps devices apart, use the [hotspot of the PC](SETUP.md#direct-connection) and open the address shown there. This app can't connect over Bluetooth.
+
+Press the tablet's Back button to change the address or quit. The tablet has no sound: DashHub's sounds play on the PC. This option isn't available on a DashHub server.
+
 ## USB and ADB over Wi-Fi
 
+New to USB debugging? The [step-by-step guide](https://dashhub.alexistb.com/docs/android#usb) covers it from the start.
+
 These alternatives are under **Settings → Companion apps** for dedicated devices. Normal Wi-Fi does not require either. Install the companion APK and Google's [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools). DashHub looks for ADB on the PATH and in usual Android SDK locations. Windows may require the phone's USB driver; Linux may require Android USB rules. Restart DashHub after installing Platform Tools or changing its PATH.
+
+On Linux, `adb devices -l` must list the phone as `device` without `sudo`. **no permissions** means the Android udev rules are missing: install them from your distribution (`android-sdk-platform-tools-common` on Debian and Ubuntu, `android-udev` on Arch), then plug the phone in again. Fedora already has them in systemd.
 
 - **USB:** enable USB debugging, connect a data cable and accept this computer's authorization on the phone. Find the device on the PC, choose a profile, and open DashHub. Confirm the pairing on the phone. Use **Close the tunnel** to revoke this live connection.
 - **ADB over Wi-Fi (Android 11+):** enable **Wireless debugging** and open the pairing-code dialog. In DashHub enter the dialog's address and six-digit code. Then connect using the address on Android's main Wireless debugging screen, which may have a different port. Select the connected device and open DashHub.
@@ -83,7 +138,7 @@ From a connected device's PC settings, **Open companion settings** returns that 
 
 Expand **Diagnostics** at the bottom of the PC device sheet to see Android and SDK versions, the companion version, device uptime, the current connection duration and the time of its last check-in. Device uptime measures time since Android boot (not time spent in DashHub). An older APK may leave fields blank.
 
-For support, open the regular DashHub log on the PC and look for lines starting with `Companion`. These record pairing, disconnect and reconnect, shortcut requests and ACKs, rejected credentials as generic errors and ADB outcomes. Repeated authentication failures are limited; successful heartbeats are not logged. The companion lines do not include pairing codes, session credentials, addresses, device names, model names or ADB serials. Android's Logcat tag is `DashHubCompanion`. Check the rest of the log for private information before sharing it.
+For support, open the regular DashHub log on the PC and look for lines starting with `Companion`. These record pairing, disconnect and reconnect, shortcut requests and ACKs, rejected credentials as generic errors and ADB outcomes. A failed ADB command writes a `Companion ADB` line with ADB's own error. Repeated authentication failures are limited; successful heartbeats are not logged. The companion lines do not include pairing codes, session credentials, addresses, device names, model names or ADB serials. Android's Logcat tag is `DashHubCompanion`. Check the rest of the log for private information before sharing it.
 
 ## Battery health for permanently powered displays
 
@@ -97,4 +152,4 @@ Open Android battery settings from Companion. Samsung, Pixel, Lenovo, ASUS and S
 
 ## Suggestions
 
-In **About → Suggestions**, send feedback or read replies in **My feedback**. The app sends your message, Companion version, language and Android version only when you tap Send. The site stores a private ticket and can notify the team in Discord. Only this installation can read the reply, with no account or PC pairing required. Tickets expire after 90 days. Failed sends keep your draft, and feedback from older versions won't appear retroactively.
+In **About → Suggestions**, send feedback, read replies and write back in **My feedback**. The app sends your message, Companion version, language and Android version only when you tap Send. The site stores a private ticket and can notify the team in Discord. Only this installation can read the conversation, with no account or PC pairing required. A ticket closes five days after the last DashHub reply if you don't write back, and is deleted after 90 days. Failed sends keep your draft, and feedback from older versions won't appear retroactively.

@@ -7,9 +7,11 @@ import {
 	getAccess,
 	getSettings,
 	saveSettings,
+	settleMoved,
 	type AccessState,
 	type Can,
 	type Client,
+	type Moved,
 	type Network,
 	type Others,
 	type Settings,
@@ -17,8 +19,8 @@ import {
 } from "../core/server";
 import { api, deck, hosting, say } from "../core/store";
 import { tilesOf } from "./model";
-import { CAN_LABEL, openScreen, ScreenDialog, screenSummary } from "./ScreenDialog";
-import { Select } from "./ui";
+import { CAN_LABEL, companionScreen, openScreen, ScreenDialog, screenSummary } from "./ScreenDialog";
+import { Select, Waiting } from "./ui";
 
 const sv = () => (hosting.value === "server" ? "_server" : "");
 
@@ -76,10 +78,43 @@ export function Allow({ label, busy, onAllow }: { label: string; busy: boolean; 
 	);
 }
 
+function SameDevice({ device, onDone }: { device: Moved; onDone: () => void }) {
+	const [busy, setBusy] = useState(false);
+	const answer = async (same: boolean) => {
+		setBusy(true);
+		try {
+			const { ok } = await settleMoved(device.ip, same);
+			if (ok && same) say(t("access.moved_done", { name: device.name }));
+			onDone();
+		} catch (e) {
+			say((e as Error).message);
+		} finally {
+			setBusy(false);
+		}
+	};
+	return (
+		<>
+			<span class="access-ask-text">
+				<b>{t("access.moved_title", { name: device.name })}</b>
+				<span class="hint">{t("access.moved_body", { ip: device.ip, old: device.from })}</span>
+			</span>
+			<div class="row">
+				<button type="button" class="btn primary" disabled={busy} onClick={() => void answer(true)}>
+					{t("access.moved_yes")}
+				</button>
+				<button type="button" class="btn ghost" disabled={busy} onClick={() => void answer(false)}>
+					{t("access.moved_no")}
+				</button>
+			</div>
+		</>
+	);
+}
+
 const ignored = new Set<string>();
 
 export function AccessAsks() {
 	const [request, setRequest] = useState<{ ip: string; label: string } | null>(null);
+	const [moved, setMoved] = useState<Moved | null>(null);
 	const [busy, setBusy] = useState(false);
 	useEffect(() => {
 		let alive = true;
@@ -88,6 +123,7 @@ export function AccessAsks() {
 			getAccess()
 				.then((s) => {
 					const ip = s.refused.find((x) => !ignored.has(x) && x !== s.shared);
+					if (alive) setMoved(s.moved?.[0] ?? null);
 					if (alive) setRequest(ip ? { ip, label: deviceLabel(ip, s.names?.[ip]) } : null);
 				})
 				.catch(() => {});
@@ -101,6 +137,12 @@ export function AccessAsks() {
 			document.removeEventListener("visibilitychange", poll);
 		};
 	}, []);
+	if (moved)
+		return (
+			<div class="access-ask" role="alert">
+				<SameDevice key={moved.ip} device={moved} onDone={() => setMoved(null)} />
+			</div>
+		);
 	if (!request) return null;
 	const { ip, label } = request;
 	const allow = async (can: Can) => {
@@ -194,34 +236,10 @@ export function WebAddress({ view, detected, bare }: { view: SettingsView; detec
 	);
 }
 
-export function AccessList({
-	settings,
-	live,
-	onSave,
-	refresh,
-	bare,
-}: {
-	settings: Settings;
-	live: AccessState;
-	onSave: (patch: Partial<Settings>) => Promise<unknown>;
-	refresh: () => void;
-	bare?: boolean;
-}) {
-	const [draft, setDraft] = useState("");
+type AccessProps = { settings: Settings; live: AccessState; onSave: (patch: Partial<Settings>) => Promise<unknown>; refresh: () => void };
+
+function useClients(onSave: AccessProps["onSave"], refresh: () => void) {
 	const [busy, setBusy] = useState(false);
-	const [risky, setRisky] = useState(false);
-	const [open, setOpen] = useState<string | null>(null);
-	const clients: NonNullable<AccessState["clients"]> = live.clients ?? settings.clients;
-	const label = (ip: string, name?: string) => deviceLabel(ip, name || live.names?.[ip]);
-	const editing = clients.find((c) => c.ip === open);
-	const asked = openScreen.value;
-	useEffect(() => {
-		const ip = asked?.startsWith("b:") && asked.slice(2);
-		if (ip && clients.some((c) => c.ip === ip)) {
-			setOpen(ip);
-			openScreen.value = null;
-		}
-	}, [asked, clients]);
 	const put = async (next: (saved: Client[]) => Client[]) => {
 		setBusy(true);
 		try {
@@ -237,6 +255,67 @@ export function AccessList({
 		}
 	};
 	const allow = (ip: string, can: Can = "view") => put((saved) => (saved.some((c) => c.ip === ip) ? saved : [...saved, { ip, can }]));
+	return { busy, setBusy, put, allow };
+}
+
+export function AccessAsking({ settings, live, onSave, refresh, waiting }: AccessProps & { waiting?: boolean }) {
+	const { busy, allow } = useClients(onSave, refresh);
+	const clients = live.clients ?? settings.clients;
+	const asking = live.refused.filter((ip) => !settings.casts.some((c) => c.ip === ip) && !clients.some((c) => c.ip === ip));
+	const label = (ip: string) => deviceLabel(ip, live.names?.[ip]);
+	return (
+		<>
+			{live.moved?.map((m) => (
+				<div class="field access-asks" role="alert" key={m.ip}>
+					<SameDevice device={m} onDone={refresh} />
+				</div>
+			))}
+			{asking.length > 0 ? (
+				<div class="field access-asks" aria-live="polite">
+					<span class="label">{t("access.tried_to_connect")}</span>
+					<ul class="access-asking">
+						{asking.map((ip) => (
+							<li key={ip} id={`set-device-${ip}`}>
+								<b>{label(ip)}</b>
+								<Allow label={label(ip)} busy={busy} onAllow={(can) => void allow(ip, can)} />
+							</li>
+						))}
+					</ul>
+					{asking.includes(live.shared ?? "") && (
+						<p class="hint warn" role="note">
+							{t("access.shared_address", { ip: live.shared! })}
+						</p>
+					)}
+				</div>
+			) : (
+				waiting && <Waiting title={t("setup.seen_waiting")} hint={t("setup.seen_waiting_hint")} />
+			)}
+		</>
+	);
+}
+
+export function AccessList({
+	settings,
+	live,
+	onSave,
+	refresh,
+	bare,
+}: AccessProps & { bare?: boolean }) {
+	const [draft, setDraft] = useState("");
+	const { busy, setBusy, put, allow } = useClients(onSave, refresh);
+	const [risky, setRisky] = useState(false);
+	const [open, setOpen] = useState<string | null>(null);
+	const clients: NonNullable<AccessState["clients"]> = live.clients ?? settings.clients;
+	const label = (ip: string, name?: string) => deviceLabel(ip, name || live.names?.[ip]);
+	const editing = clients.find((c) => c.ip === open);
+	const asked = openScreen.value;
+	useEffect(() => {
+		const ip = asked?.startsWith("b:") && asked.slice(2);
+		if (ip && clients.some((c) => c.ip === ip)) {
+			setOpen(ip);
+			openScreen.value = null;
+		}
+	}, [asked, clients]);
 	const add = async () => {
 		const ip = draft.trim().toLowerCase();
 		if (!deviceAddress(ip)) return;
@@ -245,7 +324,6 @@ export function AccessList({
 			setDraft("");
 		} else if (await allow(ip)) setDraft("");
 	};
-	const asking = live.refused.filter((ip) => !settings.casts.some((c) => c.ip === ip) && !clients.some((c) => c.ip === ip));
 	const others = OTHERS.find((o) => o.value === settings.others) ?? OTHERS[0];
 
 	return (
@@ -290,24 +368,7 @@ export function AccessList({
 				{!bare && !clients.length && !settings.casts.length && <p class="hint access-empty">{t("access.no_device_allowed_yet")}</p>}
 			</div>
 
-			{asking.length > 0 && (
-				<div class="field access-asks" aria-live="polite">
-					<span class="label">{t("access.tried_to_connect")}</span>
-					<ul class="access-asking">
-						{asking.map((ip) => (
-							<li key={ip} id={`set-device-${ip}`}>
-								<b>{label(ip)}</b>
-								<Allow label={label(ip)} busy={busy} onAllow={(can) => void allow(ip, can)} />
-							</li>
-						))}
-					</ul>
-					{asking.includes(live.shared ?? "") && (
-						<p class="hint warn" role="note">
-							{t("access.shared_address", { ip: live.shared! })}
-						</p>
-					)}
-				</div>
-			)}
+			{!bare && <AccessAsking settings={settings} live={live} onSave={onSave} refresh={refresh} />}
 
 			<div class="field">
 				<label class="label" for="access-ip">
@@ -352,7 +413,7 @@ export function AccessList({
 							setBusy(true);
 							try {
 								if (name) await api("PUT", "/api/admin/devices/name", { device: `a:${editing.companionId}`, name });
-								await api("PATCH", `/api/admin/companion/${encodeURIComponent(editing.companionId)}`, { screen: patch });
+								await api("PATCH", `/api/admin/companion/${encodeURIComponent(editing.companionId)}`, { screen: companionScreen(patch) });
 								refresh();
 								setOpen(null);
 							} catch (e) {

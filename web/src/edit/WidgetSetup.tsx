@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { t } from "../core/i18n";
 import { api, loadPlugins, type PluginInfo } from "../core/store";
+import { DiscordGuide } from "./DiscordGuide";
 import { Fields } from "./Fields";
 import { Modal } from "./ui";
 
@@ -14,8 +15,10 @@ export function WidgetSetup({ plugin, type, close, done }: { plugin: PluginInfo;
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
 	const fields = missingFields(plugin, type);
-	const form = (plugin.settings ?? []).filter((f) => fields.includes(f) || (fields.length && f.setup));
-	const ready = fields.every(({ key }) => {
+	const form = (plugin.settings ?? []).filter((f) => fields.includes(f) || (fields.length && f.setup && (plugin.enabled || f.kind !== "link")));
+	// Its page to connect an account only opens once the extension is on.
+	const later = !plugin.enabled && plugin.settings?.some((f) => f.kind === "link" && f.setup);
+	const ready = later || fields.every(({ key }) => {
 		const value = values[key];
 		return typeof value === "string" ? !!value.trim() : Array.isArray(value) ? !!value.length : value != null;
 	});
@@ -57,10 +60,10 @@ export function WidgetSetup({ plugin, type, close, done }: { plugin: PluginInfo;
 				</>
 			}>
 			{!plugin.enabled && <p>{t("editor.widget_turn_on_hint", { name: plugin.name })}</p>}
-			{fields.length > 0 && !form.some((f) => f.help && f.help === plugin.setup_help) && <p class="hint">{plugin.setup_help || t("editor.widget_setup_required")}</p>}
+			{plugin.id === "discord" && fields.length > 0 ? <DiscordGuide /> : fields.length > 0 && !form.some((f) => f.help && f.help === plugin.setup_help) && <p class="hint">{plugin.setup_help || t("editor.widget_setup_required")}</p>}
 			{!!form.length && (
 				<Fields
-					fields={form.map((f) => ({ ...f, advanced: false, required: fields.includes(f) }))}
+					fields={form.map((f) => ({ ...f, advanced: false, required: !later && fields.includes(f), saved: plugin.secrets_set?.includes(f.key) }))}
 					values={{ ...plugin.config, ...values }}
 					onChange={(patch) => setValues((v) => ({ ...v, ...patch }))}
 				/>

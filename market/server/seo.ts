@@ -2,7 +2,9 @@ import { and, desc, eq } from "drizzle-orm";
 import { CATEGORIES, categoryName, getExtension, listCards, listReleases } from "./catalog";
 import { DISCOVERY_PATHS } from "../app/content/discover";
 import type { Dependency } from "../app/dependencies";
+import { LANGS, type Lang, localPath } from "../app/i18n";
 import { db, packs, shares, users } from "./db";
+import { faqMarkdown } from "./search";
 import { KINDS } from "./shares";
 import { env } from "./env";
 import guideText from "./guide.md?raw";
@@ -32,7 +34,7 @@ const listShared = () =>
 	db
 		.select({ kind: shares.kind, slug: shares.slug, updatedAt: shares.updatedAt })
 		.from(shares)
-		.where(eq(shares.blocked, false))
+		.where(and(eq(shares.blocked, false), eq(shares.approved, true)))
 		.orderBy(desc(shares.downloads))
 		.limit(5000);
 
@@ -47,7 +49,9 @@ const STATIC = [
 	"/download",
 	"/docs",
 	"/docs/faq",
+	"/docs/connect",
 	"/docs/android",
+	"/docs/iphone-ipad",
 	"/docs/cast",
 	"/docs/browser",
 	"/docs/discord",
@@ -70,10 +74,12 @@ const STATIC = [
 
 export async function sitemap() {
 	const [{ items }, shared, community] = await Promise.all([listCards({ size: 5000, sort: "updated" }), listPacks(), listShared()]);
+	/* The site's own pages exist in every language. What the community wrote is in English, so its other addresses are left to the links between them. */
+	const each = (loc: string) => (Object.keys(LANGS) as Lang[]).map((to) => url(localPath(loc, to))).join("");
 	const url = (loc: string, lastmod?: Date | null) => `<url><loc>${env.publicUrl}${loc}</loc>${lastmod ? `<lastmod>${lastmod.toISOString().slice(0, 10)}</lastmod>` : ""}</url>`;
 	const body = [
-		...STATIC.map((p) => url(p)),
-		...CATEGORIES.map((c) => url(`/extensions?category=${c.id}`.replace("&", "&amp;"))),
+		...STATIC.map(each),
+		...CATEGORIES.map((c) => each(`/extensions?category=${c.id}`)),
 		...items.map((e) => url(`/extensions/${e.slug}`, e.releasedAt ?? e.publishedAt)),
 		...shared.map((p) => url(`/profiles/${p.slug}`, p.updatedAt ?? p.createdAt)),
 		...community.map((s) => url(`${KINDS[s.kind].path}/${s.slug}`, s.updatedAt)),
@@ -81,36 +87,39 @@ export async function sitemap() {
 	return text(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${body}</urlset>`, "application/xml");
 }
 
+const AI_ROBOTS = [
+	"OAI-SearchBot",
+	"ChatGPT-User",
+	"GPTBot",
+	"Claude-SearchBot",
+	"Claude-User",
+	"ClaudeBot",
+	"PerplexityBot",
+	"Perplexity-User",
+	"Google-Extended",
+	"Applebot-Extended",
+	"CCBot",
+];
+
 export const robots = () =>
 	text(
 		[
+			/* One group for everyone: a robot named in a group of its own would follow that group only and skip the rules of the others. */
+			"# AI search and assistants are welcome to read and cite this site.",
+			...AI_ROBOTS.map((name) => `User-agent: ${name}`),
 			"User-agent: *",
 			"Allow: /",
 			"Disallow: /admin",
-			"Disallow: /account",
 			"Disallow: /auth/",
-			"Disallow: /submit",
+			...["", "/fr", "/es"].flatMap((lang) => ["account", "submit"].map((page) => `Disallow: ${lang}/${page}`)),
 			"Disallow: /api/v1/extensions/*/download/",
 			"",
-			"# AI search and assistants are welcome to read and cite the catalog.",
-			...[
-				"GPTBot",
-				"OAI-SearchBot",
-				"ChatGPT-User",
-				"ClaudeBot",
-				"Claude-SearchBot",
-				"Claude-User",
-				"PerplexityBot",
-				"Google-Extended",
-				"Applebot-Extended",
-				"CCBot",
-			].flatMap((b) => [`User-agent: ${b}`, "Allow: /", "Disallow: /admin", "Disallow: /account", ""]),
 			`Sitemap: ${env.publicUrl}/sitemap.xml`,
 			"",
 		].join("\n")
 	);
 
-const ABOUT = `DashHub turns an old Android phone, a tablet, an iPad, a second monitor or a Google Nest Hub into a touch control deck for a PC: keys, sliders and widgets for OBS, Twitch, Spotify, Discord, Home Assistant, Philips Hue, SteelSeries Sonar and AI coding agents. It is free and open source, runs on Windows, Linux and macOS, and stays on the local network. Extensions add new keys, widgets and integrations. Each one is a Python plugin, installed from the DashHub editor in one click.`;
+const ABOUT = `DashHub turns an old Android phone, an iPhone, an iPad, another tablet, a second monitor or a Google Nest Hub into a touch control deck for a PC. It has keys, sliders and widgets for apps and games, volume, Spotify with lyrics, Discord, Home Assistant, Philips Hue, OBS, Twitch, and AI coding agents such as Claude Code and Codex. It is a free alternative to a Stream Deck. It is open source, runs on Windows, Linux and macOS, and stays on the local network. Without a shared Wi-Fi, a phone connects through a hotspot, or over Bluetooth on Android. Extensions add new keys, widgets and integrations. Each one is a Python plugin, installed from the DashHub editor in one click.`;
 
 export async function llms(full: boolean, type = "text/plain") {
 	const [{ items }, shared] = await Promise.all([listCards({ size: 5000, sort: "downloads" }), listPacks()]);
@@ -120,14 +129,18 @@ export async function llms(full: boolean, type = "text/plain") {
 		"",
 		`> ${ABOUT}`,
 		"",
+		"Every page below also exists in French under /fr and in Spanish under /es. Listings written by the community are in English.",
+		"",
 		"## Pages",
 		"",
 		`- [How-to guide](${o}/docs/guide.md): install DashHub, install an extension, import a profile, then write, publish and share your own, in Markdown`,
-		`- [Overview](${o}/): what DashHub is, the screens it runs on, how to install it`,
+		`- [Overview](${o}/): a live DashHub beside a PC that reacts to it, the screens it runs on, how to install it, and how it compares`,
 		`- [Download](${o}/download): installers for Windows, Linux and macOS, plus the Android companion and the ways to connect a screen`,
-		`- [Android Companion](${o}/docs/android): pair an Android phone or tablet over Wi-Fi and use it as a dedicated control screen`,
+		`- [Connect a device](${o}/docs/connect): every way to connect a phone, tablet, iPhone or iPad to the PC, over Wi-Fi, through a hotspot, over Bluetooth (Android only) or USB, and what to do when it fails`,
+		`- [Android Companion](${o}/docs/android): pair an Android phone or tablet and use it as a dedicated control screen`,
+		`- [iPhone and iPad](${o}/docs/iphone-ipad): open DashHub in Safari on an iPhone or iPad with iOS 15.4 or later, with the list of compatible models`,
 		`- [Cast to a display](${o}/docs/cast): show the dashboard on a Google Nest Hub or another Google Cast display`,
-		`- [Open it in a browser](${o}/docs/browser): use a tablet, an iPad, an Echo Show or a second monitor as a DashHub screen`,
+		`- [Open it in a browser](${o}/docs/browser): use a tablet, an Echo Show or a second monitor as a DashHub screen`,
 		`- [Extensions](${o}/extensions): every extension, searchable by app or feature`,
 		`- [Profiles](${o}/profiles): ready-made layouts people share, to import in DashHub`,
 		`- [Themes](${o}/themes): color themes people share, with their fonts and corner styles, to import in DashHub`,
@@ -141,6 +154,7 @@ export async function llms(full: boolean, type = "text/plain") {
 		`- [Google Nest Hub dashboard](${o}/guides/google-nest-hub-dashboard): cast DashHub to a Nest Hub from a PC, with no jailbreak or custom firmware`,
 		`- [DashHub vs Stream Deck](${o}/compare/stream-deck): a free control deck on a screen you own, compared with Elgato Stream Deck and Stream Deck Mobile, and how DashHub drives a Stream Deck over USB`,
 		`- [DashHub vs Macro Deck](${o}/compare/macro-deck): Google Cast, Sonar, Discord and AI agent approvals, compared with Macro Deck`,
+		`- [DashHub vs PhoneBox](${o}/compare/phonebox): two free, open source panels for an old phone, compared on screens, widgets, AI agents and add-ons`,
 		`- [Link Discord](${o}/docs/discord): create the Discord app DashHub needs, step by step`,
 		`- [API requests](${o}/docs/api-requests): call any web API from the PC and show its answer in widgets, with a path, fields or JavaScript`,
 		`- [Webhooks](${o}/docs/webhooks): send values, banners, page changes and sequence runs to DashHub from any program over HTTP`,
@@ -172,7 +186,7 @@ export async function llms(full: boolean, type = "text/plain") {
 		lines.push(`- [${p.title}](${o}/profiles/${p.slug}${full ? "" : "/readme.md"}): ${p.summary}`);
 		if (full) lines.push(`  - ${p.downloads} downloads.${p.tags.length ? ` Tags: ${p.tags.join(", ")}` : ""}`);
 	}
-	if (full) lines.push("", guide());
+	if (full) lines.push("", faqMarkdown(), guide());
 	return text(lines.join("\n") + "\n", type);
 }
 

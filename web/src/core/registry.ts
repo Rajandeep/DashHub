@@ -2,7 +2,8 @@ import { effect, signal } from "@preact/signals";
 import htm from "htm";
 import { h, type ComponentType } from "preact";
 import * as hooks from "preact/hooks";
-import { Approval, Markdown } from "../widgets/Approval";
+import { Approval } from "../widgets/Approval";
+import { Markdown } from "../widgets/Markdown";
 import { ZONES } from "../widgets/clocks";
 import { choices, DEFAULT_METRICS, statChoices } from "../widgets/measures";
 import { locale, t } from "./i18n";
@@ -20,6 +21,9 @@ import {
 	editing,
 	goToPage,
 	guess,
+	hearSound,
+	lent,
+	live,
 	now,
 	openSheet,
 	playSound,
@@ -55,20 +59,27 @@ export function registerOpener(plugin: string, open: (params: any) => void) {
 	openers.set(plugin, open);
 }
 
+export function openWith(plugin: string, params: any) {
+	const open = openers.get(plugin);
+	open?.(params);
+	return Boolean(open);
+}
+
 export function openNotification(n: Notif) {
-	const open = n.open && openers.get(n.open.plugin);
 	if (n.page) {
 		closeSheet();
 		goToPage(n.page);
 	}
-	if (open) open(n.open!.params);
+	const open = Boolean(n.open && openWith(n.open.plugin, n.open.params));
 	if (n.tap) void send(`/api/tap/${encodeURIComponent(String(n.id))}`);
 	return Boolean(open || n.page || n.tap);
 }
 
+/** Its code stays loaded once an extension is turned off, but no longer its texts: only the catalogue may still draw it. */
 export function widgetFor(type: string) {
 	registered.value;
-	return registry.get(type);
+	const info = plugins.value.find((p) => p.id === String(type).split(".")[0]);
+	return info && !info.enabled && !lent.value.includes(info.id) ? undefined : registry.get(type);
 }
 
 const text = (key: string, label: string, extra: Partial<Field> = {}): Field => ({ key, label, kind: "text", ...extra });
@@ -331,19 +342,23 @@ export const CORE_WIDGETS: WidgetMeta[] = [
 					["glass", "hub.glass_graduated_rail_and_value_bubble"],
 					["rail", "hub.thin_rail_a_line_and_a"],
 					["seg", "hub.segments_level_bars"],
+					["knob", "hub.knob"],
 				],
 				"fill"
 			),
-			choice(
-				"direction",
-				"hub.direction",
-				[
-					["auto", "hub.based_on_tile_shape"],
-					["v", "hub.vertical"],
-					["h", "hub.horizontal"],
-				],
-				"auto"
-			),
+			{
+				...choice(
+					"direction",
+					"hub.direction",
+					[
+						["auto", "hub.based_on_tile_shape"],
+						["v", "hub.vertical"],
+						["h", "hub.horizontal"],
+					],
+					"auto"
+				),
+				when: "design=fill|glass|rail|seg",
+			},
 			bool("showValue", "hub.show_percentage", true),
 			{ ...bool("swipePages", "hub.swipe_sideways_changes_page", true), when: "direction=auto|v" },
 		],
@@ -375,10 +390,11 @@ export const CORE_WIDGETS: WidgetMeta[] = [
 				"hours",
 				"hub.format",
 				[
+					["", "hub.format_general"],
 					["24", "hub.24_hour"],
 					["12", "hub.12_hour"],
 				],
-				"24"
+				""
 			),
 		],
 	},
@@ -394,10 +410,11 @@ export const CORE_WIDGETS: WidgetMeta[] = [
 				"hours",
 				"hub.format",
 				[
+					["", "hub.format_general"],
 					["24", "hub.24_hour"],
 					["12", "hub.12_hour"],
 				],
-				"24"
+				""
 			),
 		],
 	},
@@ -880,6 +897,7 @@ export const html = htm.bind(h);
 	Markdown,
 	registerWidget,
 	state,
+	live,
 	deck,
 	editing,
 	ambient,
@@ -900,6 +918,7 @@ export const html = htm.bind(h);
 	sound: playSound,
 	registerOpener,
 	openNotification,
+	hearSound,
 	guess,
 	widgetFor,
 	plugins,

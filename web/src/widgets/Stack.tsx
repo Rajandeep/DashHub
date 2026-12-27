@@ -20,7 +20,8 @@ function Stack({ w }: WidgetProps) {
 	const kids = childrenOf(w).map((c) => ({ ...c, x: w.x, y: w.y, w: w.w, h: w.h, ...(editing.value && { showWhen: undefined }) }));
 	const shown = editing.value ? kids : kids.filter(isShown);
 	const [current, setCurrent] = useState<{ id: string; from: number } | null>(null);
-	const wanted = editing.value ? editedChild.value : mode === "first" ? null : current?.id;
+	const edited = kids.find((c) => c.id === editedChild.value)?.id;
+	const wanted = editing.value ? (edited ?? (mode === "first" ? childrenOf(w).find(isShown)?.id : null)) : mode === "first" ? null : current?.id;
 	const at = Math.max(
 		0,
 		shown.findIndex((c) => c.id === wanted)
@@ -45,7 +46,7 @@ function Stack({ w }: WidgetProps) {
 		<div
 			ref={root}
 			class="stack-box"
-			data-noswipe={turns || undefined}
+			data-noswipe={turns ? "x" : undefined}
 			tabIndex={turns ? 0 : -1}
 			role={turns ? "group" : undefined}
 			aria-roledescription={turns ? t("hub.stack") : undefined}

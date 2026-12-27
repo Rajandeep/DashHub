@@ -8,7 +8,7 @@ An extension is a Python plugin that adds keys, widgets and integrations to Dash
 
 1. Download the installer for Windows, Linux or macOS from ORIGIN/download. Every release is also on https://github.com/alexistb2904/DashHub/releases/latest.
 2. Run it. DashHub lives in the system tray and opens the editor on the PC.
-3. On the touch screen (a Nest Hub, a tablet, an old phone, anything with a browser on the same network), open the address DashHub shows.
+3. On the touch screen (a Nest Hub, a tablet, an old phone, anything with a browser on the same network), open the address DashHub shows. Without a shared network, for example at school or in a hotel, use a hotspot, or Bluetooth on Android: ORIGIN/docs/connect.
 
 ## Install an extension
 
@@ -48,6 +48,8 @@ DashHub can call any web API from the PC and show the answer in widgets. The ful
 The address, headers and body accept `{today}`, `{today-30}`, `{now}` and any variable such as `{vars.city}`.
 
 To send a webhook or a command from a key instead, set When to run to From a key or an automation, then give a key the action Send an API request. This replaces the HTTP extension, removed in DashHub 0.3.1: DashHub converts its old actions by itself. The size, time and memory limits are defaults that Settings, API requests can change.
+
+Listings (title, summary and description) must be in English, and a listing in another language is refused.
 
 ## Write an extension
 

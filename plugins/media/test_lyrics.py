@@ -107,3 +107,128 @@ media._get = fake_get
 for source, name in ((media._from_lrclib, "LRCLIB"), (media._from_lrcmux, "lrcmux")):
     found = asyncio.run(source("Hi", "Me", 3))
     assert found["credit"]["name"] == name and found["credit"]["url"].startswith("https://"), name
+
+from types import SimpleNamespace  # noqa: E402
+from unittest import mock  # noqa: E402
+
+with mock.patch.dict(sys.modules, {name: mock.MagicMock() for name in ("objc", "AppKit", "dashhub.macos.builtin")}):
+    from media import macos  # noqa: E402
+
+for playing, app, scripts in ((("Music", "Spotify"), "Spotify", ["Spotify"]), (("Music",), "Music", ["Spotify", "Music"]),
+                              ((), "Spotify", ["Spotify", "Music"])):
+    asked = []
+    with mock.patch.multiple(macos, running=lambda: ["Music", "Spotify"], find_cli=lambda: None,
+                             read_player=lambda name: asked.append(name) or {"app": name, "playing": name in playing}):
+        found = asyncio.run(macos.Backend(None).read("Spotify"))
+    assert found["app"] == app and asked == scripts, "the other app is asked only when the preferred one does not play"
+
+
+async def sites(url, params=None, as_text=False):
+    if "lrc.red" in url:
+        return {"hits": [{"title": "Hi", "artist": "Me", "isrc": "SHORT", "duration": 90}, {"title": "Hi (Remastered)", "artist": "Me", "isrc": "FULL", "duration": 201}]}
+    if "reccobeats" in url:
+        return {"content": [{"tempo": t} for t in {"FULL": (62.4, 124.9, 124.8), "4uLU6hMC": (90,)}[params["ids"]]]}
+    return {"results": [{"trackName": "Hi (Remix)", "artistName": "Me", "trackTimeMillis": 90000, "primaryGenreName": "House"},
+                        {"trackName": "Hi", "artistName": "Me", "trackTimeMillis": 200000, "primaryGenreName": "Soundtrack"},
+                        {"trackName": "Hi", "artistName": "Me & You", "trackTimeMillis": 201000, "primaryGenreName": "R&B/Soul"}]}
+
+
+async def spotify_bpm(uri):
+    return 128.0
+
+
+async def signed_out(uri):
+    raise RuntimeError
+
+
+media._get = sites
+media.host = mock.Mock(plugins={}, state={})
+assert asyncio.run(media._profile("Hi", "Me, You", 200)) == {"bpm": 124.8, "genre": "soundtrack r&b"}
+assert asyncio.run(media._profile("Hi", "Other", 200)) is None
+with mock.patch.multiple(sys.modules[type(media).__module__], PROFILE_TIMEOUT=0.05), mock.patch.object(media, "_bpm", lambda *_: asyncio.sleep(5)):
+    assert asyncio.run(media._profile("Hi", "Me, You", 200)) == {"bpm": 0, "genre": "soundtrack r&b"}, "a slow tempo keeps the genre"
+media.host = mock.Mock(plugins={"spotify": mock.Mock(desktop_mode=True, local=mock.Mock(bpm=spotify_bpm))},
+                       state={"spotify": {"track": "Hi", "uri": "spotify:track:4uLU6hMC"}})
+assert asyncio.run(media._bpm("Hi", "Me", 200)) == 128, "Spotify knows the tempo of the song it plays"
+assert asyncio.run(media._bpm("Other", "Me", 200)) == 0
+media.host.plugins["spotify"].local.bpm = signed_out
+assert asyncio.run(media._bpm("Hi", "Me", 200)) == 90
+
+
+async def timing():
+    saved = {}
+
+    async def set_config(pid, values):
+        saved.update(values)
+
+    timed = type(media)(mock.Mock(state={}, set_config=set_config), None)
+    timed.config = {"lead": {"all": 0.5}, "offset": -1.2}
+    await timed.start()
+    assert timed.config["lead"] == {"all": -1.2} and "offset" not in timed.config, "the timing chosen before stays"
+    timed.host.set_state.assert_called_with("media_lead", {"all": -1.2})
+    timed.config = {"lead": {"all": 0.5, "screens": {"pc": 2}}, "offset": 1}
+    await timed.start()
+    assert timed.config["lead"]["screens"] == {"pc": 2}, "a timing chosen while the extension was off is kept"
+    timed.config["lead"] = {"all": 0.5, "screens": {"b:192.168.1.9": 3, "b:192.168.1.20": 1, "pc": 0}}
+    timed.screen_moved("b:192.168.1.8", "b:192.168.1.7")
+    timed.screen_moved("b:192.168.1.9", "b:192.168.1.20")
+    await asyncio.sleep(0)
+    assert saved == {"lead": {"all": 0.5, "screens": {"b:192.168.1.20": 3, "pc": 0}}}, "a screen keeps its timing at its new address"
+
+
+asyncio.run(timing())
+
+
+async def favorite_site():
+    chosen = Media.__new__(Media)
+    words, line, plain = ({"lines": [[0, "x", w]], "synced": synced} for w, synced in (([[0, 1, "x"]], True), ([], True), ([], False)))
+    found = {"lrclib": line, "unison": plain, "lrcred": {**words, "voices": [[0, 1, "x", [], "back", "v1"]]}, "lrcmux": None}
+    for site, answer in found.items():
+        async def give(*_, site=site, answer=answer):
+            return answer and {**answer, "credit": site}
+        setattr(chosen, f"_from_{site}", give)
+
+    async def no_profile(*_):
+        return None
+
+    chosen._profile = no_profile
+
+    async def credit(**config):
+        chosen.config = config
+        answer = await chosen._find_lyrics("x", "", 0)
+        return answer["credit"], answer.get("dynamic", answer)["credit"]
+
+    assert await credit() == ("lrcred", "lrcred"), "the most precise timing wins by default"
+    assert await credit(pick="auto", sites=["lrclib"]) == ("lrcred", "lrcred")
+    assert await credit(pick="order", sites=["lrclib", "lrcred"]) == ("lrclib", "lrclib"), "the favorite site wins, even without word timing"
+    assert await credit(pick="order", sites=["lrcmux", "unison", "lrcred"]) == ("lrcred", "lrcred"), "lyrics without timing come last"
+    assert await credit(pick="order", sites=["gone", "lrcmux"]) == ("lrclib", "lrclib"), "a site missing from the list comes after it"
+
+
+asyncio.run(favorite_site())
+
+
+async def one_search():
+    media = Media(SimpleNamespace(set_state=lambda *_: None), {})
+    media.config = {"lead": {"all": 0.5}}
+    await media.start()
+    asked = []
+
+    async def find(title, *_):
+        asked.append(title)
+        await asyncio.sleep(0)
+        return {"lines": [] if title == "none" else [[0, title, []]]}
+
+    media._find_lyrics = find
+    ask = lambda title: media.lyrics_of(title, title, "", 0)  # noqa: E731
+    first, second = await asyncio.gather(ask("a"), ask("a"))
+    assert first is second and asked == ["a"] and not media.searches, "two screens share one search"
+    for title in ("none", "none", "b", "a", "none"):
+        await ask(title)
+    assert asked == ["a", "none", "b", "none"], "a known song is not searched again, one without lyrics is"
+    for i in range(20):
+        await ask(str(i))
+    assert len(media.lyrics_cache) == 8
+
+
+asyncio.run(one_search())

@@ -1,15 +1,17 @@
-import { Link } from "react-router";
+import { useEffect, useState } from "react";
 import { env } from "../../../server/env";
 import { crumbs, seo, webPage } from "../../seo";
 import type { Route } from "./+types/privacy";
 import { Contact, UPDATED } from "./terms";
+import { rich, t } from "../../i18n";
+import { Link } from "../../link";
 
 export const loader = () => ({ origin: env.publicUrl, operator: env.operator, contact: env.contactEmail, analytics: !!(env.rybbitHost && env.rybbitSiteId) });
 
 export function meta({ loaderData: data }: Route.MetaArgs) {
 	const origin = data?.origin ?? "";
-	const name = "Privacy policy";
-	const description = "What the DashHub website stores about you, why, for how long, and how to download or delete it.";
+	const name = t("legal.privacy_policy");
+	const description = t("legal.what_the_dashhub_website_and_app");
 	return seo({
 		title: name,
 		description,
@@ -25,139 +27,156 @@ export function meta({ loaderData: data }: Route.MetaArgs) {
 	});
 }
 
+const OPT_OUT = "disable-rybbit";
+
+function AnalyticsChoice() {
+	const [state, setState] = useState<"on" | "off" | "browser" | null>(null);
+	useEffect(() => {
+		try {
+			setState(window.__RYBBIT_OPTOUT__ ? "browser" : localStorage.getItem(OPT_OUT) !== null ? "off" : "on");
+		} catch {}
+	}, []);
+	if (!state) return null;
+	if (state === "browser") return <p>{t("legal.your_browser_asks_sites_not_to")}</p>;
+	const change = () => {
+		if (state === "on") localStorage.setItem(OPT_OUT, "1");
+		else localStorage.removeItem(OPT_OUT);
+		location.reload();
+	};
+	return (
+		<p>
+			{state === "on" ? t("legal.your_visits_are_measured_in_this") : t("legal.your_visits_arent_measured_in_this")}
+			<button type="button" className="btn" onClick={change}>
+				{state === "on" ? t("legal.stop_measuring_my_visits") : t("legal.measure_my_visits_again")}
+			</button>
+		</p>
+	);
+}
+
 export default function Privacy({ loaderData: d }: Route.ComponentProps) {
 	return (
 		<main id="main" className="page narrow">
-			<h1>Privacy policy</h1>
+			<h1>{t("legal.privacy_policy")}</h1>
 			<p className="hint" style={{ marginTop: 8 }}>
-				Last updated {UPDATED}
+				{t("legal.last_updated", t(UPDATED))}
 			</p>
 			<article className="prose" style={{ marginTop: 28 }}>
-				<p>
-					This policy covers this website and its extension marketplace. The DashHub app runs on your own PC. When you install an extension from the marketplace, it asks
-					this site for that extension and sends your DashHub version, nothing else.
-				</p>
+				<p>{t("legal.this_policy_covers_this_website_its")}</p>
 
-				<h2>Who is responsible</h2>
-				<p>
-					The data controller is {d.operator}. Contact: <Contact email={d.contact} />.
-				</p>
+				<h2>{t("legal.who_is_responsible")}</h2>
+				<p>{rich("legal.the_data_controller_is_in_france", [<Contact key={0} email={d.contact} />], d.operator)}</p>
 
-				<h2>What we store and why</h2>
-				<h3>When you sign in</h3>
-				<p>
-					You sign in with GitHub or Discord. From that service we receive and keep your account id, your username and the link to your profile picture, plus the link to
-					your GitHub profile when you use GitHub. We don't receive your email address or your password, and we don't keep the access token the service gives us. We use
-					this to create your account and show your name and picture next to what you publish. We also note when you last used the site while signed in, rounded to 15
-					minutes, so the moderators can tell active accounts from abandoned ones. Legal basis: the contract between us, which these terms of use form (GDPR article
-					6(1)(b)).
-				</p>
-				<h3>What you publish</h3>
-				<p>
-					Your extensions (texts, picture links, video link, repository link, versions read from the repository), your likes, your ratings and your comments, each with its date. Your
-					extensions and comments are public, your likes are counted publicly, and your ratings count toward the public average. Pictures and logos you upload through the site are converted to WebP and stored on Imgur
-					(see Third parties), or on our own server when Imgur refuses them. We keep SVG files on our own server, along with SVG files linked from GitHub, GitLab or
-					Discord. We delete them when you remove them, delete the
-					extension or delete your account. Legal basis: the contract.
-				</p>
-				<h3>Review and moderation</h3>
-				<p>
-					When you submit an extension, we keep the messages you and the moderators write about it, and the moderators can add notes only they see. We also keep a log of
-					moderation actions (who published, refused, hid, locked or deleted what, who suspended whom, and when), with the usernames involved. The log is how we stay
-					accountable for those decisions. Legal basis: our legitimate interest in running a fair and safe marketplace (article 6(1)(f)).
-				</p>
-				<h3>Your session</h3>
-				<p>
-					One cookie, <code>sid</code>, keeps you signed in for 30 days. We store only a hash of it. During sign-in, two short cookies (<code>oauth_state</code> and{" "}
-					<code>oauth_next</code>) protect the sign-in and remember the page to come back to, for at most 10 minutes. These cookies are needed for the site to work, so
-					they don't need your consent. The site also remembers the DashHub version you pick on an extension page in your browser's local storage. That value never leaves
-					your browser.
-				</p>
-				<h3>Downloads</h3>
-				<p>We count how many times each extension is downloaded. The counter is a number per extension, with nothing about who downloaded it.</p>
-				<h3>Suggestions from the app</h3>
-				<p>
-					When you send a suggestion from DashHub or its Android companion, the app sends your message, app version, language and a short description of the system.
-					It carries no name or account. The site stores a private ticket so replies can appear in My feedback on the installation that sent it. We store a hash of the
-					access key, and the private Discord notification doesn't include the key. We use your IP address for up to a day to limit submissions, and don't store it with
-					the ticket. Legal basis: our legitimate interest in improving DashHub (article 6(1)(f)).
-				</p>
-				<h3>Server logs</h3>
-				<p>
-					Like any web server, ours and the hosting around it record technical logs (IP address, date, page, browser) to keep the site running and secure. They are kept
-					for at most 30 days. Legal basis: our legitimate interest in running a secure service (article 6(1)(f)).
-				</p>
+				<h2>{t("legal.what_we_store_and_why")}</h2>
+				<h3>{t("legal.when_you_sign_in")}</h3>
+				<p>{rich("legal.you_sign_in_with_github_or", [<Link key={0} to="/terms" />])}</p>
+				<p>{t("legal.we_note_when_you_last_used")}</p>
+				<h3>{t("legal.what_you_publish")}</h3>
+				<p>{t("legal.we_store_the_extensions_profiles_themes")}</p>
+				<p>{t("legal.pictures_you_upload_are_converted_to")}</p>
+				<h3>{t("legal.review_and_moderation")}</h3>
+				<p>{t("legal.when_you_submit_an_extension_we")}</p>
+				<h3>{t("legal.downloads_and_request_limits")}</h3>
+				<p>{t("legal.we_count_how_many_times_each")}</p>
+				<h3>{t("legal.suggestions_from_the_app")}</h3>
+				<p>{t("legal.when_you_send_a_suggestion_from")}</p>
+				<h3>{t("legal.server_logs")}</h3>
+				<p>{t("legal.our_server_and_the_hosting_around")}</p>
 				{d.analytics && (
 					<>
-						<h3>Audience measurement</h3>
-						<p>
-							We measure visits with Rybbit, a privacy-friendly analytics tool that runs on our own server. It uses no cookies and doesn't build a profile of you. It
-							records the page, the referring site, the country, and the type of device and browser, and counts unique visitors with a value that changes every day
-							and can't identify you. It also counts a few actions, so we can see which parts of the site work: pressing Install or downloading a version, liking,
-							commenting, playing a video, choosing GitHub or Discord to sign in, sending an extension, and searching the catalog (with the words searched, cut to 60
-							characters). None of this is tied to your account. Legal basis: our legitimate interest in knowing which pages are useful.
-						</p>
+						<h3>{t("legal.audience_measurement")}</h3>
+						<p>{t("legal.we_measure_visits_with_rybbit_an")}</p>
+						<p>{t("legal.it_uses_no_cookies_we_never")}</p>
+						<AnalyticsChoice />
 					</>
 				)}
 
-				<h2>Third parties</h2>
+				<h2>{t("legal.cookies_and_browser_storage")}</h2>
+				<p>{t("legal.we_only_use_what_the_site")}</p>
 				<ul>
-					<li>
-						<strong>GitHub and Discord</strong> handle the sign-in under their own privacy policies.
-					</li>
-					<li>
-						<strong>Discord</strong> also stores the suggestions you send from the app, in a private channel only we read.
-					</li>
-					<li>
-						<strong>Pictures</strong> in listings load from GitHub, GitLab, Imgur or Discord, and profile pictures from GitHub or Discord. Those services see your IP
-						address when your browser loads them. We ask browsers not to send them the page you were on.
-					</li>
-					<li>
-						<strong>Imgur</strong> hosts most of the pictures and logos you upload. We send them without any Imgur account and keep, for each one, the key that deletes it. When
-						you remove a picture, delete the extension or delete your account, we delete the picture from Imgur too.
-					</li>
-					<li>
-						<strong>YouTube</strong> videos use YouTube's privacy-enhanced mode (youtube-nocookie.com). A video loads only when you point at a card that has one or
-						press Play, and its thumbnail loads from YouTube's image server.
-					</li>
-					<li>
-						<strong>Downloads</strong> come straight from GitHub or GitLab, which see your IP address.
-					</li>
+					<li>{rich("legal.sid_a_cookie_that_keeps_you", [<code key={0} />])}</li>
+					<li>{rich("legal.oauth_state_and_oauth_next_two", [<code key={0} />, <code key={1} />])}</li>
+					<li>{rich("legal.ban_reason_a_cookie_that_shows", [<code key={0} />])}</li>
+					<li>{rich("legal.lang_a_cookie", [<code key={0} />])}</li>
+					<li>{t("legal.your_browsers_storage_keeps_the_dashhub")}</li>
+					{d.analytics && <li>{rich("legal.disable_rybbit_in_your_browsers_storage", [<code key={0} />, <code key={1} />])}</li>}
 				</ul>
-				<p>We don't sell your data, we don't use it for advertising, and we don't share it with anyone else unless the law requires it.</p>
+				<p>{t("legal.the_live_demo_keeps_the_changes")}</p>
 
-				<h2>How long we keep it</h2>
+				<h2>{t("legal.what_the_dashhub_apps_send")}</h2>
+				<p>{t("legal.dashhub_runs_on_your_own_pc")}</p>
 				<ul>
-					<li>Your account, extensions, likes, ratings and comments: until you delete them or your account.</li>
-					<li>Sessions: 30 days, or until you sign out.</li>
-					<li>Review messages: as long as the extension. The moderation log: as long as the site runs.</li>
-					<li>Private feedback tickets and replies: 90 days. Suggestions sent to Discord: as long as we keep the private channel they arrive in.</li>
-					<li>Server logs: 30 days at most.</li>
-					<li>Database backups, if any: deleted data disappears from them within 30 days.</li>
+					<li>{t("legal.when_you_open_the_store_in")}</li>
+					<li>{t("legal.at_startup_and_every_15_minutes")}</li>
+					<li>{t("legal.when_you_send_a_suggestion_or")}</li>
+				</ul>
+				<p>{rich("legal.we_dont_store_those_lists_dashhub", [<a key={0} href="https://github.com/alexistb2904/DashHub/blob/main/docs/PRIVACY.md" />])}</p>
+
+				<h2>{t("legal.who_else_receives_data")}</h2>
+				<ul>
+					<li>{rich("legal.cloudflare_sits_between_you_and_the", [<strong key={0} />])}</li>
+					<li>{rich("legal.cloudfive_our_hosting_provider_in_france", [<strong key={0} />])}</li>
+					<li>{rich("legal.github_and_discord_handle_the_sign", [<strong key={0} />])}</li>
+					<li>{rich("legal.imgur_hosts_most_of_the_pictures", [<strong key={0} />])}</li>
+					<li>{rich("legal.picture_hosts_pictures_in_listings_load", [<strong key={0} />])}</li>
+					<li>{rich("legal.lrclib_gives_the_lyrics", [<strong key={0} />])}</li>
+					<li>{rich("legal.youtube_google_videos_use_the_privacy", [<strong key={0} />])}</li>
+					<li>{rich("legal.github_and_gitlab_deliver_the_downloads", [<strong key={0} />])}</li>
+				</ul>
+				<p>{t("legal.we_dont_sell_your_data_we")}</p>
+				<h3>{t("legal.transfers_outside_europe")}</h3>
+				<p>{t("legal.cloudflare_github_discord_imgur_and_google")}</p>
+
+				<h2>{t("legal.how_long_we_keep_it")}</h2>
+				<ul>
+					<li>{t("legal.your_account_what_you_publish_likes")}</li>
+					<li>{t("legal.uploaded_pictures_until_you_remove_them")}</li>
+					<li>{t("legal.sessions_30_days_or_until_you")}</li>
+					<li>{t("legal.review_messages_as_long_as_the")}</li>
+					<li>{t("legal.the_moderation_log_as_long_as")}</li>
+					<li>{t("legal.private_feedback_tickets_and_replies_90")}</li>
+					{d.analytics && <li>{t("legal.audience_measurement_as_long_as_its")}</li>}
+					<li>{t("legal.server_logs_30_days_at_most")}</li>
+					<li>{t("legal.database_backups_if_any_deleted_data")}</li>
 				</ul>
 
-				<h2>Your rights</h2>
-				<p>Under the GDPR and similar laws, you can:</p>
+				<h2>{t("legal.your_rights_in_europe")}</h2>
+				<p>{t("legal.under_the_gdpr_and_the_equivalent")}</p>
 				<ul>
-					<li>
-						see and download your data: <Link to="/account">Your account</Link>, then Download my data,
-					</li>
-					<li>change your username on the same page. Your picture follows your GitHub or Discord picture,</li>
-					<li>delete your account and everything attached to it, right away, from the same page,</li>
-					<li>object to a processing, ask for it to be limited, or ask any question, by writing to the contact above.</li>
+					<li>{rich("legal.see_your_data_and_take_it", [<Link key={0} to="/account" />])}</li>
+					<li>{t("legal.correct_it_change_your_username_on")}</li>
+					<li>{t("legal.erase_it_delete_your_account_from")}</li>
+					<li>{t("legal.object_to_what_we_do_on")}</li>
+					<li>{t("legal.leave_instructions_about_your_data_after")}</li>
 				</ul>
+				<p>{rich("legal.for_anything_the_account_page_doesnt", [<Contact key={0} email={d.contact} />, <a key={1} href="https://www.cnil.fr/en" />])}.</p>
+
+				<h2 id="us">{t("legal.california_and_other_us_states")}</h2>
+				<p>{t("legal.dashhub_is_a_free_project_run")}</p>
+				<ul>
+					<li>{t("legal.identifiers_github_or_discord_account_id")}</li>
+					<li>{t(d.analytics ? "legal.internet_activity_with_pages" : "legal.internet_activity_server_logs_last_visit")}</li>
+					{d.analytics && <li>{t("legal.approximate_location_worked_out_from_the")}</li>}
+					<li>{t("legal.what_you_write_or_upload_listings")}</li>
+				</ul>
+				<p>{rich("legal.it_comes_from_you_your_browser", [<strong key={0} />])}</p>
+				<p>{rich("legal.you_can_ask_to_know_get", [<Contact key={0} email={d.contact} />])}</p>
+				<p>{t("legal.california_residents_can_also_ask_whether")}</p>
+				<h3>{t("legal.do_not_track_and_global_privacy")}</h3>
 				<p>
-					We answer within one month. If you think we handle your data wrongly, you can complain to your data protection authority. In France, that's the CNIL (cnil.fr).
+					{t("legal.we_dont_let_advertisers_or_other", d.analytics ? t("legal.when_your_browser_sends_either_signal") : t("legal.the_site_has_no_audience_measurement"))}
 				</p>
 
-				<h2>Security</h2>
-				<p>
-					The site is served over HTTPS only. Session cookies are HTTP-only and only their hash is stored. Text you write is cleaned before it's shown to others. Access
-					to the admin pages is limited to moderators.
-				</p>
+				<h2>{t("legal.children")}</h2>
+				<p>{t("legal.the_site_isnt_meant_for_children")}</p>
 
-				<h2>Changes</h2>
-				<p>We'll update this page when what we collect changes, and change the date at the top.</p>
+				<h2>{t("legal.security")}</h2>
+				<p>{t("legal.the_site_is_served_over_https")}</p>
+
+				<h2>{t("legal.changes")}</h2>
+				<p>
+					{rich("legal.well_update_this_page_when_what", [<a key={0} href="https://github.com/alexistb2904/DashHub/commits/main/market/app/routes/legal/privacy.tsx" />])}
+					.
+				</p>
 			</article>
 		</main>
 	);

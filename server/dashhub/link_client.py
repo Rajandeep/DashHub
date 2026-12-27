@@ -41,8 +41,8 @@ MAX_COMMANDS = 30
 EXT_EVERY = 1.0
 PAGE_EVERY = 0.3
 PAGE_PLUGIN = ("id", "name", "icon", "category", "builtin", "enabled", "version", "actions", "controls", "widgets")
-EXT_WIDGET = ("type", "label", "icon", "w", "h", "fields", "needs", "keywords", "may")
-EXT_PRESET = ("label", "icon", "kind", "keywords", "widget")
+EXT_WIDGET = ("type", "label", "icon", "w", "h", "fields", "needs", "keywords", "section", "may")
+EXT_PRESET = ("label", "icon", "kind", "keywords", "section", "widget")
 
 
 def parse_link(text):
@@ -236,6 +236,19 @@ class LinkClient:
         if self.host.mirror:
             self.host.mirror.apply()
 
+    def renamed(self, old, new):
+        """A screen of this PC changed address: the server keeps the rules it set for it, told now or at the next link."""
+        screens = self.config["screens"]
+        if old in screens:
+            screens[new] = screens.pop(old)
+        if self.linked:
+            self.config["moved"] = [*self.config.get("moved", []), [old, new]][-devices.MAX:]
+            self.sent_devices = self.devices()
+            asyncio.get_running_loop().create_task(self._send({"t": "devices", "devices": self.sent_devices, "moved": self.config["moved"]}))
+        self.save()
+        if self.host.mirror:
+            self.host.mirror.apply()
+
     def after_done(self):
         if self.config.pop("after", None) is not None:
             self.save()
@@ -418,7 +431,7 @@ class LinkClient:
                                     "version": self._version(), "catalog": self.catalog(), "levels": self.levels(), **self._rights_message(),
                                     "extensions": self.sent_extensions,
                                     "state": self._state(), "pending": self.pending, "devices": self.sent_devices,
-                                    "pages": self.config["pages"]})
+                                    "moved": self.config.get("moved", []), "pages": self.config["pages"]})
                 self.viewing = None
                 self.viewers_changed()
                 watcher = asyncio.get_running_loop().create_task(self._watch_devices(ws))
@@ -446,7 +459,7 @@ class LinkClient:
             now = self.devices()
             if now != self.sent_devices:
                 self.sent_devices = now
-                await self._send({"t": "devices", "devices": now})
+                await self._send({"t": "devices", "devices": now, "moved": self.config.get("moved", [])})
 
     def _received(self, data):
         kind = data.get("t")
@@ -493,6 +506,13 @@ class LinkClient:
             self._extensions_changed()
             with contextlib.suppress(RuntimeError):
                 asyncio.get_running_loop().create_task(self._send({"t": "permissions", **self._rights_message(), "catalog": self.catalog(), "levels": self.levels()}))
+        elif kind == "moved":
+            # Kept until the server confirms them: a rule lost on the way would let the screen control a PC it may not.
+            done = data.get("moved")
+            left = [pair for pair in self.config.get("moved", []) if not isinstance(done, list) or pair not in done]
+            if left != self.config.get("moved", []):
+                self.config["moved"] = left
+                self.save()
         elif kind == "watched":
             self.watched = data.get("on") is not False
             self._share_status()
@@ -717,7 +737,8 @@ class LinkClient:
                 widgets = (i18n.translate_widget(w, loc) for w in p.widgets)
                 presets = (i18n.translate_widget(x, loc) for x in Host._presets(p))
                 out.append({"id": p.id, "version": market.installed_tag(p.folder) if p.folder else None, "name": i18n.t(p.name, loc),
-                            "icon": p.icon, "description": i18n.t(p.description, loc), "category": p.category or p.id, "missing": p.missing_settings(),
+                            "icon": p.icon, "description": i18n.t(p.description, loc), "category": p.category or p.id,
+                            "keywords": [i18n.t(k, loc) for k in p.keywords], "missing": p.missing_settings(),
                             "widgets": [{k: w[k] for k in EXT_WIDGET if k in w} for w in widgets],
                             "presets": [{k: x[k] for k in EXT_PRESET if k in x} for x in presets]})
             return out
@@ -773,7 +794,8 @@ class LinkClient:
         # Like a screen, the server gets the API requests without their URL, headers and body, and no automation.
         return {"deck": {**{k: v for k, v in cfg.items() if k != "automations"},
                          "apis": [{k: a[k] for k in ("id", "name", "every", "open", "enabled") if k in a} for a in cfg.get("apis") or [] if isinstance(a, dict)],
-                         "pages": [{**page, "widgets": [activity_share(w) for w in page.get("widgets") or []]} for page in cfg.get("pages") or []]},
+                         "pages": [{**deck.only_layouts(page, lambda key: key.startswith("server/")), "widgets": [activity_share(w) for w in page.get("widgets") or []]}
+                                   for page in cfg.get("pages") or []]},
                 "plugins": plugins, "bound": sorted(self.host.bound())}
 
     def _pages_changed(self):

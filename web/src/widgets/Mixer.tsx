@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { t } from "../core/i18n";
 import { Icon } from "../core/icons";
 import { registerWidget, type WidgetProps } from "../core/registry";
-import { editing, guess, send, state, type Widget } from "../core/store";
+import { editing, guess, send, live as state, type Widget } from "../core/store";
 import { Empty } from "./core";
 
 type Channel = { app: string; name: string; volume: number; muted: boolean };
@@ -66,7 +66,6 @@ function Row({ w, c }: { w: Widget; c: Channel }) {
 			/>
 			<button
 				class="mixer-mute"
-				data-noswipe
 				aria-label={t(c.muted ? "hub.unmute_name" : "hub.mute_name", { name: c.name })}
 				aria-pressed={c.muted}
 				onClick={() => {

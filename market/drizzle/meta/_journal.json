@@ -85,6 +85,20 @@
       "when": 1797872912564,
       "tag": "0011_app_feedback",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797976733358,
+      "tag": "0012_widget_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798239344608,
+      "tag": "0013_feedback_conversations",
+      "breakpoints": true
     }
   ]
 }

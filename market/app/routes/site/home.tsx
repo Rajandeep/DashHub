@@ -1,20 +1,35 @@
 import { env } from "../../../server/env";
+import { greet } from "../../../server/locale";
 import { LandingBody } from "../../components/LandingBody";
+import { RIG_SET, RIG_SIZES } from "../../rig";
 import { org, seo } from "../../seo";
 import landingCss from "../../styles/landing.css?url";
+import { stringsWith } from "../../i18n";
 import type { Route } from "./+types/home";
 
-export const loader = () => ({ origin: env.publicUrl });
+export function loader({ request }: Route.LoaderArgs) {
+	greet(request);
+	return { origin: env.publicUrl };
+}
 
-export const links: Route.LinksFunction = () => [{ rel: "stylesheet", href: landingCss }];
+export const links: Route.LinksFunction = () => [
+	{ rel: "stylesheet", href: landingCss },
+	{
+		rel: "preload",
+		as: "image",
+		type: "image/webp",
+		href: "/home/rig-pc-1000.webp",
+		imageSrcSet: RIG_SET,
+		imageSizes: RIG_SIZES,
+		fetchPriority: "high",
+	},
+];
 
 export function meta({ loaderData: data }: Route.MetaArgs) {
 	const origin = data?.origin ?? "";
-	const description =
-		"Turn an old Android phone, a tablet or a Nest Hub into keys, sliders and live widgets for your PC. Free and open source for Windows, Linux and macOS.";
+	const page = { title: "home.title", description: "home.description" };
 	return seo({
-		title: "DashHub: PC Control Deck for Phones, Tablets and Nest Hub",
-		description,
+		...page,
 		origin,
 		path: "/",
 		jsonLd: [
@@ -23,36 +38,27 @@ export function meta({ loaderData: data }: Route.MetaArgs) {
 				"@context": "https://schema.org",
 				"@type": "SoftwareApplication",
 				name: "DashHub",
-				description,
+				description: page.description,
 				url: `${origin}/`,
+				inLanguage: "en",
 				applicationCategory: "UtilitiesApplication",
 				operatingSystem: "Windows, Linux, macOS",
+				featureList: stringsWith("features", /<0>(.+?)<\/0>/),
 				isAccessibleForFree: true,
 				offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
 				downloadUrl: "https://github.com/alexistb2904/DashHub/releases/latest",
 				codeRepository: "https://github.com/alexistb2904/DashHub",
 				license: "https://github.com/alexistb2904/DashHub/blob/main/LICENSE",
-				image: `${origin}/home/hero.webp`,
+				image: `${origin}/home/screens.webp`,
 				screenshot: `${origin}/home/editor.webp`,
-			},
-			{
-				"@context": "https://schema.org",
-				"@type": "SoftwareApplication",
-				name: "DashHub Companion",
-				description: "Turns an Android phone or tablet into a DashHub screen. Pairs over Wi-Fi with the DashHub app on your PC.",
-				url: `${origin}/docs/android`,
-				applicationCategory: "UtilitiesApplication",
-				operatingSystem: "Android 5.0 or later",
-				isAccessibleForFree: true,
-				offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
-				downloadUrl: `${origin}/download#android-companion`,
 			},
 			{
 				"@context": "https://schema.org",
 				"@type": "WebSite",
 				name: "DashHub",
 				url: `${origin}/`,
-				potentialAction: { "@type": "SearchAction", target: `${origin}/extensions?q={search_term_string}`, "query-input": "required name=search_term_string" },
+				inLanguage: "en",
+				potentialAction: { "@type": "SearchAction", target: `${origin}/search?q={search_term_string}`, "query-input": "required name=search_term_string" },
 			},
 		],
 	});

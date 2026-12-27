@@ -1,9 +1,23 @@
 import { eq, inArray } from "drizzle-orm";
-import { categoryName } from "../app/categories";
+import { CATEGORIES } from "../app/categories";
+import english from "../app/locales/en/store.json";
 import { listReleases } from "./catalog";
 import { requireAdmin } from "./auth";
-import { db, extensions, packs, settings, users, type User } from "./db";
-import { COMPONENTS_V2, NOTIFY_ROLE, RELEASE_TAG, type Message, changelogMessages, extensionMessage, packMessage, releaseNotes, reviewMessage, withButtons, withTextLinks } from "./discord-message";
+import { db, extensions, packs, settings, shares, users, type User } from "./db";
+import {
+	COMPONENTS_V2,
+	NOTIFY_ROLE,
+	RELEASE_TAG,
+	type Message,
+	changelogMessages,
+	extensionMessage,
+	packMessage,
+	releaseNotes,
+	reviewMessage,
+	shareReviewMessage,
+	withButtons,
+	withTextLinks,
+} from "./discord-message";
 import { env } from "./env";
 
 import { HOOKS, type Hook } from "../app/webhooks";
@@ -84,7 +98,8 @@ export const announceExtension = (id: number) =>
 		const [latest] = await listReleases(e.id);
 		return extensionMessage(env.publicUrl, {
 			...e,
-			category: categoryName(e.category),
+			// The Discord channel reads English, whatever the language of the request that triggered it.
+			category: english[CATEGORIES.find((c) => c.id === e.category)?.name ?? "store.other"],
 			version: latest?.version ?? null,
 			dashhub: latest?.dashhub ?? null,
 			author: await author(e.authorId),
@@ -104,6 +119,13 @@ export const announceReview = (id: number, event: "submitted" | "updated" | "ver
 		const e = await db.query.extensions.findFirst({ where: eq(extensions.id, id) });
 		if (!e) return null;
 		return reviewMessage(env.publicUrl, { ...e, author: await author(e.authorId) }, event, versions);
+	});
+
+export const announceShareReview = (id: number) =>
+	postTo("review", async () => {
+		const s = await db.query.shares.findFirst({ where: eq(shares.id, id) });
+		if (!s) return null;
+		return shareReviewMessage(env.publicUrl, { ...s, author: await author(s.authorId), update: !!s.draft, addresses: (s.draft ?? s).flags?.addresses ?? [] });
 	});
 
 /** Runs after the response so a slow or broken webhook never holds up a moderator or an author. */

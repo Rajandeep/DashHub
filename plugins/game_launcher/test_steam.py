@@ -9,6 +9,7 @@ import time
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import aiohttp
 from aiohttp import web
@@ -326,7 +327,7 @@ async def main():
     url = f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}"
     fake.avatar_base = url
     steam.API = url
-    steam.CDN = url + "/cdn/{appid}/library_600x900.jpg"
+    steam.CDN, steam.HEADER = url + "/cdn/{appid}/library_600x900.jpg", url + "/none/{appid}/header.jpg"
     steam.STORE = url + "/store"
     steam.avatar_ok = lambda u: u.startswith(url + "/avatar/")
     opened = []
@@ -351,7 +352,9 @@ async def main():
     assert g == {"games": 3, "running": "", "running_id": "", "playing": False, "last_game": "Portal 2", "running_since": 0}, g
     assert plugin.status() is None and games.status() is None and games.found == {"steam"}
     assert [g["id"] for g in host.state["games_library"]] == ["620", "1145360", "70"] and fake.calls == []
-    assert [p["widget"]["actions"][0] for p in games.presets] == [{"do": "games.launch", "game": "620"}, {"do": "games.launch", "game": "1145360"}]
+    dock, *recent = games.presets
+    assert (dock["widget"]["type"], dock["widget"]["layout"]) == ("games.programs", "dock")
+    assert [p["widget"]["actions"][0] for p in recent] == [{"do": "games.launch", "game": "620"}, {"do": "games.launch", "game": "1145360"}]
     assert [p["widget"].get("launcher") for p in plugin.presets] == ["steam", None], "Steam offers a library of its own games"
 
     await games.launch("620")
@@ -389,7 +392,9 @@ async def main():
     os.remove(root / "appcache" / "librarycache" / "70_library_600x900.jpg")
     assert await body(games._cover, id="70") == b"wide" and not any(c[0] == "cdn" for c in fake.calls)
     games.config["cdn"] = True
+    games.images.update({name: (bytes(steam.MAX_COVER), "image/jpeg") for name in ("first", "second")})
     assert await body(games._cover, id="70") == b"cdn70" and ("cdn", "70") in fake.calls
+    assert list(games.images) == ["second", ("cdn", "70")], "the oldest pictures leave the memory when they weigh too much together"
 
     page = json.loads(await body(games._details, id="620", lang="fr"))
     trophies = {"done": 2, "total": 51, "list": [{"name": "New", "text": "b", "image": None, "done": True},
@@ -415,6 +420,18 @@ async def main():
     await games.poll()
     s = host.state["games"]
     assert s["playing"] and s["running"] == "Portal 2" and s["running_id"] == "620"
+
+    games.library.running = lambda root: "431960"
+    await games.poll()
+    assert not host.state["games"]["playing"], "Wallpaper Engine runs all day and is not a game"
+    seen = []
+    with mock.patch.object(steam.launchers, "find_running", lambda targets: seen.append(set(targets)) or {}), mock.patch.object(steam, "SOFTWARE", {"620"}):
+        games.library.dirs = {"620": root, "70": root}
+        with mock.patch.object(games.library, "scan", lambda *_: games.games):
+            games._scan(root, [])
+    assert "620" not in seen[0] and "70" in seen[0], "software is not looked for among the programs that run either"
+    del games.library.running
+    await games.poll()
 
     plugin.config.update(key=KEY, account="https://steamcommunity.com/id/me/", notify=True)
     await plugin.configure()

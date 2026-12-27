@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { STACK_COLS, stack } from "../src/deck/stack.ts";
+import { PHONE_ROWS, STACK_COLS, stack } from "../src/deck/stack.ts";
 
 const page = [
   { id: "clock", x: 0, y: 0, w: 6, h: 4 }, { id: "player", x: 6, y: 0, w: 10, h: 4 },
@@ -15,8 +15,12 @@ for (const [id, b] of all) {
     if (other !== id) assert.ok(b.x >= o.x + o.w || o.x >= b.x + b.w || b.y >= o.y + o.h || o.y >= b.y + b.h, `${id} overlaps ${other}`);
   }
 }
-assert.deepEqual(boxes.get("clock"), { x: 0, y: 0, w: 6, h: 4 });
-assert.deepEqual(stack([{ id: "alone", x: 3, y: 2, w: 6, h: 2 }]).get("alone"), { x: 0, y: 0, w: 8, h: 2 }, "a widget alone on its rows takes the whole width");
+assert.deepEqual(boxes.get("clock"), { x: 0, y: 0, w: 8, h: 4 });
+const alone = stack([{ id: "alone", x: 3, y: 2, w: 6, h: 2 }]).get("alone");
+assert.deepEqual([alone.x, alone.w], [0, 8], "a widget alone on its rows takes the whole width");
+const full = stack([{ id: "a", x: 0, y: 0, w: 8, h: 10 }, ...[0, 1, 2, 3].map((i) => ({ id: `k${i}`, x: 8 + (i % 2) * 4, y: i < 2 ? 0 : 5, w: 4, h: 5 }))]);
+assert.deepEqual([...full.values()], [{ x: 0, y: 0, w: 8, h: 10 }, { x: 0, y: 10, w: 4, h: 5 }, { x: 4, y: 10, w: 4, h: 5 }, { x: 0, y: 15, w: 4, h: 5 }, { x: 4, y: 15, w: 4, h: 5 }], "keys stay side by side under the half they were next to");
+assert.deepEqual(stack([{ id: "one", x: 0, y: 0, w: 16, h: 10 }]).get("one"), { x: 0, y: 0, w: 8, h: PHONE_ROWS }, "a page that fills its screen fills the phone");
 assert.deepEqual(boxes.get("player"), { x: 0, y: 4, w: 8, h: 4 }, "a wide widget takes the whole width");
 assert.ok(boxes.get("stats").y < boxes.get("mic").y || boxes.get("stats").x < boxes.get("mic").x, "reading order is kept");
 console.log("stack: ok");

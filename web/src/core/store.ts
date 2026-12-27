@@ -1,13 +1,14 @@
-import { computed, effect, signal } from "@preact/signals";
+import type { Layout as Places } from "../deck/layout";
+import { computed, effect, signal, type Signal } from "@preact/signals";
 import type { ComponentType } from "preact";
 import { DisplayFailover, probeBackup } from "./displayFailover";
-import { setLanguage, t } from "./i18n";
+import { borrowStrings, setLanguage, t, timeFormat } from "./i18n";
 import { keyboardLayout, type Layout } from "./keyboard";
 import { askPin } from "./numpad";
 import type { Cond, State } from "./logic";
 import { activeProfile, landingPage, pagesOf, restoreChoice, START, switchProfile, type Choice, type Profile } from "./profiles";
 import { flat, flatten, RELATIVE, shift } from "./oklch";
-import { asLook, customSheet, lightAt, lookSheet, pickAccent, plainColor, type Look, type Theme } from "./theme";
+import { asLook, customSheet, lightAt, lookSheet, paleAt, pickAccent, plainColor, type Bar, type Look, type Side, type Theme } from "./theme";
 
 export type Action = { do: string; [key: string]: any };
 export type Rule = {
@@ -21,9 +22,11 @@ export type Rule = {
 	icon?: string;
 	color?: string;
 	active?: boolean;
+	/** Replaces the confirmation of the tap in this state. */
+	confirm?: "none" | "tap";
 };
 export type Widget = { id: string; type: string; x: number; y: number; w: number; h: number; machine?: string; [key: string]: any };
-export type Page = { id: string; name: string; icon: string; cols: number; rows: number; widgets: Widget[]; requires?: string; target?: "streamdeck"; machine?: string };
+export type Page = { id: string; name: string; icon: string; cols: number; rows: number; view?: number; widgets: Widget[]; requires?: string; target?: "streamdeck"; machine?: string; layouts?: Record<string, Places> };
 export type Sequence = { id: string; name: string; actions: Action[] };
 export type ApiSource = {
 	id: string;
@@ -60,6 +63,8 @@ export type Deck = {
 	sounds?: Record<string, string>;
 	screen?: Rail & { show?: string; saver?: Saver };
 	machine?: MachineInfo;
+	/** What this screen is called in the layouts of the pages. */
+	layout_key?: string;
 	streamdeck?: { model: string; cols: number; rows: number; dials?: number; brightness: number };
 };
 export type Saver = "dim" | "clock" | "photos" | "page" | "black";
@@ -82,8 +87,8 @@ export type Idle = {
 	night?: { mode: Saver; from: string; to: string };
 };
 export type MachineInfo = { me: string; auto: string; bound: string[] };
-export type Side = "left" | "right" | "top" | "bottom";
-export type Rail = { side?: Side; size?: number };
+export type { Side };
+export type Rail = { side?: Side; size?: number; bar?: Bar };
 export type Field = {
 	key: string;
 	label: string;
@@ -96,19 +101,29 @@ export type Field = {
 	server_only?: boolean;
 	advanced?: boolean;
 	quick?: boolean;
+	renew?: string;
 	required?: boolean;
 	setup?: boolean;
 	when?: string;
 	multi?: boolean;
 	custom?: boolean;
+	rescan?: boolean;
 	debounce?: number;
 	min_chars?: number;
 	choicesFrom?: (state: any, current: any[]) => [any, string][];
 	placeholder?: string;
 	error?: string;
+	saved?: boolean;
 	icons?: Record<string, string>;
 	recommend?: string;
 	programs?: boolean;
+	sets?: Record<string, Record<string, any>>;
+	section?: string;
+	single?: boolean;
+	icon?: string;
+	icon_off?: string;
+	/** For `devices`: the action that renames one, with its `light` and `name`. */
+	rename?: string;
 };
 export type Meta = {
 	id: string;
@@ -116,7 +131,12 @@ export type Meta = {
 	fields: Field[];
 	icon?: string;
 	active?: string;
+	keywords?: string[];
+	/** Subcategory of its extension it is listed under. */
+	section?: string;
 	select?: boolean;
+	/** `false`: the button waits for the PC instead of lighting at once. */
+	guess?: boolean;
 	value?: string;
 	muted?: string;
 	tap?: string;
@@ -124,18 +144,23 @@ export type Meta = {
 	short?: string;
 	hidden?: boolean;
 };
-export type Preset = { label: string; icon: string; kind: "button" | "slider" | "widget"; hidden?: boolean; keywords?: string[]; widget: Record<string, any> };
-export type WidgetMeta = { type: string; label: string; icon: string; w: number; h: number; fields: Field[]; needs?: string[]; keywords?: string[] };
+export type Preset = { label: string; icon: string; kind: "button" | "slider" | "widget"; hidden?: boolean; keywords?: string[]; section?: string; widget: Record<string, any> };
+export type WidgetMeta = { type: string; label: string; icon: string; w: number; h: number; fields: Field[]; needs?: string[]; keywords?: string[]; section?: string; lyrics?: boolean };
 export type PluginInfo = {
 	id: string;
 	name: string;
 	icon: string;
 	description: string;
 	category: string;
+	/** Names it is looked up by, such as the products it covers. */
+	keywords?: string[];
 	builtin: boolean;
 	system?: boolean;
+	experimental?: boolean;
 	version?: string | null;
 	enabled: boolean;
+	// Turned on on this PC. `enabled` is also true when only the server it shows runs it.
+	here?: boolean;
 	status: string | null;
 	status_level?: "ok" | "warn" | "error" | null;
 	status_field?: string | null;
@@ -183,9 +208,40 @@ export type Sheet = { component: ComponentType<any>; props: Record<string, any> 
 
 export const deck = signal<Deck | null>(null);
 export const state = signal<State>({});
+const cells = new Map<string, Signal<unknown>>();
+const names = signal("");
+effect(() => {
+	const next = state.value;
+	names.value = Object.keys(next).join("|");
+	for (const [key, cell] of cells) cell.value = next[key];
+});
+function cellOf(key: string) {
+	let cell = cells.get(key);
+	if (!cell) cells.set(key, (cell = signal<unknown>(state.peek()[key])));
+	return cell;
+}
+const view: State = new Proxy(
+	{},
+	{
+		get: (_, key) => (typeof key === "string" ? cellOf(key).value : undefined),
+		has: (_, key) => (void names.value, key in state.peek()),
+		ownKeys: () => (void names.value, Reflect.ownKeys(state.peek())),
+		getOwnPropertyDescriptor: (_, key) => (typeof key === "string" && void cellOf(key).value, Reflect.getOwnPropertyDescriptor(state.peek(), key)),
+	}
+);
+/** The same readings as `state`, but a component is drawn again only when a key it read changes. */
+export const live = {
+	get value() {
+		// A label such as "5 min ago" has no timer of its own, so every reader is also drawn again with the clock.
+		void minute.value;
+		return view;
+	},
+	peek: () => state.peek(),
+};
 export const plugins = signal<PluginInfo[]>([]);
 export const online = signal(false);
 export const banner = signal<Notif | null>(null);
+const queued: Notif[] = [];
 export const toast = signal<string | null>(null);
 export type ToastAction = { label: string; run: () => void };
 export const toastActions = signal<ToastAction[]>([]);
@@ -245,7 +301,25 @@ export function openProfile() {
 	pageIndex.value = landingPage(shownPages.value, deck.value?.profiles ?? [], effectiveProfile.value);
 }
 export const editing = signal(false);
+export const viewport = signal([innerWidth, innerHeight]);
+addEventListener("resize", () => {
+	// A phone's own keyboard takes the bottom of the page: the screen has not changed.
+	if (innerWidth === viewport.value[0] && document.activeElement?.matches("input, textarea")) return;
+	viewport.value = [innerWidth, innerHeight];
+});
 export const sheet = signal<Sheet | null>(null);
+const QUEUED_FOR = 60;
+const waiting = (id?: string) => Boolean(id && state.value.agents_approvals?.[id]);
+const answering = () => waiting(banner.value?.approval_id) || waiting(sheet.value?.props.id);
+effect(() => {
+	const id = banner.value?.approval_id;
+	if (id && state.value.agents_resolved?.[id]) banner.value = null;
+	if (banner.value || answering() || !queued.length) return;
+	const fresh = queued.splice(0).filter((n) => (n.approval_id ? waiting(n.approval_id) : Date.now() / 1000 - n.time < QUEUED_FOR));
+	const next = fresh.find((n) => n.approval_id) ?? fresh[0];
+	queued.push(...fresh.filter((n) => n !== next));
+	if (next) banner.value = next;
+});
 export const ambient = signal<string | null>(null);
 /** What this screen may do: the PC itself is "admin", a Cast device or allowed device "control" or "view". */
 export const access = signal<"admin" | "control" | "view">("control");
@@ -266,6 +340,8 @@ export const linkInfo = signal<LinkInfo | null>(null);
  * `busy` while the editor holds changes not saved yet: until then it keeps its own pages over the ones that arrive. */
 export const deckRev: { value: string | null; busy: boolean } = { value: null, busy: false };
 export const editingServer = typeof location !== "undefined" && new URLSearchParams(location.search).get("deck") === "server";
+/** The tutorial: the editor runs on made-up pages that never leave this window. */
+export const practicing = typeof location !== "undefined" && new URLSearchParams(location.search).has("tour");
 
 export function openSheet(component: ComponentType<any>, props: Record<string, any> = {}) {
 	if (!editing.value) sheet.value = { component, props };
@@ -340,7 +416,9 @@ export async function send(url: string, body?: unknown, what = ""): Promise<bool
 			out = await api("POST", url, { ...(body as object), pin });
 		}
 		obey(out.client);
-		if (out.errors?.length) say(out.errors[0]);
+		const fix = (out.client ?? []).find((c: { do?: string }) => c?.do === "flow.fix");
+		if (fix && !editing.value) openSheet((await import("../deck/FixSheet")).FixSheet, { ...fix, retry: () => send(url, body, what) });
+		else if (out.errors?.length) say(out.errors[0]);
 		return !out.errors?.length;
 	} catch (e) {
 		say(String((e as Error).message || e));
@@ -357,7 +435,7 @@ const guesses = new Map<string, { path: string[]; value: unknown; was: unknown }
 const at = (node: any, path: string[]) => path.reduce((n, seg) => n?.[seg], node);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-function setIn(node: any, [key, ...rest]: string[], value: unknown): any {
+export function setIn(node: any, [key, ...rest]: string[], value: unknown): any {
 	const copy = Array.isArray(node) ? [...node] : { ...node };
 	copy[key] = rest.length ? setIn(node?.[key] ?? {}, rest, value) : value;
 	return copy;
@@ -449,6 +527,9 @@ export function scoped(base: State, target?: string): State {
 	return found.aim.startsWith("pc:") ? overlay(next, found.aim) : next;
 }
 
+/** Example readings laid over the real ones while the catalogue shows a page whose extensions have nothing to say yet. */
+export const sample = signal<State>({});
+
 function show() {
 	const page = shownPages.peek()[pageIndex.peek()];
 	let next = scoped(real, page?.machine);
@@ -462,21 +543,21 @@ function show() {
 	}
 	const profile = effectiveProfile.peek();
 	// This screen's own page, profile and sleep, for the conditions it tests itself. The PC knows every screen's under "screens".
-	next = {
-		...next,
-		screen: {
-			page: page?.id ?? "",
-			page_name: page?.name ?? "",
-			profile: profile ?? "",
-			profile_name: deck.peek()?.profiles?.find((p) => p.id === profile)?.name ?? "",
-			asleep: asleep.peek(),
-		},
+	const screen = {
+		page: page?.id ?? "",
+		page_name: page?.name ?? "",
+		profile: profile ?? "",
+		profile_name: deck.peek()?.profiles?.find((p) => p.id === profile)?.name ?? "",
+		asleep: asleep.peek(),
 	};
+	const was = state.peek().screen;
+	next = { ...next, screen: same(screen, was) ? was : screen };
+	Object.assign(next, sample.value);
 	for (const g of guesses.values()) next = setIn(next, g.path, g.value);
 	state.value = next;
 }
 effect(() => {
-	void [deck.value, pageIndex.value, shownPages.value, profileBy.value, plugins.value, effectiveProfile.value, asleep.value];
+	void [deck.value, pageIndex.value, shownPages.value, profileBy.value, plugins.value, effectiveProfile.value, asleep.value, sample.value];
 	show();
 });
 
@@ -497,6 +578,7 @@ export function guess(path: string[], value: unknown, done?: Promise<unknown>) {
 function obey(items: Action[] | undefined) {
 	for (const a of items ?? []) {
 		if (a?.do === "flow.page") goToPage(a.page);
+		else if (a?.do === "flow.open" && !editing.value) void import("./registry").then((r) => r.openWith(a.plugin, a.params));
 		else if (a?.do === "flow.profile" && !screenShow("profile").length && deck.value?.profiles?.some((p) => p.id === a.profile)) {
 			const next = switchProfile(profileChoice.value, a.profile, a.on === true, effectiveProfile.value);
 			if (next === profileChoice.value) continue;
@@ -516,12 +598,45 @@ export function goToPage(target: string | number) {
 }
 
 const loaded = new Set<string>();
+const sheets = new Map<string, HTMLElement>();
 const displayFailover = new DisplayFailover();
+
+async function load(url: string | null | undefined, from: string) {
+	if (!url || loaded.has(url)) return;
+	loaded.add(url);
+	if (/\.css(\?|$)/.test(url)) {
+		const old = RELATIVE ? null : await fetch(url).then((r) => (r.ok ? r.text() : null), () => null);
+		const sheet = old === null ? Object.assign(document.createElement("link"), { rel: "stylesheet", href: url }) : Object.assign(document.createElement("style"), { textContent: flatten(old, url) });
+		// An extension updated while this page is open comes back at a new address: its old styles leave once the new ones apply.
+		const file = url.split("?")[0];
+		const before = sheets.get(file);
+		sheets.set(file, sheet);
+		sheet.addEventListener("load", () => before?.remove());
+		return void document.head.append(sheet);
+	}
+	try {
+		await import(/* @vite-ignore */ url);
+	} catch (e) {
+		console.error(`${from}: ${url} failed to load`, e);
+	}
+}
+
+/** Loads what draws the widgets of extensions that are off, without turning them on. */
+/** The extensions still off whose widgets the catalogue draws. */
+export const lent = signal<string[]>([]);
+
+export async function borrowWidgets(ids: string[]) {
+	if (!ids.length) return;
+	const found = await api<Record<string, { strings: Record<string, string>; files: string[] }>>("GET", `/api/admin/catalogue/widgets?ids=${ids}`);
+	borrowStrings(Object.assign({}, ...Object.values(found).map((x) => x.strings)));
+	await Promise.all(Object.entries(found).flatMap(([id, x]) => x.files.map((url) => load(url, `Extension ${id}`))));
+}
 
 export async function loadPlugins() {
 	const data = await api<{
 		plugins: PluginInfo[];
 		lang: string;
+		time_format?: typeof timeFormat.value;
 		keyboard?: Layout;
 		access?: string;
 		display_failover?: string;
@@ -539,20 +654,7 @@ export async function loadPlugins() {
 	document.documentElement.toggleAttribute("data-view-only", viewOnly);
 	setLanguage(data.lang, Object.assign({}, data.strings, ...data.plugins.map((p) => p.strings ?? {})));
 	keyboardLayout.value = data.keyboard ?? "auto";
-	const load = async (url: string | null | undefined, from: string) => {
-		if (!url || loaded.has(url)) return;
-		loaded.add(url);
-		if (/\.css(\?|$)/.test(url)) {
-			const old = RELATIVE ? null : await fetch(url).then((r) => (r.ok ? r.text() : null), () => null);
-			const sheet = old === null ? Object.assign(document.createElement("link"), { rel: "stylesheet", href: url }) : Object.assign(document.createElement("style"), { textContent: flatten(old, url) });
-			return void document.head.append(sheet);
-		}
-		try {
-			await import(/* @vite-ignore */ url);
-		} catch (e) {
-			console.error(`${from}: ${url} failed to load`, e);
-		}
-	};
+	timeFormat.value = data.time_format ?? "auto";
 	await Promise.all((data.shared ?? []).map((url) => load(url, "Shared code")));
 	await Promise.all(data.plugins.flatMap((p) => [load(p.style, `Extension ${p.id}`), load(p.script, `Extension ${p.id}`)]));
 	const shared = data.server_machines;
@@ -569,6 +671,16 @@ const SLEEP_PING_EVERY = 30;
 let muted = false;
 let pingTimer = 0;
 let eventStreamClosed = false;
+// The PC refused this screen while it was hidden. Its page is still good: only the stream has to open again.
+let refusedAway = false;
+let lastHeard = 0;
+let build: string | null = null;
+let reopen = () => {};
+let hangUp = () => {};
+// Two pages can be open on one device: this names the page to the PC.
+const TAB = Math.random().toString(36).slice(2);
+// The PC sends its clock every 20 seconds, so a longer silence means the stream is dead even if the browser sees it open.
+const SILENCE_MS = 60_000;
 let pinging: Promise<void> | null = null;
 
 function schedule() {
@@ -591,10 +703,12 @@ async function checkLink(tap: boolean) {
 	const ok = status >= 200 && status < 300;
 	if (ok) {
 		displayFailover.recovered();
-		if (!online.value && (link.value !== "up" || muted || (displayFailover.enabled && eventStreamClosed))
+		if (refusedAway) resume();
+		else if (!online.value && (link.value !== "up" || muted || (displayFailover.enabled && eventStreamClosed))
 			&& (!displayFailover.enabled || !document.hidden)) return location.reload();
 		muted = false;
 		link.value = "up";
+		if (lastHeard && performance.now() - lastHeard > SILENCE_MS) reopen();
 	} else if (tap || (link.value === "up" && !muted)) {
 		link.value = "down";
 	} else if (link.value === "down") {
@@ -628,7 +742,57 @@ export function connect(sounds = false) {
 	const recheck = () => document.visibilityState === "visible" && void check();
 	document.addEventListener("visibilitychange", recheck);
 	window.addEventListener("online", recheck);
-	const source = new EventSource(`/api/events${location.search}`);
+	listen(sounds);
+	if (editing.value) restWhileHidden();
+	else tellScreen();
+}
+
+// A proxy whose DashHub is restarting answers with an error page: loaded in place of the Hub, nothing would ever leave it.
+function resume() {
+	if (!refusedAway) return;
+	refusedAway = false;
+	reopen();
+	void loadPlugins().catch(console.error);
+}
+
+async function reloadWhenBack(away: boolean) {
+	const status = await fetch("/api/ping", { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(5000) }).then(
+		// A redirect is a sign-in page: the reload has to reach it.
+		(r) => (r.type === "opaqueredirect" ? 401 : r.status),
+		() => 0
+	);
+	if (away && status >= 200 && status < 300) resume();
+	else if ((status >= 200 && status < 300) || status === 401 || status === 403) location.reload();
+	else setTimeout(() => void reloadWhenBack(away), 5000);
+}
+
+type Hear = (values: any[]) => void;
+const hearing = new Set<Hear>();
+let asked: Promise<unknown> = Promise.resolve();
+// One request at a time, each saying what is true when it leaves: "off" arriving after "on" would leave the lyrics without sound.
+const askSound = () =>
+	(asked = asked.then(() =>
+		fetch("/api/audio", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ tab: TAB, on: hearing.size > 0 }),
+			signal: AbortSignal.timeout(10_000),
+		}).catch(() => {})
+	));
+/** The measures of what this computer plays, ten times a second, until the returned function is called. */
+export function hearSound(user: Hear) {
+	hearing.add(user);
+	if (hearing.size === 1) void askSound();
+	return () => {
+		if (hearing.delete(user) && !hearing.size) void askSound();
+	};
+}
+
+function listen(sounds: boolean) {
+	lastHeard = performance.now();
+	const query = new URLSearchParams(location.search);
+	query.set("tab", TAB);
+	const source = new EventSource(`/api/events?${query}`);
 	if (sounds) {
 		const channels = new Map<string, HTMLAudioElement>();
 		source.addEventListener("sound", (e) => {
@@ -643,6 +807,7 @@ export function connect(sounds = false) {
 		});
 	}
 	source.addEventListener("time", (e) => {
+		lastHeard = performance.now();
 		clockOffset = Number((e as MessageEvent).data) - performance.now() / 1000;
 		displayFailover.recovered();
 	});
@@ -652,7 +817,12 @@ export function connect(sounds = false) {
 		online.value = true;
 		muted = false;
 		link.value = "up";
+		if (hearing.size) void askSound();
 	};
+	source.addEventListener("audio", (e) => {
+		const values = JSON.parse((e as MessageEvent).data);
+		for (const user of hearing) user(values);
+	});
 	source.onerror = () => {
 		online.value = false;
 		eventStreamClosed = source.readyState === EventSource.CLOSED;
@@ -662,10 +832,14 @@ export function connect(sounds = false) {
 			return;
 		}
 		// A hidden screen waits to be shown again: reloading in the background only gets it refused over and over.
-		const reload = (): void => (document.hidden ? document.addEventListener("visibilitychange", reload, { once: true }) : location.reload());
-		if (source.readyState === EventSource.CLOSED) setTimeout(reload, 5000);
+		if (source.readyState !== EventSource.CLOSED) return;
+		const away = (refusedAway = document.hidden);
+		const reload = (): void => {
+			if (document.hidden) document.addEventListener("visibilitychange", reload, { once: true });
+			else if (!away || refusedAway) void reloadWhenBack(away);
+		};
+		setTimeout(reload, 5000);
 	};
-	let build: string | null = null;
 	source.addEventListener("build", (e) => {
 		const next = (e as MessageEvent).data;
 		if (build !== null && build !== next) location.reload();
@@ -674,12 +848,15 @@ export function connect(sounds = false) {
 	source.addEventListener("deck", (e) => {
 		const next = JSON.parse((e as MessageEvent).data);
 		// An editor with nothing left to save takes pages changed elsewhere (a restore, an import, another window).
-		if (editing.value && deck.value && (deckRev.busy || !next.rev || next.rev === deckRev.value)) return;
+		if (editing.value && deck.value && (practicing || deckRev.busy || !next.rev || next.rev === deckRev.value)) return;
 		deckRev.value = next.rev ?? null;
 		deck.value = next;
 	});
+	// The first message holds every reading this screen may see: older ones that are not in it are gone.
+	let fresh = true;
 	source.addEventListener("state", (e) => {
-		const next = { ...real };
+		const next = fresh ? {} : { ...real };
+		fresh = false;
 		for (const [key, value] of Object.entries(JSON.parse((e as MessageEvent).data))) {
 			if (value === null) delete next[key];
 			else next[key] = value;
@@ -688,7 +865,12 @@ export function connect(sounds = false) {
 		for (const [key, g] of guesses) if (!same(at(real, g.path), g.was)) guesses.delete(key);
 		show();
 	});
-	source.addEventListener("notify", (e) => (banner.value = JSON.parse((e as MessageEvent).data)));
+	source.addEventListener("notify", (e) => {
+		const next: Notif = JSON.parse((e as MessageEvent).data);
+		// A request that waits for an answer keeps the screen, here or in its sheet. What comes meanwhile is shown after it.
+		if (answering()) queued.push({ ...next, time: Date.now() / 1000 });
+		else banner.value = next;
+	});
 	source.addEventListener("client", (e) => {
 		if (editing.value) return;
 		obey(JSON.parse((e as MessageEvent).data));
@@ -701,33 +883,89 @@ export function connect(sounds = false) {
 		clearTimeout(reload);
 		reload = window.setTimeout(() => void loadPlugins(), 250);
 	});
-	if (!editing.value) tellScreen();
+	hangUp = () => {
+		clearTimeout(reload);
+		source.close();
+	};
+	reopen = () => {
+		hangUp();
+		listen(sounds);
+	};
+}
+
+// An open editor keeps every reading of the PC going, so one left in the background lets go of them.
+function restWhileHidden() {
+	let timer = 0,
+		resting = false;
+	document.addEventListener("visibilitychange", () => {
+		clearTimeout(timer);
+		if (document.hidden)
+			timer = window.setTimeout(() => {
+				resting = true;
+				lastHeard = 0;
+				hangUp();
+			}, 60_000);
+		else if (resting) {
+			resting = false;
+			reopen();
+		}
+	});
 }
 
 // The PC drops a screen it has not heard from in 10 minutes, so an unchanged screen still says it every 4.
 function tellScreen() {
-	const hidden = signal(document.visibilityState !== "visible");
-	document.addEventListener("visibilitychange", () => (hidden.value = document.visibilityState !== "visible"));
+	const hidden = signal(false),
+		unseen = signal(false);
+	const look = () => {
+		hidden.value = document.visibilityState !== "visible";
+		unseen.value = false;
+		if (!hidden.value) return;
+		// Some displays call a page hidden while they show it. Only a page that draws no frame is out of sight.
+		let drawn = false;
+		requestAnimationFrame(() => (drawn = true));
+		setTimeout(() => (unseen.value = document.hidden && !drawn), 5000);
+	};
+	look();
+	document.addEventListener("visibilitychange", look);
 	let timer = 0,
 		body = "",
-		sent = "";
-	const tell = () => {
-		sent = body;
-		void fetch("/api/screen", { method: "POST", headers: { "Content-Type": "application/json" }, body }).then(
-			(r) => void (r.ok || (sent = "")),
-			() => void (sent = "")
+		sent = "",
+		busy = false,
+		resting = false;
+	// One report at a time: "hidden" arriving after "shown" would leave a page in view with old values.
+	const tell = async () => {
+		if (busy || body === sent || !online.value) return;
+		busy = true;
+		const report = (sent = body),
+			away = unseen.value;
+		const ok = await fetch("/api/screen", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: report,
+			signal: AbortSignal.timeout(10_000),
+		}).then(
+			(r) => r.ok,
+			() => false
 		);
+		busy = false;
+		if (ok) resting = away;
+		else sent = "";
+		if (body !== report) void tell();
+		else if (!ok && resting && !away) timer = window.setTimeout(tell, 3000);
 	};
 	effect(() => {
-		if (!online.value) return void (sent = "");
+		if (!online.value) return void ((sent = ""), (resting = false));
 		const pages = shownPages.value,
 			page = pages[Math.min(pageIndex.value, pages.length - 1)];
 		if (!page) return;
-		body = JSON.stringify({ page: page.id, profile: effectiveProfile.value, asleep: asleep.value, hidden: hidden.value });
+		body = JSON.stringify({ page: page.id, profile: effectiveProfile.value, asleep: asleep.value, hidden: hidden.value, unseen: unseen.value, tab: TAB, size: self === top ? [...viewport.value, devicePixelRatio] : undefined });
 		clearTimeout(timer);
-		timer = window.setTimeout(() => body !== sent && tell(), 300);
+		timer = window.setTimeout(tell, resting && !unseen.value ? 0 : 300);
 	});
-	setInterval(() => body && online.value && tell(), 240_000);
+	setInterval(() => {
+		sent = "";
+		void tell();
+	}, 240_000);
 }
 
 const LIGHT_TINTS: Record<string, string> = {
@@ -743,7 +981,8 @@ const LIGHT_TINTS: Record<string, string> = {
 	"#2a2a2d": "oklch(0.84 0.006 60)",
 };
 
-const ON_FILLS = new Set(["#6b1a22", "#6b3413", "#5c4a12", "#1c5133", "#145055", "#1c3f6e", "#2f2f7a", "#4c2470", "#6b1d4d"]);
+export const DEFAULT_ACCENT = "#86393f";
+const ON_FILLS = new Set([DEFAULT_ACCENT, "#6b1a22", "#6b3413", "#5c4a12", "#1c5133", "#145055", "#1c3f6e", "#2f2f7a", "#4c2470", "#6b1d4d"]);
 
 export function paint(bg: string) {
 	if (!light.value) return flat(bg);
@@ -758,6 +997,7 @@ export function paint(bg: string) {
 
 export function ink(picked?: string, fill = false) {
 	if (!picked || !plainColor(picked)) return {};
+	if (picked === "transparent") return { background: picked };
 	const bg = paint(picked);
 	const tone = (dark: number, light: number, c = 0.01) =>
 		RELATIVE ? `oklch(from ${bg} clamp(${dark}, calc((0.56 - l) * 999), ${light}) ${c} h)` : shift(flat(bg), (l) => [l < 0.56 ? light : dark, c]);
@@ -770,12 +1010,22 @@ export function ink(picked?: string, fill = false) {
 	};
 }
 
+// The sides photos.py makes copies for.
+const SIDES = [320, 640, 960, 1280, 1600, 1920, 2560];
+// A background covers the screen either way up: its address stays the same when the screen turns, or it would blink.
+const SCREEN = Math.max(screen.width, screen.height, innerWidth, innerHeight) * devicePixelRatio;
+
 // Only a name the server gave out becomes a URL: a deck mirrored from elsewhere can hold any text there.
-export const photoUrl = (name: unknown) => (typeof name === "string" && /^([0-9a-f]{24}|[0-9a-f]{32})\.(webp|jpg|png|gif)$/.test(name) ? `/photos/${name}` : undefined);
+// Given the box it fills, in real pixels, the PC sends a copy that still covers it. A copy loses the HDR layer, so an HDR screen gets the photo itself.
+export function photoUrl(name: unknown, width = 0, height = width) {
+	if (typeof name !== "string" || !/^([0-9a-f]{24}|[0-9a-f]{32})\.(webp|jpg|png|gif)$/.test(name)) return undefined;
+	const [w, h] = [width, height].map((side) => SIDES.find((s) => s >= side));
+	return `/photos/${name}${width && w && h && !matchMedia("(dynamic-range: high)").matches ? `?w=${w}&h=${h}` : ""}`;
+}
 
 // The veil is exactly the dim the owner picked, so 0% shows the photo as is. The text shadow keeps light text readable.
 export function onPhoto(name: unknown, dim: number) {
-	const url = photoUrl(name);
+	const url = photoUrl(name, SCREEN);
 	if (!url) return {};
 	const veil = `rgb(0 0 0 / ${Math.min(0.8, Math.max(0, dim)).toFixed(2)})`;
 	return {
@@ -799,7 +1049,7 @@ export const textInk = (color?: string) =>
 	color && plainColor(color) ? { "--text": color, "--text-2": RELATIVE ? `color-mix(in srgb, ${color} 72%, transparent)` : color, color } : {};
 
 export function backdrop(theme?: Theme) {
-	const url = photoUrl(theme?.image);
+	const url = photoUrl(theme?.image, SCREEN);
 	return url ? { "--photo": `url("${url}")`, "--photo-dim": theme!.dim ?? 0.3 } : undefined;
 }
 
@@ -821,6 +1071,7 @@ function lum(css: string) {
 // so a white label chosen at night does not vanish when the theme turns light.
 export function legible(color: string | undefined, surface?: string) {
 	if (!color) return undefined;
+	if (surface === "transparent") return color;
 	const root = getComputedStyle(document.documentElement);
 	const bg = surface ? paint(surface).replace(/var\((--[\w-]+)\)/g, (_, name) => root.getPropertyValue(name)) : light.value ? "#ebe8e4" : "#171718";
 	const text = lum(color),
@@ -849,15 +1100,18 @@ applyAccent();
 function oldAccent() {
 	if (RELATIVE) return;
 	const root = document.documentElement,
-		raw = root.style.getPropertyValue("--accent-raw") || "#6b1a22",
+		raw = root.style.getPropertyValue("--accent-raw") || DEFAULT_ACCENT,
 		on = root.hasAttribute("data-light");
-	const accent = (l: number, c: number): [number, number] => (on ? [Math.min(0.54, Math.max(0.46, l)), Math.min(c + 0.04, 0.17)] : [Math.min(0.42, Math.max(0.3, l)), Math.min(c, 0.14)]);
+	const vivid = root.hasAttribute("data-vivid");
+	if (vivid) root.style.setProperty("--on-accent", shift(flat(raw), (l) => [l < 0.66 ? 1 : 0.18, 0]));
+	else root.style.removeProperty("--on-accent");
+	const accent = (l: number, c: number): [number, number] => (vivid ? [l, c] : on ? [Math.min(0.54, Math.max(0.46, l)), Math.min(c + 0.04, 0.17)] : [Math.min(0.42, Math.max(0.3, l)), Math.min(c, 0.14)]);
 	root.style.setProperty("--accent", shift(flat(raw), accent));
 	root.style.setProperty(
 		"--accent-hi",
 		shift(flat(raw), (l, c) => {
 			const [al, ac] = accent(l, c);
-			return on ? [al - 0.07, ac + 0.02] : [al + 0.33, ac + 0.03];
+			return vivid ? [on ? Math.min(l, 0.48) : Math.max(l, 0.75), c] : on ? [al - 0.07, ac + 0.02] : [al + 0.33, ac + 0.03];
 		})
 	);
 	if (on) root.style.setProperty("--tint", shift(flat(raw), (l, c) => [0.72, accent(l, c)[1] * 0.75]));
@@ -872,7 +1126,7 @@ effect(() => {
 	if (a?.accent) localStorage.setItem("dashhub.system_accent", a.accent);
 	else if (a) localStorage.removeItem("dashhub.system_accent");
 });
-export const accentOf = (theme?: { accent: string }) => (theme?.accent === "system" ? (systemAccent.value ?? "#6b1a22") : theme?.accent);
+export const accentOf = (theme?: { accent: string }) => (theme?.accent === "system" ? (systemAccent.value ?? DEFAULT_ACCENT) : theme?.accent);
 const prefersLight = matchMedia("(prefers-color-scheme: light)");
 const deviceLight = signal(prefersLight.matches);
 prefersLight.addEventListener("change", (e) => (deviceLight.value = e.matches));
@@ -880,22 +1134,33 @@ export const systemLight = computed(() => appearance.value?.light ?? deviceLight
 
 const minute = signal(0);
 setInterval(() => minute.value++, 20000);
-export const light = computed(() => (minute.value, lightAt(deck.value?.theme, new Date(), (state.value as any).weather?.sky, systemLight.value)));
+const SAFE = new URLSearchParams(location.search).has("safe");
+export const lookOverride = computed(() => asLook((state.value as any).flow_theme));
+export const shownLook = computed(() => (editing.value ? undefined : lookOverride.value) ?? asLook(deck.value?.theme.look));
+// ?safe drops the theme too: it is the way back from one that left the page unreadable.
+const wornLook = computed(() => (SAFE ? undefined : shownLook.value));
+/** The palette of the theme the screens wear at this moment. */
+export const day = computed(() => (minute.value, lightAt(deck.value?.theme, new Date(), (readings() as any).weather?.sky, systemLight.value)));
+/** Whether the screens look light, which the colours of the theme decide. */
+export const light = computed(() => paleAt(wornLook.value, day.value));
 // The editor wears the screens' light or dark mode. Left on the default, it keeps this computer's, so a light desktop does not open a dark editor.
+const deskDay = computed(() => (deck.value?.theme.mode ? day.value : systemLight.value));
 effect(() => {
-	if (editing.value) applyMode((deck.value?.theme.mode ? light.value : systemLight.value) ? "light" : "dark");
+	if (editing.value) applyMode(paleAt(wornLook.value, deskDay.value, true) ? "light" : "dark");
 	else if (deck.value) applyMode(light.value ? "light" : "dark");
 });
 
-export const lookOverride = computed(() => asLook((state.value as any).flow_theme));
 const lookStyle = document.head.appendChild(document.createElement("style"));
 const customStyle = document.head.appendChild(document.createElement("style"));
-const SAFE = new URLSearchParams(location.search).has("safe");
 effect(() => {
-	const look = editing.value ? asLook(deck.value?.theme.look) : (lookOverride.value ?? asLook(deck.value?.theme.look));
-	// ?safe drops the theme too: it is the way back from one that left the page unreadable.
-	const css = SAFE ? "" : lookSheet(look, editing.value);
+	const look = wornLook.value;
+	const root = document.documentElement;
+	root.toggleAttribute("data-badge-keys", look?.keys === "badge");
+	root.toggleAttribute("data-vivid", !!look?.vivid);
+	root.toggleAttribute("data-bare", look?.keys === "badge" && look.opacity === 0);
+	const css = lookSheet(look, day.value, editing.value ? deskDay.value : undefined);
 	if (lookStyle.textContent !== css) lookStyle.textContent = css;
+	oldAccent();
 });
 effect(() => {
 	const th = deck.value?.theme;

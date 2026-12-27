@@ -3,6 +3,7 @@ import datetime
 import json
 import importlib.util
 import os
+import ssl
 import sys
 import tempfile
 import time
@@ -11,6 +12,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 import aiohttp
+import certifi
 from aiohttp import web
 
 HERE = Path(__file__).resolve().parent
@@ -65,7 +67,7 @@ class FakeGoogle:
         assert host == gh.ASSISTANT and path == gh.ASSIST
         fields = gh.unpb(message)
         config = gh.unpb(fields[1][0])
-        dialog = gh.unpb(config[4][0])
+        dialog = gh.unpb(config[3][0])
         text = config[6][0].decode()
         self.said.append((text, dialog[2][0].decode(), bool(dialog.get(1)), token))
         status = self.next_status.pop(0) if self.next_status else "0"
@@ -141,8 +143,8 @@ def check_protobuf():
     fields = gh.unpb(gh.assist_request("turn on lamp", "en-US"))
     config = gh.unpb(fields[1][0])
     assert config[6] == [b"turn on lamp"] and gh.unpb(config[2][0]) == {1: [2], 2: [24000], 3: [100]}
-    assert gh.unpb(config[4][0]) == {2: [b"en-US"], 7: [1]} and gh.unpb(config[8][0]) == {1: [3]}
-    follow = gh.unpb(gh.unpb(gh.unpb(gh.assist_request("and now", "fr-FR", b"st"))[1][0])[4][0])
+    assert gh.unpb(config[3][0]) == {2: [b"en-US"], 7: [1]} and gh.unpb(config[4][0]) == {1: [b"default"], 3: [b"default"]} and gh.unpb(config[8][0]) == {1: [3]}
+    follow = gh.unpb(gh.unpb(gh.unpb(gh.assist_request("and now", "fr-FR", b"st"))[1][0])[3][0])
     assert follow == {1: [b"st"], 2: [b"fr-FR"]}
     framed = b"".join(b"\x00" + len(m).to_bytes(4, "big") + m for m in (b"ab", b"", b"cde"))
     assert gh.frames(framed) == [b"ab", b"", b"cde"]
@@ -275,7 +277,10 @@ async def main():
     await plugin.thermostat("t1", "step", -1)
     assert fake.sdm[-1][1] == {"command": "sdm.devices.commands.ThermostatTemperatureSetpoint.SetRange",
                                "params": {"heatCelsius": 18.0, "coolCelsius": 23.0}}
+    plugin._publish()
+    sent = host.state["googlehome_nest"]
     await plugin.thermostat_mode("t1", "ECO")
+    assert sent["t1"] != host.state["googlehome_nest"]["t1"], "a command must not change what was already published"
     assert fake.sdm[-1][1] == {"command": "sdm.devices.commands.ThermostatEco.SetMode", "params": {"mode": "MANUAL_ECO"}}
     await fails(plugin.thermostat("t1", "step", 1), "mode first")
     n = len(fake.sdm)
@@ -284,7 +289,7 @@ async def main():
     await fails(plugin.thermostat_mode("t1", "DRY"), "mode")
     await fails(plugin.thermostat("c1", "set", 20), "nest thermostat")
     fake.expired.add(plugin.oauth["access"])
-    plugin.nest_at = 0
+    plugin.nest_at = float("-inf")
     await plugin.poll()
     assert plugin.nest_problem is None and plugin.oauth["access"] not in fake.expired
 
@@ -346,20 +351,23 @@ async def main():
             if interfaces and "boom" in interfaces:
                 raise OSError("interface")
 
+        closed = False
+
         def close(self):
-            pass
+            self.closed = True
 
     class FakeBrowser:
         devices = {"uuid-hub": SimpleNamespace(friendly_name="Nest Hub", model_name="Nest Hub", host="100.64.0.9", cast_type="cast")}
 
         def __init__(self, listener, zc):
-            pass
+            self.zc, self._zc_browser = zc, SimpleNamespace(cancel=lambda: None)
+            self.host_browser = SimpleNamespace(stop=SimpleNamespace(set=lambda: None))
 
         def start_discovery(self):
-            pass
+            assert not self.zc.closed
 
         def stop_discovery(self):
-            pass
+            self.zc.close()
 
     real = zeroconf.Zeroconf, discovery.CastBrowser
     zeroconf.Zeroconf, discovery.CastBrowser = FakeZc, FakeBrowser
@@ -399,5 +407,12 @@ async def main():
     await runner.shutdown()
 
 
+def test_tls():
+    context = gh.tls()
+    assert gh.tls() is context and context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED
+    assert context.cert_store_stats()["x509"] == certifi.contents().count("BEGIN CERTIFICATE"), "every authority is there"
+
+
+test_tls()
 asyncio.run(main())
 print("googlehome: ok")

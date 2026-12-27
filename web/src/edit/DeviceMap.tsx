@@ -14,6 +14,8 @@ export type Device = {
 	ip?: string;
 	can: "view" | "control";
 	online: boolean | null;
+	/** Stopped by the owner. Missing for a Cast device of an older DashHub, which can't start or stop one alone. */
+	paused?: boolean;
 	pages?: "server" | "pc";
 	sources?: string[];
 	showing?: string;
@@ -136,7 +138,12 @@ function Sources({ device, pcs, edit }: SourcesProps) {
 	);
 }
 
-export function Screens({ go }: { go: (tab: ScreensTab) => void }) {
+export function reach(section: string, input?: string) {
+	document.getElementById(section)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+	if (input) document.getElementById(input)?.focus({ preventScroll: true });
+}
+
+export function Screens({ go, adder }: { go: (tab: ScreensTab) => void; adder?: boolean }) {
 	useEffect(() => {
 		loadSetup();
 		const id = setInterval(() => document.visibilityState === "visible" && loadSetup(), 4000);
@@ -183,25 +190,30 @@ export function Screens({ go }: { go: (tab: ScreensTab) => void }) {
 		);
 	const setRule = (key: string, pc: string, allow: boolean) =>
 		run(() => (server ? api("PUT", "/api/admin/hosting/rules", { device: key, pc, allow }) : api("POST", "/api/admin/link/manage", { op: "rule", device: key, pc, allow })));
+	// The answer waits for the device, a table that shows the choice doesn't.
+	const cast = (on: boolean, d?: Device, owner?: string | null) => {
+		const action = on ? "recast" : "uncast";
+		const sent = !d || server || owner === me ? api("POST", "/api/admin/cast", { ...(d ? { ip: d.ip } : {}), action }) : api("POST", "/api/admin/link/manage", { op: "cast", device: d.id, on });
+		void sent.catch((e: Error) => say(e.message)).then(loadSetup);
+		setTimeout(loadSetup, 300);
+	};
+	const casts = rows.filter(({ d, owner }) => d.kind === "cast" && (server ? owner === null : owner === me)).map(({ d }) => d);
 	const open = (d: Device) => {
 		openScreen.value = d.id;
 		go(d.kind === "android" ? "companions" : "devices");
 	};
 	const gear = (d: Device) =>
 		t(server ? "hosting.open_in_tab" : "settings.manage_name", { name: d.name, tab: t(d.kind === "android" ? "android.apps_title" : "settings.devices") });
-	const reach = (tab: ScreensTab, section: string, input: string) => {
-		go(tab);
-		setTimeout(() => {
-			document.getElementById(section)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-			document.getElementById(input)?.focus({ preventScroll: true });
-		}, 80);
+	const add = (section: string, input?: string) => {
+		go("devices");
+		setTimeout(() => reach(section, input), 80);
 	};
 
 	return (
 		<div class="screens">
 			{rows.length > 0 && (
 				<div class="screens-scroll">
-					<table class="screens-table">
+					<table class={`screens-table${linked ? "" : " compact"}`}>
 						<thead>
 							<tr>
 								<th scope="col">{t("access.col_screen")}</th>
@@ -227,7 +239,9 @@ export function Screens({ go }: { go: (tab: ScreensTab) => void }) {
 								const mayCan = rightful && (local || (owner === null && !!grants.manage_devices));
 								const mayRule = server ? owner === null : owner === me || (owner === null && !!grants.manage_devices);
 								const pilot = pilotOf(ov, d.id);
-								const state = d.online === true ? t("hosting.device_on") : d.online === false ? t("hosting.device_off") : null;
+								const mayCast = d.kind === "cast" && d.paused !== undefined && (local || (owner === null && !!grants.manage_devices));
+								const casting = d.paused ? t("access.cast_start_on", { name: d.name }) : t("access.cast_stop_on", { name: d.name });
+								const state = d.paused ? t("setup.cast_phase_idle") : d.online === true ? t("hosting.device_on") : d.online === false ? t("hosting.device_off") : null;
 								return (
 									<tr
 										key={key}
@@ -350,9 +364,16 @@ export function Screens({ go }: { go: (tab: ScreensTab) => void }) {
 											</td>
 										)}
 										<td class="screens-gear">
+											{mayCast && (
+												<button type="button" class={linked ? "mini" : "btn"} aria-label={casting} title={casting} onClick={() => cast(!!d.paused, d, owner)}>
+													<Icon name={d.paused ? "play" : "stop"} size={16} />
+													{!linked && (d.paused ? t("access.cast_start") : t("access.cast_stop"))}
+												</button>
+											)}
 											{openable && (
-												<button type="button" class="mini" aria-label={gear(d)} title={gear(d)} onClick={() => open(d)}>
+												<button type="button" class={linked ? "mini" : "btn"} aria-label={gear(d)} title={gear(d)} onClick={() => open(d)}>
 													<Icon name="settings" size={16} />
+													{!linked && t("editor.settings")}
 												</button>
 											)}
 										</td>
@@ -363,27 +384,41 @@ export function Screens({ go }: { go: (tab: ScreensTab) => void }) {
 					</table>
 				</div>
 			)}
+			{casts.length > 1 && (
+				<div class="row">
+					<button type="button" class="btn" disabled={casts.every((d) => !d.paused)} onClick={() => cast(true)}>
+						<Icon name="play" size={16} />
+						{t("access.cast_start_all")}
+					</button>
+					<button type="button" class="btn" disabled={casts.every((d) => d.paused)} onClick={() => cast(false)}>
+						<Icon name="stop" size={16} />
+						{t("access.cast_stop_all")}
+					</button>
+				</div>
+			)}
 			{!rows.length && <p class="hint">{t("access.no_screen")}</p>}
-			<div class="row">
-				<Menu
-					label={t("access.add_screen")}
-					icon="plus"
-					text={t("access.add_screen")}
-					class="primary"
-					items={[
-						{ icon: "broadcast", label: t("access.add_cast"), run: () => reach("devices", "set-screens", "cast-ip") },
-						{ icon: "globe", label: t("access.add_browser"), run: () => reach("devices", "set-browsers", "access-ip") },
-						{
-							icon: "smartphone",
-							label: t("access.add_android"),
-							run: () => {
-								openScreen.value = "pair";
-								go("companions");
+			{adder && (
+				<div class="row">
+					<Menu
+						label={t("access.add_screen")}
+						icon="plus"
+						text={t("access.add_screen")}
+						class="primary"
+						items={[
+							{ icon: "broadcast", label: t("access.add_cast"), run: () => add("set-screens", "cast-search") },
+							{ icon: "globe", label: t("access.add_browser"), run: () => add("set-connect") },
+							{
+								icon: "smartphone",
+								label: t("access.add_android"),
+								run: () => {
+									openScreen.value = "pair";
+									go("companions");
+								},
 							},
-						},
-					]}
-				/>
-			</div>
+						]}
+					/>
+				</div>
+			)}
 		</div>
 	);
 }

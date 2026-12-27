@@ -13,22 +13,28 @@ from urllib.parse import urlencode, urlsplit
 
 from aiohttp import web
 
-from . import deck, devices, display_failover, i18n, overlay, photos, power, screens
+from . import deck, devices, display_failover, feedback, i18n, overlay, photos, power, screens
 from .android import AndroidBridge
+from .legacy import OldTablets
 from .automations import Automations
+from .beacon import Beacon
 from .cast import shown
+from .bluetooth import Bluetooth
 from .companion import Companions
 from .host import PIN_ANSWERS, Host, plain
+from .hotspot import Hotspot
 from .market import app_version
 from .streamdeck import StreamDecks
 from .updates import ServerUpdates, Updates
 from .usage import EDITORS
 from .paths import DATA, ICONS, PLUGINS, WEB, free_port, load_settings, offered, raw_settings, save_settings, server_ports
+from .phones import Phones
 from .routes import TABLES
 from .routes.base import LOCAL, RESTART, EXT_TYPES, NO_CACHE, CLOCK_SYNC_INTERVAL, access, display_peer, follow_names, guard, lens, screen_of, _host, _widget, _sse, _announce
 from .routes.companion import publish_phones
+from .routes.editor import sharpen_icons
 from .routes.extensions import _extension_updates
-from .routes.preferences import _keepers, follow_addresses
+from .routes.preferences import _keepers, follow_addresses, set_casting
 
 routes = web.RouteTableDef()
 BIND = os.environ.get("DASHHUB_BIND", "0.0.0.0")
@@ -78,13 +84,45 @@ routes.get("/sw.js")(_shell_file("sw.js"))
 routes.get("/offline.html")(_shell_file("offline.html"))
 
 
+class ScreenQueue(asyncio.Queue):
+    """What a screen has yet to receive. Readings that wait join in one message, so a screen that stopped reading
+    (asleep, out of Wi-Fi) holds the last ones and not every one since."""
+
+    hearing = None
+
+    def listen(self, audio):
+        """The sound comes with everything else: a browser opens six connections to an address in all its windows, and a stream
+        of its own per page left none for the rest."""
+        if self.hearing:
+            self.hearing.cancel()
+        self.hearing = asyncio.create_task(self._hear(audio)) if audio else None
+
+    async def _hear(self, audio):
+        async with audio.listen() as frames:
+            while (frame := await frames.get()) is not None:
+                self.put_nowait(("audio", frame))
+
+    def _put(self, item):
+        if item[0] == "audio":
+            # In the place of the one that waits: always last, it would keep the readings around it from joining.
+            for i, waiting in enumerate(self._queue):
+                if waiting[0] == "audio":
+                    self._queue[i] = item
+                    return
+        if item[0] == "state" and self._queue and self._queue[-1][0] == "state":
+            self._queue[-1] = ("state", {**self._queue[-1][1], **item[1]})
+        else:
+            super()._put(item)
+
+
 @routes.get("/api/events")
 async def events(req):
     host, settings, viewers = _host(req), req.app["settings"], req.app["viewers"]
     resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", **NO_CACHE})
     await resp.prepare(req)
-    queue = asyncio.Queue()
-    queue.ip = req.remote
+    queue = ScreenQueue()
+    queue.ip, queue.tab, queue.hidden = req.remote, req.query.get("tab"), False
+    queue.token = req.cookies.get(devices.screen_cookie(settings))
     queue.editing = urlsplit(req.headers.get("Referer", "")).path.startswith(EDITORS)
     device = devices.for_ip(req.app, req.remote)
     mirror, hub = host.mirror, getattr(host, "hub", None)
@@ -104,8 +142,23 @@ async def events(req):
         machine = hub.shown[source]["machine"] if source else None
         return hub.shown[source]["deck"] if source else host.deck if mine else host.deck_for(device)
 
+    def screen_name():
+        """What this screen is called in the layouts of the pages it shows, which another machine may keep."""
+        name = devices.layout_name(req.app, req.remote)
+        if source:
+            return f"server/{name}"
+        return f"{mirror.client.config.get('id')}/{name}" if wants_server or (mirror and mirror.serves(device)) else name
+
     def state_now(see, commands):
         return hub.page_readings(source, see == "view" or not commands) if source else host.visible(host.state, see, commands)
+
+    def own_timing(data):
+        """The lyrics timing of the other screens goes no further than the editor: it holds their names."""
+        lead = data.get("media_lead")
+        if req["role"] == "admin" or not lead or not lead.get("screens"):
+            return data
+        names = {screen_name(), screen_name().rpartition("/")[2]}
+        return {**data, "media_lead": {**lead, "screens": {k: v for k, v in lead["screens"].items() if k in names}}}
 
     def rev_now():
         return deck.revision(mirror.server_deck if wants_server else host.deck)
@@ -114,6 +167,9 @@ async def events(req):
     viewers[req.remote] = viewers.get(req.remote, 0) + 1
     req.app["shown"][req.remote] = shown(req.query)
     host.kick()
+    if host.usage.scans:
+        # The author of an extension only reloads the page after changing its widget.js.
+        host.usage.changed()
     try:
         await resp.write(_sse("time", time.time()))
         loop = asyncio.get_running_loop()
@@ -123,7 +179,7 @@ async def events(req):
         first = deck_now()
         now = state_now(req["see"], req["commands"])
         sent = set(now)
-        await resp.write((_sse("deck", _screen_deck(first, req["role"], req, rev_now(), machine)) if first is not None else b"") + _sse("state", now))
+        await resp.write((_sse("deck", _screen_deck(first, req["role"], req, rev_now(), machine, screen_name())) if first is not None else b"") + _sse("state", own_timing(now)))
         held = None
         while True:
             delay = next_sync - loop.time()
@@ -143,6 +199,8 @@ async def events(req):
                 if held[0] != "state":
                     break
                 data, held = {**data, **held[1]}, None
+            if event == "time" and "known" in req.app:
+                req.app["known"].refresh(queue.token)
             see, commands = lens(settings, req.remote)
             if event is None or see == "none" or not _session_alive(req):
                 break
@@ -152,7 +210,7 @@ async def events(req):
                     continue
                 if source != was:
                     now = state_now(see, commands)
-                    await resp.write(_sse("state", {**dict.fromkeys(sent - now.keys()), **now}))
+                    await resp.write(_sse("state", {**dict.fromkeys(sent - now.keys()), **own_timing(now)}))
                     sent = set(now)
             elif event == "shown":
                 if data[0] != source:
@@ -162,14 +220,16 @@ async def events(req):
                 if source:
                     continue
                 data = host.visible(data, see, commands)
-            visible = (_screen_deck(data, see, req, rev_now(), machine) if event == "deck" else host.notice(data, commands) if event == "notify" else data)
+            visible = (_screen_deck(data, see, req, rev_now(), machine, screen_name()) if event == "deck" else host.notice(data, commands) if event == "notify" else data)
             if event == "state":
+                visible = own_timing(visible)
                 sent |= visible.keys()
             if visible or event != "state":
                 await resp.write(_sse(event, visible))
     except (ConnectionResetError, asyncio.CancelledError):
         pass
     finally:
+        queue.listen(None)
         host.clients.discard(queue)
         _viewers_changed(req.app)
         viewers[req.remote] -= 1
@@ -204,52 +264,40 @@ def _machines(req):
     return {"me": host.me, "auto": host.auto_of(devices.for_ip(req.app, req.remote)), "bound": sorted(host.bound())}
 
 
-def _screen_deck(cfg, role, req, rev=None, machine=None):
+def _screen_deck(cfg, role, req, rev=None, machine=None, name=None):
     """A screen only needs the result of an API request: its headers and body may hold a key, so only the PC sees them."""
     machine = machine or _machines(req)
     if role == "admin":
-        return {**cfg, **({"machine": machine} if machine else {}), "rev": rev}
-    out = dict(cfg, **({"machine": machine} if machine else {}))
+        return {**cfg, **({"machine": machine} if machine else {}), "layout_key": name, "rev": rev}
+    out = dict(cfg, **({"machine": machine} if machine else {}), layout_key=name)
     if cfg.get("apis"):
         out["apis"] = [{k: src[k] for k in ("id", "name", "every", "open", "enabled") if k in src} for src in cfg["apis"]]
     from .profiles import activity_share
 
     shared = _activity_shared(req)
-    out["pages"] = [{**page, "widgets": [activity_share(w, shared=shared) for w in page["widgets"]]} for page in cfg.get("pages", [])]
+    out["pages"] = [{**deck.only_layouts(page, lambda key: key.rpartition("@")[0] == name), "widgets": [activity_share(w, shared=shared) for w in page["widgets"]]} for page in cfg.get("pages", [])]
     screen = screen_of(req.app["settings"], req.remote) or {}
-    out["screen"] = {k: screen[k] for k in ("side", "size", "show", "saver") if screen.get(k)}
+    out["screen"] = {k: screen[k] for k in ("side", "size", "bar", "show", "saver") if screen.get(k)}
     return out
 
 
-@routes.get("/api/audio")
+@routes.post("/api/audio")
 async def audio_events(req):
-    if "text/event-stream" not in req.headers.get("Accept", "") or req.headers.get("Sec-Fetch-Site") == "cross-site":
-        raise web.HTTPNotAcceptable()
-    host = _host(req)
-    resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-store"})
-    await resp.prepare(req)
-    try:
-        async with host.audio.listen() as frames:
-            while access(req.app["settings"], req.remote) != "none" and _session_alive(req):
-                try:
-                    async with asyncio.timeout(2):
-                        frame = await frames.get()
-                except asyncio.TimeoutError:
-                    await resp.write(b": audio\n\n")
-                    continue
-                if frame is None:
-                    break
-                await resp.write(_sse("audio", frame))
-    except (ConnectionResetError, asyncio.CancelledError):
-        pass
-    return resp
+    """A page that shows lyrics asks for the sound measures, and says when it no longer needs them."""
+    body = await req.json()
+    if not isinstance(body, dict):
+        raise web.HTTPBadRequest()
+    for queue in _host(req).clients:
+        if body.get("tab") and getattr(queue, "tab", None) == body["tab"] and queue.ip == req.remote:
+            queue.listen(_host(req).audio if body.get("on") is True else None)
+    return web.json_response({"ok": True})
 
 
 @routes.post("/api/feeds/open")
 async def feeds_open(req):
     feeds = _host(req).plugins.get("api")
     body = await req.json()
-    if feeds and isinstance(body, dict):
+    if feeds and _host(req).enabled(feeds) and isinstance(body, dict):
         feeds.opened_page(str(body.get("page", "")))
     return web.json_response({"ok": True})
 
@@ -386,13 +434,16 @@ async def screen_report(req):
     cid = _source(req)
     cfg = ((host.hub.shown.get(cid) or {}).get("deck") if cid else host.deck_for(device)) or {}
     try:
-        entry = screens.clean(await req.json(), cfg)
+        body = await req.json()
+        entry = screens.clean(body, cfg)
     except ValueError:
         raise web.HTTPBadRequest() from None
     from .routes.device_names import known_names
 
     name = known_names(req.app, [req.remote]).get(req.remote) if device else "this_pc"
     screens.report(host, req.app["screens_seen"], device or "pc", name or device, entry)
+    req.app["sizes"].learn(devices.layout_name(req.app, req.remote), body.get("size"))
+    host.page_hidden(body.get("tab"), req.remote, body.get("unseen") is True)
     return web.json_response({"ok": True})
 
 
@@ -491,7 +542,8 @@ async def extension_file(req):
     host = _host(req)
     pid, name = req.match_info["pid"], os.path.basename(req.match_info["file"])
     plugin = host.plugins.get(pid)
-    shown = plugin and (host.enabled(plugin) or (host.mirror and host.mirror.shows(plugin)))
+    # DashHub's own code can be read while its extension is off: the catalogue draws a page before anything is turned on.
+    shown = plugin and (host.enabled(plugin) or (host.mirror and host.mirror.shows(plugin)) or (plugin.folder and plugin.folder.parent == PLUGINS))
     offer = None if shown else host.relayed().get(pid)
     folder = (PLUGINS / "_shared" if pid == "_shared" else plugin.folder if shown
               else host.relay_folder(pid, offer) if offer is not None else host.hub.page_folder(pid) if getattr(host, "hub", None) else None)
@@ -601,9 +653,9 @@ async def setup_page(_):
 def _listen_stdin(state):
     def handle(command):
         app = state["app"]
-        if command in ("recast", "uncast"):
-            for keeper in app["casts"].values():
-                asyncio.get_running_loop().run_in_executor(None, getattr(keeper, command))
+        order, _, ip = command.partition(" ")
+        if order in ("recast", "uncast"):
+            set_casting(app, order == "recast", ip or None)
         elif command.startswith("update "):
             app["updates"].receive(command[7:])
         elif command == "quit":
@@ -630,6 +682,7 @@ async def _close_streams(app):
     for queue in list(app["host"].clients):
         queue.put_nowait((None, None))
     app["companion"].notify()
+    await app["old_tablets"].stop(over=True)
     if "link_hub" in app:
         await app["link_hub"].stop()
     await app["host"].audio.close()
@@ -663,6 +716,8 @@ async def _watch_address(app):
         publish_phones(app)
         screens.prune(app["host"], app["screens_seen"])
         await follow_addresses(app)
+        await app["beacon"].update(app["settings"], app["companion"].on_wifi())
+        await app["hotspot"].tend()
 
 
 async def _lifecycle(app):
@@ -683,11 +738,16 @@ async def _lifecycle(app):
     watcher = asyncio.create_task(_watch_address(app))
     names = asyncio.create_task(follow_names(app))
     checker = asyncio.create_task(_extension_updates(app))
+    replies = asyncio.create_task(feedback.watch(host, desktop=not server))
+    icons = asyncio.create_task(sharpen_icons(app))
     releases = asyncio.create_task(app["updates"].watch()) if server else None
     yield
     watcher.cancel()
     names.cancel()
     checker.cancel()
+    replies.cancel()
+    icons.cancel()
+    await app["beacon"].close()
     if releases:
         releases.cancel()
     await app["automations"].stop()
@@ -699,11 +759,13 @@ async def _lifecycle(app):
     for keeper in app["casts"].values():
         keeper.stop()
     await app["ocr_install"].close()
+    await app["assistant"].close()
     await app["host"].stop()
     power.finished()
 
 
 def make_app(settings, managed=False):
+    from .assistant import Assistant
     from .vision_packs import OCRInstall
     from .routes.device_names import DeviceNames
     from .routes.vision import PREVIEW_STATE, PreviewState
@@ -724,15 +786,25 @@ def make_app(settings, managed=False):
     app["managed"] = managed
     app["host"] = Host(settings)
     app["companion"] = Companions(app["host"].data / "companions.json")
-    settings["_companion_screen"] = app["companion"].screen_for
+    app["host"].phones = Phones(app["companion"])
+    app["bluetooth"] = Bluetooth(settings, app["companion"])
+    app["hotspot"] = Hotspot(settings)
+    settings["_companion_screen"] = lambda ip: app["companion"].screen_for(ip, settings["clients"])
+    app["old_tablets"] = OldTablets(settings, app["host"].data, access)
     app["host"].managed = managed
     app["ocr_install"] = OCRInstall(app["host"].data)
+    app["assistant"] = Assistant(app["host"])
     app[PREVIEW_STATE] = PreviewState()
 
     app["updates"] = ServerUpdates() if settings.get("_server") else Updates(managed, lambda version: app["host"].notify(
         "DashHub", i18n.t("core.dashhub_version_is_ready", version=version), i18n.t("core.restart_dashhub_to_install_it")))
     app["automations"] = app["host"].automations = Automations(app["host"])
     app["streamdeck"] = app["host"].streamdeck = StreamDecks(app["host"])
+    app["known"] = devices.Known(app["host"].data / "known_devices.json")
+    app["sizes"] = devices.Sizes(app["host"].data / "screen_sizes.json")
+    app["claims"] = {}
+    app["host"].known = app["known"]
+    app["beacon"] = Beacon()
     app["casts"] = _keepers(app)
     if settings.get("_server"):
         from .admin_auth import AdminAuth
@@ -772,6 +844,7 @@ def make_app(settings, managed=False):
 async def _run(state):
     settings = load_settings()
     i18n.set_language(settings["language"])
+    i18n.set_time_format(settings["time_format"])
     app = make_app(settings, state["managed"])
     app["loop"] = asyncio.get_running_loop()
     app["recast"] = state.get("hub_url") not in (None, settings["hub_url"])
@@ -796,8 +869,10 @@ async def _run(state):
         print(f"Port {settings['port']} is busy, switching to port {port}.", flush=True)
         save_settings({"port": port})
         return RESTART
-    app["android"].runner = runner
+    app["android"].runner = app["old_tablets"].runner = app["bluetooth"].runner = runner
     app["usb_wake"] = asyncio.create_task(app["android"].wake_usb(settings, app["companion"]))
+    if not settings.get("_server"):
+        app["direct"] = [asyncio.create_task(app["bluetooth"].keep()), asyncio.create_task(app["hotspot"].tend())]
     state["app"], state["loop"] = app, asyncio.get_running_loop()
     if settings.get("_server"):
         import signal
@@ -823,6 +898,9 @@ async def _run(state):
         await app["stop"].wait()
     finally:
         app["usb_wake"].cancel()
+        for task in app.get("direct", ()):
+            task.cancel()
+        await app["bluetooth"].stop()
         try:
             async with app["android"].lock:
                 await app["android"].stop(settings)
@@ -832,6 +910,10 @@ async def _run(state):
 
 
 def serve(managed=False):
+    # asyncio reserves 256 KB for each HTTPS connection it keeps open and each UDP socket, whose packets never pass 64 KB.
+    asyncio.sslproto.SSLProtocol.max_size = 65536
+    if sys.platform == "win32":
+        asyncio.proactor_events._ProactorDatagramTransport.max_size = 65536
     state = {"managed": managed}
     while True:
         try:

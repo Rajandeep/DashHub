@@ -1,8 +1,10 @@
 import { computed, signal } from "@preact/signals";
 import { locale, t } from "../core/i18n";
 import { allWidgets } from "../core/registry";
-import { api, ask, deck, deckRev, editingServer, machineFor, pageIndex, plugins, say, state, type Deck, type Page, type PluginInfo, type Widget } from "../core/store";
+import { api, ask, deck, deckRev, editingServer, machineFor, pageIndex, plugins, say, shownLook, state, type Deck, type Page, type PluginInfo, type Rail, type Widget } from "../core/store";
 import { moving, without } from "./drag";
+import { navOf } from "../core/profiles";
+import { copied as copiedLayouts, isPhone, laid, layoutKey, layoutOf, phoneLayout, type Layout } from "../deck/layout";
 import { FONT_FILE, FONTS, type Look } from "../core/theme";
 import type { Option } from "./ui";
 
@@ -116,6 +118,25 @@ async function send(force: boolean) {
 }
 export const saveNow = () => scheduleSave(0);
 
+export function tourUrl(tour?: string) {
+	const url = new URL(location.href);
+	url.hash = "";
+	if (tour) url.searchParams.set("tour", tour);
+	else url.searchParams.delete("tour");
+	return url.toString();
+}
+
+/** Waits for the changes on their way to be saved. False when they could not be. */
+export async function saved() {
+	while (saving.peek() === "saving") await new Promise((done) => setTimeout(done, 100));
+	return saving.peek() !== "error";
+}
+
+export async function openTour(tour: string) {
+	if (!(await saved())) return say(t("editor.not_saved"));
+	location.assign(tourUrl(tour));
+}
+
 // Undo: the decks before each change. Changes that follow one another closely (typing, a slider) count as one step.
 const STEPS = 50,
 	SAME_STEP = 500;
@@ -139,7 +160,8 @@ export function mutate(change: (draft: Deck) => void, apart = false) {
 	change(draft);
 	seatDials(draft);
 	if (moving.item) Object.assign(draft, without(draft, moving.item));
-	known = deck.value = draft;
+	known = draft;
+	deck.value = draft;
 	count();
 	scheduleSave();
 }
@@ -148,7 +170,8 @@ function step(from: Deck[], to: Deck[]) {
 	if (deck.value !== known) past.length = future.length = 0;
 	if (!deck.value || !from.length) return (count(), false);
 	to.push(deck.value);
-	known = deck.value = from.pop()!;
+	known = from.pop()!;
+	deck.value = known;
 	stamp = 0;
 	if (!findWidget(known, selected.value)) selected.value = null;
 	pageIndex.value = Math.min(pageIndex.value, known.pages.length - 1);
@@ -156,8 +179,97 @@ function step(from: Deck[], to: Deck[]) {
 	scheduleSave();
 	return true;
 }
+/** Makes an undo step of what the server changed by itself since `before`. With `same`, it joins the step before it. */
+export function adopt(before: Deck, same = false) {
+	const now = deck.value;
+	if (!now || now === before || now === known) return false;
+	if (before !== known) past.length = 0;
+	if (before !== known || !same) past.push(before);
+	if (past.length > STEPS) past.shift();
+	future.length = 0;
+	known = now;
+	stamp = 0;
+	pageIndex.value = Math.min(pageIndex.value, now.pages.length - 1);
+	if (!findWidget(now, selected.value)) selected.value = null;
+	count();
+	return true;
+}
+export function showAdded(before: Deck) {
+	const added = deck.value!.pages.findIndex((p) => onSurface(p) && !before.pages.some((x) => x.id === p.id));
+	if (added >= 0) pageIndex.value = added;
+}
 export const undo = () => step(past, future);
 export const redo = () => step(future, past);
+
+/** The screen the pages are shown and arranged for. None is every screen, on the page itself. */
+export type Canvas = { key: string; name: string; w: number; h: number; density: number; rail?: Rail };
+export const canvas = signal<Canvas | null>(null);
+export const canvasIsPhone = () => !!canvas.value && isPhone(canvas.value.w, canvas.value.h);
+/** The navigation bar of the chosen screen. */
+export function canvasNav() {
+	const { w = 0, h = 0, rail } = canvas.value ?? {};
+	return navOf({ screen: rail, theme: deck.value?.theme, look: shownLook.value, handheld: !!canvas.value && Math.min(w, h) <= 499 });
+}
+export const ownLayout = (page: Page) => (canvas.value && !page.target ? layoutKey(page.layouts, canvas.value.key, canvas.value.w, canvas.value.h) : undefined);
+
+/** A page as the chosen screen shows it. `left` holds the widgets its layout has no room for. */
+export function pageOn(page: Page): Page & { left?: Widget[] } {
+	const key = ownLayout(page);
+	const phone = canvasIsPhone() && !page.target;
+	if (!key && !phone) return page;
+	return laid<Widget, Page>(page, key ? page.layouts![key] : phoneLayout(page));
+}
+
+/** Arranges the page on show: for every screen, or for the chosen one alone, which then stops following the page. */
+export function arrangePage(change: (page: Page) => void) {
+	const page = currentPage(),
+		on = canvas.value;
+	if (!page) return;
+	if (!on || page.target) return mutate((d) => change(d.pages[pageIndex.value]));
+	const shown = structuredClone(pageOn(page));
+	change(shown);
+	mutate((d) => setLayout(d.pages[pageIndex.value], on.key, layoutOf(shown, canvasIsPhone())));
+}
+const setLayout = (page: Page, key: string, layout: Layout) => (page.layouts = { ...page.layouts, [key]: layout });
+
+export const placeWidget = (id: string, box: Partial<Box>) =>
+	arrangePage((page) => {
+		const w = page.widgets.find((x) => x.id === id);
+		if (w) Object.assign(w, box);
+	});
+
+/** Two widgets take each other's place and size. */
+export const swapWidgets = (one: string, other: string) =>
+	arrangePage((page) => {
+		const [a, b] = [one, other].map((id) => page.widgets.find((x) => x.id === id));
+		if (!a || !b) return;
+		const { x, y, w, h } = a;
+		Object.assign(a, { x: b.x, y: b.y, w: b.w, h: b.h });
+		Object.assign(b, { x, y, w, h });
+	});
+
+/** The screens some page keeps places for, a screen that is gone included. */
+export const arrangedScreens = (d: Deck) => new Set(d.pages.flatMap((p) => Object.keys(p.layouts ?? {}).flatMap((key) => (key.includes("@") ? [key.slice(0, key.lastIndexOf("@"))] : []))));
+
+/** Gives a screen the places another one has on every page. */
+export function takeLayouts(from: string, to: string, phone: Record<"p" | "l", boolean>) {
+	const next = (deck.value?.pages ?? []).map((p) => p.layouts && copiedLayouts(p.layouts, from, to, phone));
+	if (!next.some((layouts, i) => layouts !== deck.value!.pages[i].layouts)) return false;
+	mutate((d) => d.pages.forEach((p, i) => next[i] && (p.layouts = next[i])), true);
+	return true;
+}
+
+/** Gives the chosen screen the page's own places back. */
+export function syncLayout() {
+	const page = currentPage(),
+		key = canvas.value?.key;
+	if (!page || !key || !page.layouts?.[key]) return;
+	mutate((d) => {
+		const { [key]: _, ...others } = d.pages[pageIndex.value].layouts!;
+		d.pages[pageIndex.value].layouts = others;
+	}, true);
+	say(t("editor.layout_synced"), { label: t("editor.undo"), run: undo });
+}
 
 export const currentPage = () => deck.value?.pages[Math.min(pageIndex.value, (deck.value?.pages.length ?? 1) - 1)];
 
@@ -195,6 +307,7 @@ export function makeStack(id: string) {
 			1,
 			stack
 		);
+		for (const { at } of Object.values(d.pages[pageIndex.value].layouts ?? {})) if (at[id]) at[stack.id] = at[id];
 	}, true);
 	selected.value = stack.id;
 }
@@ -289,7 +402,11 @@ function drop(given: Record<string, any> & { type: string; w: number; h: number 
 	const page = currentPage();
 	if (!page) return;
 	const base = stamped(page, { ...given, ...keySized(page, given) });
-	if (at) {
+	const shown = pageOn(page);
+	// A screen with places of its own takes the widget where it was dropped, and the page finds it a free spot.
+	const there = at && shown !== page ? fitAround(shown, { x: at.x, y: at.y, w: Math.min(base.w, shown.cols * 2), h: base.h }, undefined, at.mid) : undefined;
+	if (there === null) return say(t("editor.that_spot_is_taken_or_goes"));
+	if (at && !there) {
 		const box = fitAround(page, seat(page, { x: at.x, y: at.y, w: base.w, h: base.h }), undefined, at.mid);
 		if (!box) return say(t("editor.that_spot_is_taken_or_goes"));
 		const widget = { ...renewed(structuredClone(base)), ...box } as Widget;
@@ -307,7 +424,11 @@ function drop(given: Record<string, any> & { type: string; w: number; h: number 
 			},
 		});
 	const widget = { ...renewed(structuredClone(base)), ...freeSpot(page, size[0], size[1])!, w: size[0], h: size[1] } as Widget;
-	mutate((d) => d.pages[pageIndex.value].widgets.push(widget));
+	mutate((d) => {
+		const p = d.pages[pageIndex.value];
+		p.widgets.push(widget);
+		if (there) setLayout(p, canvas.value!.key, layoutOf({ ...shown, widgets: [...shown.widgets, { ...widget, ...there }] }, canvasIsPhone()));
+	});
 	selected.value = widget.id;
 }
 
@@ -410,7 +531,7 @@ export function addPage(template?: Page, profile?: string) {
 		const name = template ? freeName(d, kind, (n) => (n === 1 ? template.name : `${template.name} (${n})`), 1) : freeName(d, kind, (n) => t("editor.page_n", { n }), count + 1);
 		d.pages.push(
 			template
-				? { ...template, id, name, widgets: template.widgets.map(renewed) }
+				? { ...template, id, name, widgets: template.widgets.map(renewed), layouts: undefined }
 				: keys
 					? { id, name, icon: "grid", cols: keys.cols, rows: gridRows(keys), widgets: [], target: "streamdeck" }
 					: { id, name, icon: "grid", cols: 8, rows: 5, widgets: [] }
@@ -429,7 +550,10 @@ export function duplicatePage(index: number) {
 	mutate((d) => {
 		const name = freeName(d, source.target, (n) => `${source.name} (${n})`, 2);
 		const id = uid();
-		d.pages.splice(index + 1, 0, { ...copy, id, name, widgets: copy.widgets.map(renewed) });
+		const widgets = copy.widgets.map(renewed);
+		const ids = new Map(copy.widgets.map((w, i) => [w.id, widgets[i].id]));
+		const layouts = Object.entries(copy.layouts ?? {}).map(([key, l]) => [key, { ...l, at: Object.fromEntries(Object.entries(l.at).map(([w, box]) => [ids.get(w) ?? w, box])) }]);
+		d.pages.splice(index + 1, 0, { ...copy, id, name, widgets, ...(layouts.length && { layouts: Object.fromEntries(layouts) }) });
 		for (const p of d.profiles ?? []) if (p.pages.includes(source.id)) p.pages.push(id);
 	});
 	pageIndex.value = index + 1;
@@ -468,6 +592,9 @@ export const extensionOf = (w: { type: string; control?: string; actions?: { do:
 	(w.type.includes(".") ? w.type : w.control || w.actions?.[0]?.do || w.type).split(".")[0];
 
 export const relayedOf = (p?: PluginInfo) => (p?.relayed ? p : undefined);
+/** The extensions as this PC runs them, whatever the server it shows does. */
+export const onThisPc = (list: PluginInfo[]) =>
+	list.map((p) => ({ ...p, enabled: p.here ?? p.enabled })).map((p) => (p.blocked ? { ...p, enabled: false, relayed: false } : editingServer && p.relayed ? { ...p, relayed: false } : p));
 export const relayedMachines = (pid: string) => relayedOf(plugins.value.find((p) => p.id === pid))?.machines ?? null;
 
 export const machineName = (m: string) =>

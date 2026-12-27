@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity() {
     private val scrolls = mutableListOf<ScrollView>()
     private var settingsAnchor: View? = null
     private val statusViews = mutableListOf<Pair<View, TextView>>()
+    private var rescan: View? = null
     private var suggestionDraft = ""
     private var suggestionSending = false
     private val feedbackWorker = Executors.newSingleThreadExecutor()
@@ -117,7 +118,7 @@ class MainActivity : AppCompatActivity() {
     private var resumed = false
     private var leaving = false
 
-    private enum class Link { CHECKING, LIVE, OFFLINE, REVOKED }
+    private enum class Link { CHECKING, LIVE, OFFLINE, REVOKED, UNLINKED }
     private enum class Page(@StringRes val title: Int, @StringRes val summary: Int, @DrawableRes val icon: Int) {
         SCREEN(R.string.display, R.string.screen_summary, R.drawable.ic_brightness),
         STANDBY(R.string.standby_title, R.string.standby_summary, R.drawable.ic_standby),
@@ -130,6 +131,16 @@ class MainActivity : AppCompatActivity() {
 
     private val scan = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) result.data?.getStringExtra("qr")?.let(::pairingLink)?.let(::confirmPairing)
+    }
+    private var pairAfter: PairingLink? = null
+    private val bluetooth = BluetoothAccess(this) { ready ->
+        val target = pairAfter
+        pairAfter = null
+        if (ready && target != null) pair(target)
+        else if (!ready && target != null) {
+            pairingError = R.string.pair_bluetooth_error
+            render()
+        }
     }
     private var toGrant = listOf<Permission>()
     private var openAfterGrants = false
@@ -196,6 +207,8 @@ class MainActivity : AppCompatActivity() {
         render()
         grantNext()
         startLive()
+        InputService.resume(this)
+        HardwareLink.hold(this, this)
         updates.check {
             if (!resumed) return@check
             paintUpdate()
@@ -208,6 +221,7 @@ class MainActivity : AppCompatActivity() {
         resumed = false
         leaving = false
         live++
+        HardwareLink.release(this, this)
         pendingSave?.run()
         handler.removeCallbacksAndMessages(null)
         super.onPause()
@@ -239,7 +253,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun remote(): Triple<CompanionSession, Long, Boolean>? =
         LiveUsbPanel.management?.let { Triple(it, LiveUsbPanel.ack, true) }
-            ?: store.session()?.let { Triple(it, store.ack(), false) }
+            ?: store.session()?.let { Triple(BluetoothTunnel.through(it), store.ack(), false) }
 
     private fun host(): String {
         val address = store.read().optString("address")
@@ -260,18 +274,31 @@ class MainActivity : AppCompatActivity() {
         val pending = (if (usb) LiveUsbPanel.actions else receipts).pending()
         poller.execute {
             val result = runCatching { CompanionClient.sync(session, state, settings, ack, pending, wait = 20) }
+            val lost = !usb && result.exceptionOrNull().let { it != null && it !is CompanionHttpError }
+            // The next round of this loop reads the saved address again.
+            if (lost) {
+                runOnUiThread { if (generation == live) showLink(Link.OFFLINE) }
+                BluetoothTunnel.connect(this, session)
+                if (!BluetoothTunnel.leads(session.origin)) PcFinder.find(this, session)?.let { store.move(session, it) }
+            }
+            // The PC allows an address and pairs an app separately: its pages can still open once the pairing is gone.
+            val ended = !usb && (result.exceptionOrNull() as? CompanionHttpError)?.status in setOf(401, 404, 410)
+            val opens = ended && parseHttp(session.origin)?.let { CompanionClient.ping(it) } in 200..299
             runOnUiThread {
                 if (generation != live || isDestroyed) return@runOnUiThread
                 val response = result.getOrNull()
                 if (response == null) {
                     val status = (result.exceptionOrNull() as? CompanionHttpError)?.status
                     // Over Wi-Fi a 403 is the PC refusing this address (a VPN, another network), not the pairing.
-                    if (status in setOf(401, 404, 410) || (status == 403 && usb)) return@runOnUiThread showLink(Link.REVOKED)
+                    if (status in setOf(401, 404, 410) || (status == 403 && usb))
+                        return@runOnUiThread showLink(if (opens) Link.UNLINKED else Link.REVOKED)
                     showLink(Link.OFFLINE)
                     handler.postDelayed({ poll(generation) }, 5_000)
                     return@runOnUiThread
                 }
+                if (!usb) store.learnBluetooth(response)
                 showLink(Link.LIVE)
+                paintStatus()
                 receive(session, response, ack, usb)
                 // A pending shortcut makes the PC answer at once: slow down instead of spinning.
                 handler.postDelayed({ poll(generation) }, if (response.has("action")) 3_000 else 250)
@@ -336,6 +363,7 @@ class MainActivity : AppCompatActivity() {
         scrolls.clear()
         settingsAnchor = null
         statusViews.clear()
+        rescan = null
         updateViews.clear()
         updateCard = null
         pageBack.isEnabled = page != null && !split
@@ -421,6 +449,9 @@ class MainActivity : AppCompatActivity() {
         addView(navRow(R.drawable.ic_apps, getString(R.string.apps_title), getString(R.string.apps_hint), null) { openApps() }.apply {
             background = pressable(color(M.attr.colorSurfaceContainer), 24)
         }, full(top = 12))
+        addView(navRow(R.drawable.ic_keyboard, getString(R.string.input_title), getString(R.string.input_hint), null) { openInput() }.apply {
+            background = pressable(color(M.attr.colorSurfaceContainer), 24)
+        }, full(top = 12))
         if (store.usageMode() == UsageMode.DEDICATED && store.suggestHome() && !isHomeApp()) addView(column().apply {
             background = rounded(color(M.attr.colorSurfaceContainer), 24)
             setPadding(dp(16), dp(16), dp(16), dp(12))
@@ -450,6 +481,10 @@ class MainActivity : AppCompatActivity() {
             rippleColor = ColorStateList.valueOf(card and 0x33FFFFFF)
             minHeight = dp(56)
         }, full(top = 20))
+        rescan = textButton(R.string.scan_qr, R.drawable.ic_scan) { openScanner() }.apply {
+            setTextColor(ink)
+            iconTint = ColorStateList.valueOf(ink)
+        }.also { addView(it, full(top = 8)) }
     }
 
     private fun statusLine(ink: Int) = LinearLayout(this).apply {
@@ -578,6 +613,7 @@ class MainActivity : AppCompatActivity() {
         if (showSettings) settingsList(this, null)
         else addView(textButton(R.string.settings_first) { showSettings = true; render() }, wrap(top = 12))
         addView(textButton(R.string.open_apps, R.drawable.ic_apps) { openApps() }, wrap(top = if (showSettings) 12 else 0))
+        addView(textButton(R.string.input_title, R.drawable.ic_keyboard) { openInput() }, wrap())
     }
 
     private fun paintStatus() {
@@ -586,9 +622,11 @@ class MainActivity : AppCompatActivity() {
         val message = when {
             usb -> getString(R.string.status_usb)
             !paired -> getString(R.string.status_address, host())
+            link == Link.LIVE && BluetoothTunnel.origin(store.session()) != null -> getString(R.string.status_bluetooth)
             link == Link.LIVE -> getString(R.string.status_live, host())
             link == Link.OFFLINE -> getString(R.string.status_offline, host())
             link == Link.REVOKED -> getString(R.string.status_revoked)
+            link == Link.UNLINKED -> getString(R.string.status_unlinked)
             else -> getString(R.string.status_checking, host())
         }
         val tone = when {
@@ -596,6 +634,7 @@ class MainActivity : AppCompatActivity() {
             paired && link != Link.CHECKING -> color(A.attr.colorError)
             else -> color(M.attr.colorOutline)
         }
+        rescan?.visibility = if (!usb && paired && link in setOf(Link.REVOKED, Link.UNLINKED)) View.VISIBLE else View.GONE
         statusViews.forEach { (dot, label) ->
             label.text = message
             dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tone) }
@@ -686,6 +725,9 @@ class MainActivity : AppCompatActivity() {
             setTextColor(color(A.attr.colorError))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }, full(top = 12))
+        if (pairingError == R.string.pair_bluetooth_error) column.addView(textButton(R.string.bluetooth_settings, R.drawable.ic_bluetooth) {
+            runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        }, full(top = 4))
         column.addView(filledButton(R.string.scan_qr, R.drawable.ic_scan) { openScanner() }.apply { isEnabled = !pairing }, full(top = 16))
         column.addView(textButton(R.string.enter_address, R.drawable.ic_link) { askAddress() }, full(top = 4))
         column.addView(textButton(R.string.usb_question) { usbHelp() }, full())
@@ -817,6 +859,11 @@ class MainActivity : AppCompatActivity() {
         actionRow(connection, R.string.scan_again, R.string.scan_again_hint) { openScanner() }
         actionRow(connection, R.string.enter_address, null) { askAddress() }
         actionRow(connection, R.string.usb_question, null) { usbHelp() }
+        if (store.session() != null && store.knowsBluetooth()) switchRow(connection, R.string.bluetooth_fallback, R.string.bluetooth_fallback_hint,
+            store.bluetoothOn()) { on ->
+            store.setBluetoothOn(on)
+            if (on) bluetooth.ask() else BluetoothTunnel.close()
+        }
         if (store.session() != null) actionRow(connection, R.string.forget_pairing, R.string.forget_help) { forget() }
     }
 
@@ -839,6 +886,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun openApps() {
         startActivity(Intent(this, AppDrawerActivity::class.java))
+    }
+
+    private fun openInput() {
+        startActivity(Intent(this, InputActivity::class.java))
     }
 
     private fun paintUpdate() {
@@ -1075,11 +1126,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun switchRow(rows: LinearLayout, @StringRes title: Int, @StringRes hint: Int, key: String, prefs: JSONObject,
-                          changed: ((Boolean) -> Unit)? = null) {
+                          changed: ((Boolean) -> Unit)? = null) = switchRow(rows, title, hint, prefs.optBoolean(key)) { on ->
+        save(key, on)
+        if (key == "pinScreen" && !on) unpin()
+        changed?.invoke(on)
+    }
+
+    private fun switchRow(rows: LinearLayout, @StringRes title: Int, @StringRes hint: Int, on: Boolean, changed: (Boolean) -> Unit) {
         val row = row(rows)
         row.addView(labels(title, getString(hint)).first, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(16) })
         val toggle = MaterialSwitch(this).apply {
-            isChecked = prefs.optBoolean(key)
+            isChecked = on
             isClickable = false
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -1088,9 +1145,7 @@ class MainActivity : AppCompatActivity() {
         row.background = ripple()
         row.setOnClickListener {
             toggle.toggle()
-            save(key, toggle.isChecked)
-            if (key == "pinScreen" && !toggle.isChecked) unpin()
-            changed?.invoke(toggle.isChecked)
+            changed(toggle.isChecked)
         }
         row.accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
@@ -1355,9 +1410,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmPairing(link: PairingLink) {
         MaterialAlertDialogBuilder(this).setTitle(R.string.pair_title)
-            .setMessage(getString(R.string.pair_host, Uri.parse(link.origin).authority ?: link.origin))
+            .setMessage(if (link.bluetooth != null) getString(R.string.pair_bluetooth) else getString(R.string.pair_host, Uri.parse(link.origin).authority ?: link.origin))
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.pair_now) { _, _ -> pair(link) }
+            .setPositiveButton(R.string.pair_now) { _, _ ->
+                if (link.bluetooth == null) pair(link)
+                else {
+                    pairAfter = link
+                    bluetooth.ask()
+                }
+            }
             .show()
     }
 
@@ -1368,22 +1429,23 @@ class MainActivity : AppCompatActivity() {
         render()
         val previous = store.session()?.takeIf { it.origin == target.origin }?.token
         worker.execute {
-            val result = runCatching { CompanionClient.pair(target, previous) }
+            val result = runCatching { if (target.bluetooth == null) CompanionClient.pair(target, previous) else BluetoothTunnel.pair(this, target, previous) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 pairing = false
                 val session = result.getOrNull()
                 if (session != null && store.pair(session)) {
-                    Log.i(COMPANION_LOG, "Wi-Fi pairing completed")
+                    Log.i(COMPANION_LOG, "Pairing completed")
+                    target.bluetooth?.let(store::saveBluetoothPc)
                     LiveUsbPanel.clear()
                     link = Link.CHECKING
                     render()
                     startLive()
                     snack(getString(R.string.paired_with, host()))
                 } else {
-                    val refused = (result.exceptionOrNull() as? CompanionHttpError)?.status in setOf(400, 401, 403, 404, 410)
-                    Log.i(COMPANION_LOG, if (refused) "Wi-Fi pairing expired or refused" else "Wi-Fi pairing unavailable")
-                    pairingError = if (refused) R.string.pair_code_error else R.string.pair_network_error
+                    val refused = result.exceptionOrNull() is TunnelRefused || (result.exceptionOrNull() as? CompanionHttpError)?.status in setOf(400, 401, 403, 404, 410)
+                    Log.i(COMPANION_LOG, if (refused) "Pairing expired or refused" else "Pairing unavailable")
+                    pairingError = if (refused) R.string.pair_code_error else if (target.bluetooth != null) R.string.pair_bluetooth_error else R.string.pair_network_error
                     render()
                 }
             }

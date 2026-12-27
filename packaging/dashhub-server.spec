@@ -2,6 +2,9 @@ import ast
 import base64
 import json
 import os
+import py_compile
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from PyInstaller.config import CONF
@@ -21,6 +24,32 @@ def tree(source, target):
             for f in source.rglob("*") if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc"]
 
 
+# The server compiled its extensions at every start, 0.4 s of processor. The hash of the source decides, so a file edited in place still counts.
+def compiled(files):
+    for source, target in files:
+        file = Path(source)
+        if file.suffix != ".py" or file.name.startswith("test_") or target.count("/") > 1:
+            continue
+        out = Path(CONF["workpath"]) / "compiled" / target / f"{file.stem}.{sys.implementation.cache_tag}.pyc"
+        py_compile.compile(source, str(out), dfile=f"{target}/{file.name}", doraise=True,
+                           invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)
+        yield str(out), f"{target}/__pycache__"
+
+
+def without_docstrings(path):
+    tree = ast.parse(Path(path).read_bytes())
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and ast.get_docstring(node, clean=False) is not None:
+            node.body = node.body[1:] or [ast.copy_location(ast.Pass(), node.body[0])]
+    return compile(tree, path, "exec", dont_inherit=True)
+
+
+# shortcut: only finds Python source, list a compiled submodule in `hidden` by hand.
+def is_module(name):
+    file = name.replace(".", "/")
+    return any(Path(root, f"{file}.py").is_file() or Path(root, file, "__init__.py").is_file() for root in (SERVER, *sys.path))
+
+
 def imports(files):
     found = set()
     for file in files:
@@ -29,6 +58,8 @@ def imports(files):
                 found.update(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
                 found.add(node.module)
+                # `from package import module` needs the module too: PyInstaller only gets the names listed here.
+                found.update(name for alias in node.names if is_module(name := f"{node.module}.{alias.name}"))
     return found
 
 
@@ -45,12 +76,15 @@ hidden = imports(sources) | {
 if sys.platform == "win32":
     hidden |= {"pythoncom", "pywintypes", "win32api", "win32con", "win32gui", "win32ui", "win32process", "win32pdh",
                "win32com", "win32com.client", "win32timezone", "comtypes", "comtypes.client", "pycaw", "pycaw.pycaw"}
+    # Compiled, and loaded by Bluetooth itself once it needs them.
+    from PyInstaller.utils.hooks import collect_submodules
+    hidden |= {"bleak.backends.winrt.scanner", "bleak.backends.winrt.client", *collect_submodules("winrt")}
 if sys.platform.startswith("linux"):
-    hidden |= {"dbus_fast", "dbus_fast.aio", "dbus_fast.service", "dbus_fast.message", "dbus_fast._private"}
+    hidden |= {"bleak.backends.bluezdbus.scanner", "bleak.backends.bluezdbus.client", "dbus_fast", "dbus_fast.aio", "dbus_fast.service", "dbus_fast.message", "dbus_fast._private"}
 hidden = {name for name in hidden if not name.startswith(("winsdk", "win32", "pythoncom", "pywintypes", "comtypes", "pycaw"))
           or sys.platform == "win32"}
 hidden = {name for name in hidden if not name.startswith("dbus_fast") or sys.platform.startswith("linux")}
-hidden = {name for name in hidden if name.split(".")[0] not in ("objc", "AppKit", "Foundation", "Quartz", "ApplicationServices", "GameController", "ScreenCaptureKit", "CoreMedia") or sys.platform == "darwin"}
+hidden = {name for name in hidden if name.split(".")[0] not in ("objc", "AppKit", "Foundation", "Quartz", "ApplicationServices", "GameController", "ScreenCaptureKit", "CoreMedia", "IOBluetooth", "PyObjCTools") or sys.platform == "darwin"}
 # The optional worker owns its native OCR stack even in a developer venv
 # where those packages happen to be installed.
 ocr_only = {"cv2", "numpy", "onnxruntime", "rapidocr_onnxruntime"}
@@ -58,7 +92,8 @@ hidden = sorted(name for name in hidden if name.split(".")[0] not in ocr_only)
 
 # A locally built native helper (plugins/media/native/*.dylib) is never shipped: the one below is built for this machine.
 datas = [d for folder in PLUGINS.iterdir() if folder.is_dir() and shipped(folder)
-         for d in tree(folder, f"plugins/{folder.name}") if not d[0].endswith(".dylib")] + tree(WEB, "web/dist")
+         for d in tree(folder, f"plugins/{folder.name}") if not d[0].endswith(".dylib")]
+datas += [*compiled(datas), *tree(WEB, "web/dist")]
 binaries = []
 if sys.platform == "darwin":
     # The opt-in MediaRemote Now Playing helper (plugins/media/mediaremote.py), compiled for this build's architecture.
@@ -72,15 +107,49 @@ if sys.platform.startswith("linux"):
     datas.append((str(ROOT / "packaging" / "linux" / "70-dashhub.rules"), "linux"))
 datas.append((str(SERVER / "dashhub" / "remix.json"), "dashhub"))
 datas.append((str(SERVER / "dashhub" / "themes.json"), "dashhub"))
+datas.append((str(SERVER / "dashhub" / "themes_retired.json"), "dashhub"))
+datas.append((str(SERVER / "dashhub" / "old-tablet.apk"), "dashhub"))
 if (SERVER / "dashhub" / "locales").exists():
     datas += tree(SERVER / "dashhub" / "locales", "dashhub/locales")
 # Time zone data for the calendar extension: dateutil's own copy everywhere, tzdata where the OS has none (Windows).
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_all, collect_data_files, copy_metadata
 datas += collect_data_files("dateutil.zoneinfo")
 if sys.platform == "win32":
     datas += collect_data_files("tzdata")
+# Dictation finds its engine through the metadata of the package that holds it.
+if is_module("transcribe_cpp_native"):
+    engine_datas, engine_binaries, engine_modules = collect_all("transcribe_cpp_native", include_py_files=False)
+    datas += [*engine_datas, *copy_metadata("transcribe_cpp"), *copy_metadata("transcribe_cpp_native")]
+    binaries += engine_binaries
+    hidden = sorted({*hidden, "transcribe_cpp", *engine_modules})
 
 release_conf = json.loads((ROOT / "desktop" / "src-tauri" / "tauri.conf.json").read_text("utf-8"))
+
+
+def version_info(description, file):
+    from PyInstaller.utils.win32 import versioninfo as vi
+
+    numbers = (*map(int, release_conf["version"].split("-")[0].split(".")), 0)
+    strings = {"CompanyName": "dashhub", "FileDescription": description, "ProductName": release_conf["productName"],
+               "FileVersion": release_conf["version"], "ProductVersion": release_conf["version"], "LegalCopyright": release_conf["bundle"]["copyright"],
+               "InternalName": Path(file).stem, "OriginalFilename": file}
+    return vi.VSVersionInfo(
+        ffi=vi.FixedFileInfo(filevers=numbers, prodvers=numbers),
+        kids=[vi.StringFileInfo([vi.StringTable("040904B0", [vi.StringStruct(k, v) for k, v in strings.items()])]),
+              vi.VarFileInfo([vi.VarStruct("Translation", [0x0409, 1200])])])
+
+
+# The engine of the Clips extension (native/clip). Linux records with GPU Screen Recorder instead.
+if sys.platform in ("win32", "darwin"):
+    clip = ROOT / "native" / "clip"
+    subprocess.run(["cargo", "build", "--release", "--locked"], cwd=clip, check=True)
+    name = "dashhub-clip.exe" if sys.platform == "win32" else "dashhub-clip"
+    engine = Path(shutil.copy2(clip / "target" / "release" / name, CONF["workpath"]))
+    if sys.platform == "win32":
+        from PyInstaller.utils.win32.versioninfo import write_version_info_to_executable
+        write_version_info_to_executable(str(engine), version_info("DashHub clip recorder", name))
+    binaries.append((str(engine), "plugins/clips/native"))
+
 trust_config = Path(CONF["workpath"]) / "vision-release.json"
 trust_config.parent.mkdir(parents=True, exist_ok=True)
 ocr_public_key = os.environ.get("DASHHUB_OCR_PUBLIC_KEY", "").strip()
@@ -99,6 +168,7 @@ a = Analysis(
     datas=datas,
     binaries=binaries,
     hiddenimports=hidden,
+    runtime_hooks=[str(ROOT / "packaging" / "pyi_rth_script.py")],
     excludes=["tkinter", *sorted(ocr_only)],
     noarchive=False,
 )
@@ -116,20 +186,10 @@ for entry, *_ in [*a.datas, *a.binaries, *a.pure]:
             or "opencv" in normalized or "onnxruntime" in normalized
             or "external-plugins/" in normalized or "dashhub-ocr" in normalized):
         raise SystemExit(f"Base server unexpectedly contains an OCR pack component: {entry}")
-version = None
-if sys.platform == "win32":
-    from PyInstaller.utils.win32 import versioninfo as vi
+version = version_info("DashHub server", "dashhub-server.exe") if sys.platform == "win32" else None
 
-    conf = json.loads((ROOT / "desktop" / "src-tauri" / "tauri.conf.json").read_text("utf-8"))
-    numbers = (*map(int, conf["version"].split("-")[0].split(".")), 0)
-    strings = {"CompanyName": "dashhub", "FileDescription": "DashHub server", "ProductName": conf["productName"],
-               "FileVersion": conf["version"], "ProductVersion": conf["version"], "LegalCopyright": conf["bundle"]["copyright"],
-               "InternalName": "dashhub-server", "OriginalFilename": "dashhub-server.exe"}
-    version = vi.VSVersionInfo(
-        ffi=vi.FixedFileInfo(filevers=numbers, prodvers=numbers),
-        kids=[vi.StringFileInfo([vi.StringTable("040904B0", [vi.StringStruct(k, v) for k, v in strings.items()])]),
-              vi.VarFileInfo([vi.VarStruct("Translation", [0x0409, 1200])])])
-
+# A running server never reads its docstrings, and they took 1.6 MB of its memory. Its asserts stay: dateutil needs them to refuse a time zone.
+CONF["code_cache"][id(a.pure)] = {name: without_docstrings(path) for name, path, _ in a.pure if path and path.endswith(".py")}
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz,

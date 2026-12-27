@@ -134,6 +134,9 @@ class Host:
     def kick(self, *_):
         pass
 
+    def observe_state(self, *_):
+        return lambda: None
+
     async def set_config(self, plugin_id, values):
         self.saved = (plugin_id, values)
         self.plugin.config = values
@@ -221,7 +224,7 @@ async def test_desktop_mode():
     assert {"spotify.jam", "spotify.taste", "spotify.about"} <= {w["type"] for w in plugin.widgets}
 
     async def live():
-        return {"title": "song", "pos": 30.0, "shuffle": True, "repeat": "context"}
+        return {"title": "song", "pos": 30.0, "at": time.time(), "shuffle": True, "repeat": "context"}
 
     path = Path("/Applications/Spotify.app/Contents/MacOS/spotify_cli")
     with patch.object(spotify.desktop, "executable", return_value=path), patch.object(spotify.desktop, "run", fake_cli), \
@@ -243,6 +246,31 @@ async def test_desktop_mode():
             plugin.due = 0
             s = await plugin.poll()
             assert s["volume"] == 0.6 and s["device"] == "PC", "paused long enough that no device is active, this PC's volume still shows"
+        plugin.due = 0
+        await plugin.poll()
+
+        def heard(title, dur=200, app="Spotify.exe", playing=True):
+            plugin.due = 99
+            plugin._heard({"has": True, "app": app, "title": title, "playing": playing, "dur": dur}, 0)
+            return plugin.due == 0
+
+        assert heard("Song") and heard("Song", playing=False) and heard("Song"), "the CLI is asked as soon as the system sees a change"
+        assert not heard("Song", dur=150) and heard("Next", dur=150), "the next song's length comes before its title"
+        assert not heard("Video", app="chrome.exe"), "another app's song is not Spotify's"
+        slow = fake_cli
+
+        async def changing(path, *args, timeout=10):
+            if args[0] == "devices":
+                heard("Later")
+            return await slow(path, *args, timeout=timeout)
+
+        plugin.due = 0
+        plugin.saved.clear()
+        plugin.host.published.clear()
+        with patch.object(spotify.desktop, "run", changing):
+            await plugin.poll()
+        assert plugin.due == 0, "a song that changes during a reading is read again"
+        assert json.loads(plugin.host.published[0])["track"] == "Song", "the song shows before DashHub knows whether it is liked"
         plugin.due = 0
         await plugin.poll()
 
@@ -286,7 +314,7 @@ async def test_desktop_mode():
         devices = json.loads((await plugin.connect_route(request("/p/spotify/connect"))).body)
         assert [(d["name"], d["type"], d["volume_ok"]) for d in devices] == [("PC", "computer", True), ("Nest", "castaudio", False)]
 
-        plugin.seen, plugin.due = 0, 0
+        plugin.seen, plugin.due = float("-inf"), 0
         assert (await plugin.poll())["connected"], "DashHub looks once when it starts, so widgets get a state"
         plugin.due = 0
         assert not plugin.wanted() and await plugin.poll() is None, "after the first look, no widget in view means no question"
@@ -322,6 +350,19 @@ async def test_desktop_mode():
         else:
             raise AssertionError("an absent desktop binary must not report success")
     assert spotify.desktop.clean(" --limit  5 ") == "limit 5"
+
+    cli = Path(tempfile.mkdtemp()).resolve() / "spotify_cli"
+    cli.touch()
+    clock, searches = [600], []
+    found = SimpleNamespace(which=lambda name: searches.append(name) or (str(cli) if len(searches) > 1 else None))
+    spotify.desktop.on_path.cache_clear()
+    with patch.object(spotify.desktop, "sys", SimpleNamespace(platform="linux")), patch.object(spotify.desktop, "shutil", found), \
+            patch.object(spotify.desktop, "time", SimpleNamespace(monotonic=lambda: clock[0])):
+        assert [spotify.desktop.detect(), spotify.desktop.detect()] == [None, None] and len(searches) == 1, "one search of the PATH a minute"
+        assert spotify.desktop.executable(str(cli)) == cli and len(searches) == 1, "a typed path is used at once"
+        clock[0] += 60
+        assert spotify.desktop.detect() == cli and len(searches) == 2, "a CLI installed later is found within a minute"
+    spotify.desktop.on_path.cache_clear()
 
 
 async def main():
@@ -432,11 +473,11 @@ async def main():
     assert spotify.Spotify._pace({**PLAYER, "progress_ms": 199000}) == 2
     assert spotify.Spotify._pace({**PLAYER, "progress_ms": 0}) == 15
 
-    plugin.due, plugin.seen = 0, 0
+    plugin.due, plugin.seen = 0, float("-inf")
     assert await plugin.poll() is None and not fake.calls
     host.deck = {"automations": [{"when": {"path": ["spotify", "playing"]}}]}
     assert await plugin.poll() is not None and fake.calls
-    host.deck, plugin.seen = {}, 0
+    host.deck, plugin.seen = {}, float("-inf")
     assert await refused(plugin.seen_route, request("/p/spotify/seen", remote="192.168.1.5"))
     resp = await plugin.seen_route(request("/p/spotify/seen", remote="192.168.1.5", role="view"))
     assert resp.status == 204 and plugin.seen and plugin.due == 0
@@ -544,6 +585,12 @@ async def main():
     assert body["current"]["uri"] == TRACK and len(body["items"]) == 3
     body = json.loads((await plugin.connect_route(request("/p/spotify/connect", **tablet))).text)
     assert [d["id"] for d in body] == ["dev1", "dev2"] and body[0]["active"] and body[1]["type"] == "smartphone"
+    plugin.rev += 1
+    plugin.cache = {k: (0 if k.startswith("/me/player/") else until, kept) for k, (until, kept) in plugin.cache.items()}
+    for route in (plugin.queue_route, plugin.connect_route):
+        await route(request("/p/spotify/queue", **tablet))
+    assert sorted(k.partition("?")[0] for k in plugin.cache if k.startswith("/me/player/")) == ["/me/player/devices", "/me/player/queue"], \
+        "an expired queue of an earlier song is not kept"
     body = json.loads((await plugin.contains_route(request(f"/p/spotify/contains?uris={TRACK},{ALBUM},bad", **tablet))).text)
     assert set(body) == {TRACK, ALBUM}
 

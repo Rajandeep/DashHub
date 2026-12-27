@@ -16,8 +16,10 @@ import time
 from .. import i18n
 from ..activity_native import IdleProbe
 from ..api import action, control, field
+from ..deck import all_actions
 from ..mqtt import MqttClient
 from . import bridge, controls, sensors
+from .windowing import WIDGET as OPEN_WINDOWS, Windowing
 
 DEVICE_EVERY = 6
 LABELS = {
@@ -69,12 +71,17 @@ def _int(value, low, high, default):
         return default
 
 
-class PcIntegration:
+class PcIntegration(Windowing):
     """Mixed into the Computer extension of each system: `pc_start`, `pc_poll`, `pc_stop` and `pc_routes` run from its own
     start, poll, stop and routes."""
 
+    shown_only = True
+    audio_deck = audio_used = None
+
     widgets = [dict(type="windows.mixer", label="core.pc_app_mixer", icon="sliders", w=6, h=6, may=["windows.app_volume", "windows.app_mute"],
-                    keywords=["mixer", "volume", "app", "mixeur", "son"], fields=[])]
+                    keywords=["mixer", "volume", "app", "mixeur", "son"], fields=[]),
+               dict(type=OPEN_WINDOWS, label="core.win_open", icon="window", w=6, h=6, may=["windows.window_tap"],
+                    keywords=["window", "taskbar", "switch", "app", "fenêtre", "barre des tâches"], fields=[])]
 
     async def pc_start(self):
         self.probe = IdleProbe()
@@ -92,7 +99,15 @@ class PcIntegration:
         self.commands = {}
         await self.configure()
 
+    def audio_wanted(self):
+        if self.host.deck is not self.audio_deck:
+            self.audio_deck = self.host.deck
+            self.audio_used = any(a.get("do") == "windows.audio_device" for a in all_actions(self.audio_deck))
+        reads = self.host.usage.reads
+        return reads("windows", "volume", "muted", "mute"), reads("windows", "mic_muted", "mic_mute"), self.audio_used
+
     async def pc_stop(self):
+        self.windowing_stop()
         await self._disconnect()
         if self.commands_task:
             self.commands_task.cancel()
@@ -120,7 +135,7 @@ class PcIntegration:
                 for part in bridge.SENSORS[key][0].split(".")]
 
     def pc_routes(self):
-        return [("GET", "apps", self._apps), ("GET", "app_icon", self._app_icon)]
+        return [("GET", "apps", self._apps), ("GET", "app_icon", self._app_icon), *self.windowing_routes()]
 
     async def _apps(self, req):
         from aiohttp import web
@@ -129,12 +144,15 @@ class PcIntegration:
         return web.json_response([{"value": key, "label": entry["name"]} for key, entry in sorted(found.items())])
 
     async def _app_icon(self, req):
-        from aiohttp import web
-
         from ..apps import app_icon
 
         entry = (await controls.apps()).get(req.query.get("app", ""))
-        data = entry and await asyncio.to_thread(app_icon, entry["exe"], os.path.basename(entry["exe"]) or entry["name"])
+        return self._icon_reply(entry and await asyncio.to_thread(app_icon, entry["exe"], os.path.basename(entry["exe"]) or entry["name"]))
+
+    @staticmethod
+    def _icon_reply(data):
+        from aiohttp import web
+
         if not data:
             raise web.HTTPNotFound()
         kind = "image/svg+xml" if b"<svg" in data[:2048] else "image/jpeg" if data[:3] == b"\xff\xd8\xff" else "image/png"
@@ -153,6 +171,7 @@ class PcIntegration:
 
     async def pc_poll(self, out):
         """Adds the PC's presence, devices, commands and app volumes to `out`, the rest of the extension's state."""
+        self.windowing_sync()
         away_after = _int(self.config.get("away_after"), 15, 3600, 300)
         sample = await self.probe.read(threshold=away_after)
         d = self.data

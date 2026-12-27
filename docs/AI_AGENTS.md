@@ -5,14 +5,22 @@
 DashHub follows Claude Code, Codex, GitHub Copilot CLI, Gemini CLI, Cursor, Muse, Antigravity, OpenCode, Amp, Hermes Agent, Grok, Qwen Code, WorkBuddy, ZCode, Kiro, Kimi Code, Mistral Vibe, Cline, Command Code, Factory Droid, Auggie and Pi through their hooks. Each session shows its real name and what it's doing right now, on this PC, in WSL or on another PC of your network.
 
 - Answer permission requests from the Hub: allow, deny, or allow for the rest of the session, without switching windows on the PC.
-- Answer Claude Code's multiple-choice questions and review its plans from the Hub. You can approve a plan, refuse it, or send back what should change.
+- Answer Claude Code's multiple-choice questions, including the one the desktop app shows at the end of a turn, and review its plans from the Hub. You can approve a plan, refuse it, or send back what should change.
 - Each session shows how much of its context window it has used. The usage tile shows Claude and Codex limits and when they reset, plus Gemini quotas when you turn on account reading. It warns you when a stored Codex reset expires within three days, and you can spend one from the usage sheet after a confirmation. If you're on pace to hit a limit before it resets, the tile says how long is left.
-- Swipe a finished session away, or let it clear itself twelve hours after its last activity.
-- Each request shows how long it has left. Once one screen answers, the others can't answer again. A request that times out, or whose agent went away, goes back to the agent's own dialog: it is never allowed by default.
+- Remove a finished session with its cross, or let it clear itself twelve hours after its last activity.
+- Each request shows how long it has left. Claude Code on this PC waits up to an hour for your answer. Once one screen answers, the others can't answer again. A request that times out, or whose agent went away, goes back to the agent's own dialog: it is never allowed by default.
 
 <img src="media/sessions.webp" alt="A session sheet showing a live diff of the file the agent just edited, and a sub-agent conversation with its tool calls" width="100%">
 
-Tap a session to open its log. Every file the agent touches shows up with a live diff, and the **By file** tab adds up the changes per file and checks with git whether each one is still modified or already committed. Sub-agents get their own cards with their last tool calls. When the agent supports it, you can open a sub-agent's conversation and read what it was asked, what it ran and what it found.
+Tap a session to open it. If the agent is waiting for you, its request comes up first. The rest is split into views, and a view only shows when it has something in it:
+
+- **Overview:** what the agent is doing now, its running workflows and sub-agents, the files it changed, the last message and the latest steps.
+- **Conversation:** the whole exchange, updated while the agent works.
+- **Agents:** workflows and sub-agents with their last tool calls. When the agent supports it, tap one to read what it was asked, what it ran and what it found.
+- **Files:** every change with its live diff, by step or by file. DashHub checks with git whether each file is still modified or already committed.
+- **Details:** model, tokens, cache use, cost and context.
+
+For a Claude Code workflow, you see how many agents are done and how far each phase is. Tap a phase to see its agents. The session stays marked as working until the workflow ends, and the workflow then keeps its duration and token count. DashHub reads workflows from files on this PC, so they don't show for sessions on another one.
 
 ## Connect your agents
 
@@ -20,20 +28,24 @@ Tap a session to open its log. Every file the agent touches shows up with a live
 2. On each agent's card, click **Install hooks**. Hooks are small entries in the agent's settings that tell DashHub what the agent is doing. The card shows whether they're installed, and lets you update or remove them later. DashHub keeps a copy of the agent's settings before it changes them, and **Remove DashHub hooks** puts them back as they were.
 3. Finish on the agent's side:
    - **Claude Code:** open a new session.
-   - **Codex:** approve DashHub once, with `/hooks` in the terminal version or **Settings → Hooks** in the desktop app. Codex asks before it lets another app follow it.
+   - **Codex:** approve DashHub once, and again after an update that adds a hook, with `/hooks` in the terminal version or **Settings → Hooks** in the desktop app. Codex asks before it lets another app follow it.
    - **Hermes Agent:** run `hermes plugins enable dashhub` once in a terminal.
    - **Cline:** turn on hooks in **Settings → Features**, then switch on each DashHub hook in the **Hooks** tab.
    - **Pi:** run `/reload`, or start Pi again.
    - **The others:** restart the agent.
 
-| Agent | Answer its requests from the screen |
-| --- | --- |
-| Claude Code, Codex, GitHub Copilot CLI, Muse Code, OpenCode, Qwen Code, WorkBuddy, ZCode, Kiro | yes |
-| Cursor | yes, with **Cursor approvals** on |
-| Antigravity | its terminal commands, with **Antigravity approvals** on |
-| Gemini CLI, Amp, Hermes Agent, Grok, Kimi Code, Mistral Vibe, Cline, Command Code, Factory Droid, Auggie, Pi | no, you see what they do |
+| Agent | Allow or deny from the screen | Answer its questions from the screen |
+| --- | --- | --- |
+| Claude Code, OpenCode, Qwen Code, WorkBuddy, ZCode, Kiro | yes | yes |
+| Codex, GitHub Copilot CLI, Muse Code | yes | yes, held |
+| Cursor | with **Cursor approvals** on | yes, held |
+| Antigravity | its terminal commands, with **Antigravity approvals** on | yes, held |
+| Grok, Hermes Agent, Kimi Code, Mistral Vibe, Command Code, Factory Droid, Auggie, Pi | no | yes, held |
+| Gemini CLI, Cline, Amp | no | no, you answer in the agent |
 
-Claude Code, OpenCode, Qwen Code, WorkBuddy, ZCode and Kiro also send their multiple-choice questions to the Hub. When Codex or Mistral Vibe asks you something, the session shows the question and its choices, and you answer in the agent. For OpenCode, **Allow for this session** stops it asking again for the same action until the session ends.
+**Held** means the agent waits for the screen before it asks on the PC: up to 45 seconds, or 10 minutes when you're away. Tap **Answer in the agent** to get the question on the PC at once. Forms from MCP servers in Claude Code work the same way. Hermes waits 25 seconds at most, unless you raise `plugins.hook_callback_timeout` in its settings. For Pi, this covers questions from the usual question extensions. If you'd rather always answer on the PC, turn off **Answer every agent's questions here** in the advanced settings of the extension.
+
+These agents have no setting to receive an answer from outside. DashHub stops their question and gives your answer to the model instead, so the agent may show the question as blocked. For OpenCode, **Allow for this session** stops it asking again for the same action until the session ends.
 
 The banner, the **Notifications** widget and the **AI agent sessions** widget can all allow or deny a pending request. **Details and options** shows the full action and, for Claude, any suggested permission rules with their scope. **Answer in the agent** hands the request back to the agent's own dialog, as if it had timed out.
 
@@ -59,21 +71,35 @@ Folders named `.claude-<name>` or `.codex-<name>` in your home folder count as m
 
 Turn on **Reply when Claude finishes** to answer Claude Code from the Hub at the end of a turn. The card shows Claude's last message. Type a reply and tap **Send**, and Claude carries on with it. Tap **Done** to let the turn end. If you type at the PC, the card closes.
 
+## Actions blocked by auto mode
+
+When auto mode blocks an action, Claude Code finishes its turn and then asks you about it on the PC. You can answer from the Hub instead. The card shows the action and why it was blocked.
+
+- **Allow** sends Claude back to run that exact action again, once and from the same folder, without auto mode checking it. Claude may still prefer to hear it from you: it then says so, and you can confirm in a message. An unused Allow ends when Claude does something else, stops or gets your next message, and after 5 minutes at most.
+- **Deny** tells Claude to leave it.
+- **Answer in the agent** brings up Claude Code's own question on the PC. It also appears if you don't answer within 45 seconds, or 5 minutes when you're away.
+
+This works for Claude Code on this PC, but not in plan mode, in WSL, on another PC or for an action of a sub-agent. DashHub adds a hook to Claude Code when you allow an action, and removes it once that action has run. To answer only on the PC, turn off **Allow what auto mode blocked** in the advanced settings of the extension.
+
 ## Cursor commands
 
 Turn on **Cursor approvals** to allow or deny Cursor's shell and MCP commands from the Hub. When it's off, Cursor asks you itself, as before.
 
 ## When the Hub asks
 
-- **Confirm risky actions** (on by default): allowing a file write, a shell command or an MCP tool takes a second tap. Risky requests can't be made into lasting rules from the Hub.
+- **Hide "always allow" for risky actions** (on by default): file writes, shell commands and MCP tools can only be allowed once at a time from the Hub. Make lasting rules on the PC.
 - **Only when I'm away**: if you used the PC in the last minute, requests stay in the agent's own prompt.
 - **Only with a screen on** (on by default): if no Hub screen is connected, requests stay in the agent's own prompt.
 
 On a Mac, Claude Code usually keeps its sign-in in the keychain. Turn on **Read Claude's sign-in from the Mac keychain** to read quotas from there too. macOS may ask once.
 
+## Pictures in a conversation
+
+For Claude Code and Codex, the conversation shows the pictures the agent read, the ones you sent it, and the ones on this PC that its answers name. Tap one to see it in full, then tap it again for its real size. DashHub doesn't load pictures from the web. In WSL, only the pictures saved in the conversation show.
+
 ## Session details and pace
 
-The session sheet shows the model, tokens in and out, cache use, the last turn's length and the last tool. Session rows show when an agent is reading, searching or running tests, and whether the last test run passed.
+The **Details** view of a session shows the model, tokens in and out, cache use, the last turn's length and the last tool. Session rows show when an agent is reading, searching or running tests, and whether the last test run passed.
 
 Each usage bar has a thin mark at the time already elapsed in the window. The card says whether you are calm, on pace, fast or over, and when you would run out at the current rate.
 

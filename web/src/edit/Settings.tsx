@@ -4,52 +4,57 @@ import { OldEngine } from "../core/engine";
 import { t } from "../core/i18n";
 import { Icon } from "../core/icons";
 import { PHOTO_DIM } from "../core/registry";
-import { asLook, LOOK_BYTES } from "../core/theme";
-import { accentOf, actionMeta, api, appearance, deck, editingServer, hosting, linkInfo, plugins, state, systemAccent, type Idle, type Saver } from "../core/store";
+import { asLook, LOOK_BYTES, type Theme } from "../core/theme";
+import { accentOf, actionMeta, api, appearance, deck, editingServer, hosting, linkInfo, plugins, state, systemAccent, type Idle, type Saver, type Side } from "../core/store";
 import { OVERLAYS, SAVERS } from "../deck/idle";
 import { SLEEP_SHOWS, SleepFace, sleepShows } from "../deck/Link";
 import { SaverFace, saverLabel } from "../deck/Saver";
 import { useAccess } from "./Access";
 import { ApiLimits } from "./Apis";
+import { AssistantSettings } from "./AssistantSettings";
 import { CheckSpeed, Devices, General } from "./Connection";
 import { CompanionApps } from "./CompanionApps";
-import { Screens } from "./DeviceMap";
 import { Hosting, hostingTab } from "./Hosting";
 import { LAST_EXTENSION, ManageSounds, QuickSettings } from "./Extensions";
 import { editorPlugins } from "./catalog";
-import { Fields, PhotoField } from "./Fields";
-import { dialog, mutate } from "./model";
+import { Fields, PhotoField, TimeSelect } from "./Fields";
+import { dialog, mutate, openTour } from "./model";
 import { rank } from "./search";
 import { AccentPicker, Group, Modal, Select, Setting, Switch, ThemeField, Track } from "./ui";
 import { Updates } from "./Updates";
 import { Vision } from "./Vision";
 import { CssField } from "./Code";
+import { NavField, putNav } from "./NavField";
 import { LookSettings } from "./Themes";
-import { Suggest } from "./WhatsNew";
+import { TOURS } from "./tours";
+import { StarProject, Suggest } from "./WhatsNew";
 import { deviceLabel, editorAccent, setEditorAccent } from "../core/server";
 
 const TABS = [
-	{ id: "general", icon: "settings", label: "editor.general" },
-	{ id: "appearance", icon: "palette", label: "editor.appearance" },
-	{ id: "sounds", icon: "volume", label: "editor.sounds" },
-	{ id: "devices", icon: "devices", label: "settings.devices" },
-	{ id: "hosting", icon: "cloud", label: "hosting.tab_linked" },
-	{ id: "companions", icon: "devices", label: "android.apps_title" },
-	{ id: "performance", icon: "speed", label: "settings.performance" },
-	{ id: "vision", icon: "eye", label: "vision.title" },
-	{ id: "updates", icon: "download", label: "updates.title" },
-	{ id: "suggest", icon: "send", label: "settings.suggest" },
-	{ id: "help", icon: "help", label: "settings.help" },
+	{ id: "general", icon: "settings", label: "editor.general", part: "settings.nav_start" },
+	{ id: "tutorials", icon: "play", label: "tour.title", part: "settings.nav_start" },
+	{ id: "devices", icon: "devices", label: "settings.devices", part: "settings.nav_start" },
+	{ id: "companions", icon: "smartphone", label: "android.apps_title", part: "settings.nav_start" },
+	{ id: "appearance", icon: "palette", label: "editor.appearance", part: "settings.nav_look" },
+	{ id: "sounds", icon: "volume", label: "editor.sounds", part: "settings.nav_look" },
+	{ id: "assistant", icon: "sparkle", label: "assistant.title", part: "settings.nav_advanced" },
+	{ id: "hosting", icon: "cloud", label: "hosting.tab_linked", part: "settings.nav_advanced" },
+	{ id: "performance", icon: "speed", label: "settings.performance", part: "settings.nav_advanced" },
+	{ id: "vision", icon: "eye", label: "vision.title", part: "settings.nav_advanced" },
+	{ id: "updates", icon: "download", label: "updates.title", part: "settings.nav_about" },
+	{ id: "suggest", icon: "send", label: "settings.suggest", part: "settings.nav_about" },
+	{ id: "help", icon: "help", label: "settings.help", part: "settings.nav_about" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 const DECK_TABS: Tab[] = ["appearance", "sounds", "performance"];
-const NO_SAVE_TABS: Tab[] = ["suggest", "help"];
+const NO_SAVE_TABS: Tab[] = ["tutorials", "suggest", "help"];
 const onServer = () => hosting.value === "server";
 const labelOf = (s: (typeof TABS)[number]) => t(s.id === "hosting" ? hostingTab() : s.label);
 
 // Every setting the search can land on: its tab, the id of its row and its label. Its other names live in settings.kw_<id>.
 const INDEX: [tab: Tab, id: string, label: string][] = [
 	["general", "language", "setup.language"],
+	["general", "time-format", "setup.time_format"],
 	["general", "keyboard", "setup.screen_keyboard"],
 	["general", "autostart", "setup.start_dashhub_when_you_sign_in"],
 	["general", "pin", "settings.pin_code"],
@@ -57,6 +62,7 @@ const INDEX: [tab: Tab, id: string, label: string][] = [
 	["general", "restore", "editor.restore_default_layout"],
 	["appearance", "look", "settings.theme_look"],
 	["appearance", "theme", "settings.theme_mode"],
+	["appearance", "nav-side", "access.rail"],
 	["appearance", "accent", "settings.screen_accent"],
 	["appearance", "auto-accent", "settings.auto_accent"],
 	["appearance", "custom-css", "settings.custom_css"],
@@ -76,19 +82,27 @@ const INDEX: [tab: Tab, id: string, label: string][] = [
 	["sounds", "sound-done", "editor.sound_when_an_agent_is_done"],
 	["sounds", "sound-error", "editor.sound_when_an_agent_hits_an_error"],
 	["sounds", "soundboard", "sounds.manager"],
-	["devices", "screens", "setup.cast_screens"],
-	["devices", "browsers", "settings.browsers"],
+	["devices", "screens", "settings.connect_cast"],
+	["devices", "browsers", "settings.who_title"],
 	["devices", "address", "access.address_to_open"],
 	["companions", "android-companion", "android.pair_device"],
-	["companions", "android-debug", "android.adb"],
+	["companions", "old-tablets", "android.old_title"],
+	["devices", "connect", "setup.way_usb"],
+	["devices", "direct", "setup.way_direct"],
+	["companions", "android-debug", "android.wireless"],
 	["devices", "others", "access.every_other_device_on_the_network"],
 	["devices", "network", "settings.network"],
+	["assistant", "assistant-provider", "assistant.provider"],
+	["assistant", "assistant-may", "assistant.access_label"],
+	["assistant", "assistant-dictation", "assistant.dictation"],
 	["performance", "speed", "setup.check_speed"],
 	["performance", "limits", "settings.api_limits"],
 	["vision", "vision", "vision.title"],
 	["updates", "updates", "updates.title"],
 	["suggest", "suggest", "updates.suggest_label"],
+	["tutorials", "tour", "tour.all_name"],
 	["help", "discord", "setup.help_on_discord"],
+	["help", "star", "updates.star"],
 	["help", "logs", "editor.app_logs"],
 	["help", "macos", "setup.mac_title"],
 ];
@@ -97,7 +111,7 @@ export type SettingEntry = { id: string; name: string; where: string; icon: stri
 
 export function settingEntries(mac: boolean): SettingEntry[] {
 	const tabs = onServer() ? TABS.filter((x) => x.id !== "vision") : TABS;
-	const rows = INDEX.filter(([at, id]) => (id !== "macos" || mac) && !(onServer() && (at === "vision" || id === "android-debug" || id === "setup-again"))).map(
+	const rows = INDEX.filter(([at, id]) => (id !== "macos" || mac) && !(onServer() && (at === "vision" || id === "android-debug" || id === "connect" || id === "old-tablets" || id === "setup-again"))).map(
 		([at, id, label]): SettingEntry => {
 			const tab = TABS.find((x) => x.id === at)!,
 				name = t(label),
@@ -121,7 +135,7 @@ export function settingEntries(mac: boolean): SettingEntry[] {
 			icon: p.icon,
 			plugin: p.id,
 			off: !p.enabled,
-			text: `${p.name} ${p.id} ${p.description ?? ""}`,
+			text: `${p.name} ${p.id} ${p.keywords?.join(" ") ?? ""} ${p.description ?? ""}`,
 		},
 		...(p.settings ?? [])
 			.filter((f) => f.label)
@@ -187,17 +201,20 @@ const SLEEP_LABELS: Record<string, string> = { date: "editor.sleep_show_date", w
 const systemLabel = () => t("settings.accent_system", { os: appearance.value?.os ?? "Windows" });
 
 export function ScreenAccent({ value, onChange }: { value: string; onChange: (c: string) => void }) {
-	const auto = systemAccent.value || value === "system" ? { color: accentOf({ accent: "system" })!, label: systemLabel(), icon: "computer" } : undefined;
-	return <AccentPicker value={value} auto={auto} onChange={onChange} />;
+	const autos = systemAccent.value || value === "system" ? [{ value: "system", color: accentOf({ accent: "system" })!, label: systemLabel(), icon: "computer" }] : [];
+	return <AccentPicker value={value} autos={autos} onChange={onChange} />;
 }
 
-export function EditorAccent({ screens, themed, value = editorAccent.value, onChange }: { screens: string; themed?: string; value?: string; onChange?: (c: string) => void }) {
-	const auto = themed
-		? { color: themed, label: t("settings.accent_same_as_theme"), icon: "palette" }
-		: systemAccent.value
-		? { color: systemAccent.value, label: systemLabel(), icon: "computer" }
-		: { color: screens, label: t("settings.accent_same_as_screens"), icon: "tv" };
-	return <AccentPicker value={value} auto={auto} onChange={onChange ?? setEditorAccent} />;
+export function EditorAccent({ theme }: { theme: Theme }) {
+	const themed = asLook(theme.look)?.editor;
+	const os = systemAccent.value;
+	const value = editorAccent.value === "os" && !(themed && os) ? "system" : editorAccent.value;
+	const autos = [
+		...(themed ? [{ value: "system", color: themed, label: t("settings.accent_same_as_theme"), icon: "palette" }] : []),
+		...(os ? [{ value: themed ? "os" : "system", color: os, label: systemLabel(), icon: "computer" }] : []),
+		...(!themed && !os ? [{ value: "system", color: accentOf(theme)!, label: t("settings.accent_same_as_screens"), icon: "tv" }] : []),
+	];
+	return <AccentPicker value={value} autos={autos} onChange={setEditorAccent} />;
 }
 
 // The owner's own CSS: kept to the screens, never the editor, so a broken rule can always be turned off from here.
@@ -250,7 +267,7 @@ function Appearance() {
 	const uses = (m: Saver) => mode === m || night === m;
 	return (
 		<>
-			<Group title={t("settings.look")}>
+			<Group icon="palette" title={t("settings.look")}>
 				<Setting id="look" stack label={t("settings.theme_look")} hint={t("settings.theme_builtin_hint")}>
 					<LookSettings />
 				</Setting>
@@ -278,7 +295,7 @@ function Appearance() {
 					/>
 				</Setting>
 				<Setting id="editor-accent" label={t("settings.editor_accent")} hint={t("settings.editor_accent_hint")}>
-					<EditorAccent screens={accentOf(d.theme)!} themed={asLook(d.theme.look)?.editor} />
+					<EditorAccent theme={d.theme} />
 				</Setting>
 				<Setting id="photo" for="theme-photo" label={t("settings.background_photo")} hint={t("settings.background_photo_hint")}>
 					<PhotoField
@@ -318,7 +335,12 @@ function Appearance() {
 					/>
 				</Setting>
 			</Group>
-			<Group title={t("settings.standby")}>
+			<Group icon="menu" title={t("access.rail")}>
+				<Setting id="nav-side" stack label={t("settings.nav_all")} hint={t("settings.nav_side_hint")}>
+					<NavField value={d.theme} under={[asLook(d.theme.look)]} look={asLook(d.theme.look)} auto reset={t("settings.nav_reset")} onChange={(patch) => mutate((x) => putNav(x.theme, patch))} />
+				</Setting>
+			</Group>
+			<Group icon="moon" title={t("settings.standby")}>
 				<Setting id="saver" label={t("settings.saver")} hint={t("settings.saver_hint")}>
 					<Select
 						label={t("settings.saver")}
@@ -491,14 +513,9 @@ function Appearance() {
 						{d.idle.night && (
 							<>
 								<label for="saver-from">{t("editor.theme_light_from")}</label>
-								<input
-									id="saver-from"
-									type="time"
-									value={d.idle.night.from}
-									onInput={(e) => setIdle((x) => (x.night!.from = e.currentTarget.value || x.night!.from))}
-								/>
+								<TimeSelect id="saver-from" label={t("editor.theme_light_from")} value={d.idle.night.from} onChange={(from) => setIdle((x) => (x.night!.from = from))} />
 								<label for="saver-to">{t("editor.theme_light_to")}</label>
-								<input id="saver-to" type="time" value={d.idle.night.to} onInput={(e) => setIdle((x) => (x.night!.to = e.currentTarget.value || x.night!.to))} />
+								<TimeSelect id="saver-to" label={t("editor.theme_light_to")} value={d.idle.night.to} onChange={(to) => setIdle((x) => (x.night!.to = to))} />
 							</>
 						)}
 					</div>
@@ -617,7 +634,7 @@ function Soundboard() {
 	const board = plugins.value.find((p) => p.id === "soundboard" && p.enabled);
 	if (!board) return null;
 	return (
-		<Group id="soundboard" title={board.name} hint={t("sounds.manage_hint")}>
+		<Group id="soundboard" icon="megaphone" title={board.name} hint={t("sounds.manage_hint")}>
 			<QuickSettings p={board} only={["device", "monitor"]} />
 			<div class="row">
 				<ManageSounds />
@@ -632,21 +649,48 @@ function Performance() {
 			<Group>
 				<CheckSpeed />
 			</Group>
-			<Group id="limits" title={t("settings.api_limits")} hint={t("editor.api_limits_hint")}>
+			<Group id="limits" icon="shield" title={t("settings.api_limits")} hint={t("editor.api_limits_hint")}>
 				<ApiLimits />
 			</Group>
 		</>
 	);
 }
 
+function Tutorials() {
+	const line = (id: string, icon: string, primary?: boolean) => (
+		<Setting key={id} id={primary ? "tour" : undefined} label={t(`tour.${id}_name`)} hint={t(`tour.${id}_hint`)}>
+			<button type="button" class={`btn${primary ? " primary" : ""}`} aria-label={`${t("tour.play")}: ${t(`tour.${id}_name`)}`} onClick={() => void openTour(id)}>
+				<Icon name={icon} size={16} />
+				{t("tour.play")}
+			</button>
+		</Setting>
+	);
+	return (
+		<>
+			<Group>{line("all", "play", true)}</Group>
+			<Group icon="list" title={t("tour.chapters")}>{TOURS.map((x) => line(x.id, x.icon))}</Group>
+			<Group>
+				<Setting label={t("tour.docs")} hint={t("tour.docs_text")}>
+					<a class="btn" href={TOURS[0].docs} target="_blank" rel="noreferrer">
+						{t("tour.docs_open")}
+						<Icon name="external" size={14} />
+					</a>
+				</Setting>
+			</Group>
+		</>
+	);
+}
+
 function Help({ mac }: { mac: boolean }) {
+	const [open, setOpen] = useState(false);
 	const [content, setContent] = useState("");
-	const [busy, setBusy] = useState(true);
+	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState(false);
-	const refresh = async () => {
+	const refresh = async (clear = false) => {
 		setBusy(true);
 		setError(false);
 		try {
+			if (clear) await api("DELETE", "/api/admin/logs");
 			setContent((await api<{ content: string }>("GET", "/api/admin/logs")).content);
 		} catch {
 			setError(true);
@@ -654,9 +698,6 @@ function Help({ mac }: { mac: boolean }) {
 			setBusy(false);
 		}
 	};
-	useEffect(() => {
-		void refresh();
-	}, []);
 	return (
 		<>
 			<Group>
@@ -675,34 +716,55 @@ function Help({ mac }: { mac: boolean }) {
 					</Setting>
 				)}
 			</Group>
-			<Group id="logs" title={t("editor.app_logs")} hint={t("settings.logs_hint")}>
-				<div class="row">
-					<button type="button" class="btn" disabled={busy} onClick={() => void refresh()}>
-						<Icon name="refresh" size={16} />
-						{t("editor.app_logs_refresh")}
+			<StarProject />
+			<Group>
+				<Setting id="logs" label={t("editor.app_logs")} hint={t("settings.logs_hint")}>
+					<button
+						type="button"
+						class="btn"
+						aria-expanded={open}
+						aria-controls="app-logs"
+						onClick={() => {
+							setOpen(!open);
+							if (!open) void refresh();
+						}}>
+						<Icon name={open ? "eye-off" : "eye"} size={16} />
+						{t(open ? "settings.logs_hide" : "settings.logs_show")}
 					</button>
-					<button type="button" class="btn ghost" disabled={!content} onClick={() => void navigator.clipboard.writeText(content)}>
-						<Icon name="copy" size={16} />
-						{t("access.copy")}
-					</button>
-				</div>
-				{error && (
-					<p class="hint warn" role="alert">
-						{t("editor.app_logs_failed")}
-					</p>
-				)}
-				{content ? (
-					<pre class="app-logs" tabIndex={0} aria-label={t("editor.app_logs")}>
-						{content}
-					</pre>
-				) : (
-					!busy &&
-					!error && (
-						<p class="hint" role="status">
-							{t("editor.app_logs_empty")}
+				</Setting>
+				<div id="app-logs" class="logs-open" hidden={!open}>
+					<div class="row">
+						<button type="button" class="btn" disabled={busy} onClick={() => void refresh()}>
+							<Icon name="refresh" size={16} />
+							{t("editor.app_logs_refresh")}
+						</button>
+						<button type="button" class="btn ghost" disabled={!content} onClick={() => void navigator.clipboard.writeText(content)}>
+							<Icon name="copy" size={16} />
+							{t("access.copy")}
+						</button>
+						<button type="button" class="btn ghost" disabled={busy || !content} onClick={() => void refresh(true)}>
+							<Icon name="trash" size={16} />
+							{t("settings.logs_clear")}
+						</button>
+					</div>
+					{error && (
+						<p class="hint warn" role="alert">
+							{t("editor.app_logs_failed")}
 						</p>
-					)
-				)}
+					)}
+					{content ? (
+						<pre class="app-logs" tabIndex={0} aria-label={t("editor.app_logs")}>
+							{content}
+						</pre>
+					) : (
+						!busy &&
+						!error && (
+							<p class="hint" role="status">
+								{t("editor.app_logs_empty")}
+							</p>
+						)
+					)}
+				</div>
 			</Group>
 		</>
 	);
@@ -757,6 +819,8 @@ function SettingsBody() {
 	const current = TABS.find((x) => x.id === tab)!;
 	const tabs = onServer() ? TABS.filter((x) => x.id !== "vision") : TABS;
 	const sv = onServer() ? "_server" : "";
+	const at = tabs.findIndex((x) => x.id === tab);
+	const opens = (i: number) => tabs[i].part !== tabs[i - 1]?.part;
 
 	return (
 		<div class={`ext settings${tab === "vision" && !searching ? " vision-settings" : ""}`}>
@@ -788,9 +852,14 @@ function SettingsBody() {
 						}}
 					/>
 				</label>
-				<ul class={`ext-list${searching ? " quiet" : ""}`} role="tablist" aria-label={t("editor.settings")} style={{ "--at": tabs.findIndex((x) => x.id === tab) }}>
-					{tabs.map((s) => (
-						<li key={s.id}>
+				<ul class={`ext-list${searching ? " quiet" : ""}`} role="tablist" aria-label={t("editor.settings")} style={{ "--at": at, "--parts": tabs.filter((_, i) => i <= at && opens(i)).length }}>
+					{tabs.map((s, i) => (
+						<li key={s.id} role="presentation">
+							{opens(i) && (
+								<span class="settings-part" aria-hidden="true">
+									{t(s.part)}
+								</span>
+							)}
 							<button
 								type="button"
 								role="tab"
@@ -856,7 +925,7 @@ function SettingsBody() {
 							)}
 						</header>
 						{tab === "general" ? (
-							<General />
+							<General onTutorials={() => setTab("tutorials")} />
 						) : tab === "appearance" ? (
 							<Appearance />
 						) : tab === "sounds" ? (
@@ -865,14 +934,11 @@ function SettingsBody() {
 								<Soundboard />
 							</>
 						) : tab === "devices" ? (
-							<>
-								<Group id="screen-table" title={t("access.screens_title")} hint={t("access.screens_hint")}>
-									<Screens go={setTab} />
-								</Group>
-								<Devices live={live} refresh={refreshAccess} />
-							</>
+							<Devices live={live} refresh={refreshAccess} go={setTab} />
 						) : tab === "companions" ? (
 							<CompanionApps />
+						) : tab === "assistant" ? (
+							<AssistantSettings />
 						) : tab === "hosting" ? (
 							<Hosting onScreens={(to) => setTab(to ?? "devices")} />
 						) : tab === "performance" ? (
@@ -884,10 +950,12 @@ function SettingsBody() {
 								<OldEngine />
 								<Updates />
 							</>
+						) : tab === "tutorials" ? (
+							<Tutorials />
 						) : tab === "suggest" ? (
-							<div id="set-suggest">
-								<Suggest plain />
-							</div>
+							<Group id="suggest">
+								<Suggest />
+							</Group>
 						) : (
 							<Help mac={mac} />
 						)}

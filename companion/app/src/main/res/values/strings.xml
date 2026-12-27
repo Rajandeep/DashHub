@@ -27,6 +27,14 @@
     <string name="settings_first">Adjust display settings first</string>
     <string name="scan_qr">Scan the code</string>
     <string name="enter_address">Enter a link or address</string>
+    <string name="bluetooth_use">Connect over Bluetooth</string>
+    <string name="bluetooth_fallback">Bluetooth when the network fails</string>
+    <string name="bluetooth_fallback_hint">On a Wi-Fi where devices cannot see each other, the dashboard goes through Bluetooth by itself. Stay within a few meters of the PC.</string>
+    <string name="pair_bluetooth">This device and the PC will connect over Bluetooth, without Wi-Fi. There is nothing to accept in the Bluetooth settings.</string>
+    <string name="pair_bluetooth_error">Bluetooth couldn’t reach the PC. Keep Bluetooth on here and on the PC, and stay within a few meters. If it still fails, remove this device in the PC’s Bluetooth settings and the PC in this device’s, then scan a new code.</string>
+    <string name="bluetooth_settings">Open Bluetooth settings</string>
+    <string name="bluetooth_stuck">Bluetooth can’t reach DashHub either. Check that the PC is on and close by. If it is, remove this device in the PC’s Bluetooth settings and the PC in this device’s. The connection then comes back by itself.</string>
+    <string name="status_bluetooth">Linked to your PC over Bluetooth</string>
     <string name="usb_question">Connecting with a cable?</string>
     <string name="pairing_progress">Pairing…</string>
     <string name="pair_code_error">That code has expired or was already used. Show a new one in DashHub and scan again.</string>
@@ -45,6 +53,8 @@
     <string name="usb_connection_help">Only worth it for a screen that stays plugged into the PC. For normal use, close this and pair over Wi-Fi with the code.\n\n<b>Turn on debugging (once)</b>\n1. In Android settings, open About phone and tap Build number 7 times.\n2. Open Developer options (often under System) and turn on USB debugging, or Wireless debugging.\n\n<b>With a USB cable</b>\n1. Plug the phone into the PC with a data cable.\n2. On the PC, open DashHub, then Settings, Companion Apps, USB, and choose Find devices.\n3. Tap Allow on the phone, then choose Open DashHub on the PC (or Install if the app is missing).\n\n<b>With wireless debugging (Android 11 and later)</b>\n1. In Wireless debugging, tap Pair device with pairing code.\n2. On the PC, under ADB over Wi-Fi, enter the address and code shown on the phone and choose Pair.\n3. Enter the IP address and port from the main Wireless debugging screen, choose Connect, then Open DashHub.\n\nWhen this app asks, confirm the connection.</string>
     <string name="scan_instruction">Point the camera at the code on your PC.</string>
     <string name="scan_wrong_code">This is not a DashHub pairing code. On your PC, open Settings, Companion Apps, Pair an Android device.</string>
+    <string name="scan_download_code">This code only downloads the app, and you already have it. On your PC, click “The app is installed”, then scan the next code.</string>
+    <string name="scan_closer">Still looking. Move closer until the code fills most of the screen, and avoid reflections.</string>
     <string name="scan_camera_error">Camera unavailable. You can enter the link or address instead.</string>
     <string name="scan_permission">Camera access is off. Turn it on in Android settings, or enter the link or address instead.</string>
 
@@ -55,6 +65,7 @@
     <string name="status_live">Linked to %1$s. Changes you make on the PC show up here right away.</string>
     <string name="status_offline">Can’t reach %1$s. Check that DashHub is running and both devices are on the same Wi-Fi.</string>
     <string name="status_revoked">Your PC removed this device. Scan a new code to pair again.</string>
+    <string name="status_unlinked">Your dashboard still opens, but your PC can no longer manage this device. Scan a new code to pair again.</string>
     <string name="updated_from_pc">Updated from your PC</string>
     <string name="settings_error">Could not save that setting. Try again.</string>
 
@@ -169,6 +180,18 @@
     <string name="feedback_waiting">Waiting for a reply</string>
     <string name="feedback_available">Already available</string>
     <string name="feedback_image">Image from the DashHub team</string>
+    <string name="feedback_talk">Rather chat about it? Come say hi on Discord or Reddit.</string>
+    <string name="feedback_reply_label">Your reply</string>
+    <string name="feedback_closed">Closed</string>
+    <string name="feedback_closed_hint">This conversation is closed. If you have more to say, send new feedback.</string>
+    <string name="feedback_closes">This conversation closes on %1$s if you don\'t reply.</string>
+    <string name="feedback_too_many_replies">You\'ve sent a lot of replies. Try again in an hour.</string>
+    <string name="feedback_reply_not_sent">Your reply couldn\'t be sent. Check your connection and try again.</string>
+    <string name="feedback_reply_send">Send</string>
+    <string name="feedback_number">Feedback %1$d</string>
+    <string name="feedback_yours">Your message</string>
+    <string name="discord" translatable="false">Discord</string>
+    <string name="reddit" translatable="false">Reddit</string>
     <string name="feedback_sent_with_inbox">Sent. Replies will appear in My feedback.</string>
     <string name="feedback_retry">Try again</string>
     <string name="feedback_missing">This feedback is no longer available.</string>
@@ -176,7 +199,7 @@
     <string name="suggestion_hint">Your suggestion</string>
     <string name="suggestion_send">Send suggestion</string>
     <string name="suggestion_sent">Thanks for your suggestion!</string>
-    <string name="suggestion_rate_limit">You have sent several suggestions today. Try again tomorrow.</string>
+    <string name="suggestion_rate_limit">You have sent several suggestions. Try again in an hour.</string>
     <string name="suggestion_error">Could not send your suggestion. Check your connection and try again.</string>
     <string name="external_charge_options">External charging (experimental)</string>
     <string name="external_charge_options_hint">Optional direct local Shelly Gen2+ plug control. Adds battery cycles. Requires an independent auto-on timer.</string>
@@ -239,4 +262,52 @@
     <string name="update_title">Update available</string>
     <string name="update_body">Version %1$s is ready to install. Your pairing and settings stay as they are.</string>
     <string name="update_later">Later</string>
+    <string name="input_title">Keyboard and mouse</string>
+    <string name="input_hint">Control a computer or a TV over Bluetooth, with nothing to install on it.</string>
+    <string name="input_no_host">Not connected</string>
+    <string name="input_connected">Connected to %1$s</string>
+    <string name="input_connecting">Connecting to %1$s…</string>
+    <string name="input_connect_title">Connect a computer or a TV</string>
+    <string name="input_connect_steps">1. Make this device visible.\n2. On the computer or TV, open the Bluetooth settings and add a device.\n3. Choose “%1$s” and accept on both sides.</string>
+    <string name="input_visible">Make visible</string>
+    <string name="input_known">Already paired</string>
+    <string name="input_known_hint">If one of them refuses to connect, remove this device from its Bluetooth settings, then pair it again.</string>
+    <string name="input_old_android">This needs Android 9 or later. The rest of DashHub works as usual.</string>
+    <string name="input_no_bluetooth">This device has no Bluetooth.</string>
+    <string name="input_off">Bluetooth is off.</string>
+    <string name="input_turn_on">Turn Bluetooth on</string>
+    <string name="input_permission">Allow nearby devices so DashHub can connect as a keyboard and mouse.</string>
+    <string name="input_unsupported">The maker of this device turned off the part of Android that makes this possible.</string>
+    <string name="input_taken">Another app is already a Bluetooth keyboard on this device. Close it, then try again.</string>
+    <string name="input_try_again">Try again</string>
+    <string name="input_starting">Starting…</string>
+    <string name="input_pad">Trackpad</string>
+    <string name="input_pad_hint">Slide to move, tap to click.\nTwo fingers scroll, or tap for a right click.</string>
+    <string name="input_left">Left click</string>
+    <string name="input_middle">Middle click</string>
+    <string name="input_right">Right click</string>
+    <string name="input_type">Show the keyboard</string>
+    <string name="input_choose_host">Choose the device to control</string>
+    <string name="input_new_host">Pair another one</string>
+    <string name="input_disconnect">Disconnect</string>
+    <string name="input_more">More options</string>
+    <string name="input_layout">Keyboard of the other device</string>
+    <string name="input_speed">Pointer speed</string>
+    <string name="input_slow">Slow</string>
+    <string name="input_normal">Normal</string>
+    <string name="input_fast">Fast</string>
+    <string name="input_stay">Stay on outside this screen</string>
+    <string name="input_turn_off">Turn off</string>
+    <string name="key_previous">Previous</string>
+    <string name="key_play_pause">Play or pause</string>
+    <string name="key_next">Next</string>
+    <string name="key_mute">Mute</string>
+    <string name="key_volume_down">Volume down</string>
+    <string name="key_volume_up">Volume up</string>
+    <string name="key_home">Home</string>
+    <string name="key_back">Back</string>
+    <string name="key_up">Up</string>
+    <string name="key_down">Down</string>
+    <string name="key_left">Left</string>
+    <string name="key_right">Right</string>
 </resources>

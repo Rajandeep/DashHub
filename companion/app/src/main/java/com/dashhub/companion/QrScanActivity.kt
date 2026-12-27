@@ -41,16 +41,22 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
 import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.ResultPoint
 import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.QRCodeReader
+import com.google.zxing.qrcode.decoder.Decoder
+import com.google.zxing.qrcode.detector.Detector
 import java.text.NumberFormat
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+private const val PATIENCE_MS = 4_000L
+private const val ADVICE_MS = 9_000L
+private val HINTS = mapOf(DecodeHintType.TRY_HARDER to true)
 
 @Suppress("DEPRECATION")
 class QrScanActivity : Activity() {
@@ -82,6 +88,12 @@ class QrScanActivity : Activity() {
     private var resumed = false
     private var generation = 0
     private var lastFrame = 0L
+    private var lenses = emptyList<QrLens>()
+    private var lens: QrLens? = null
+    private var manualZoom = false
+    private var sweepStep = 0
+    private var lastChange = 0L
+    private var searchingSince = 0L
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -162,6 +174,7 @@ class QrScanActivity : Activity() {
             private var requested = 1f
             override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
                 requested = zoom
+                manualZoom = true
                 return true
             }
             override fun onScale(detector: ScaleGestureDetector): Boolean {
@@ -214,9 +227,50 @@ class QrScanActivity : Activity() {
         instruction.setText(R.string.scan_instruction)
         val manager = ContextCompat.getSystemService(this, CameraManager::class.java)!!
         val choices = runCatching { ranked(manager) }.getOrDefault(emptyList())
+        lenses = choices.filter { it.rear }
+        manualZoom = false
+        searchingSince = SystemClock.elapsedRealtime()
+        open(manager, choices)
+    }
+
+    private fun open(manager: CameraManager, choices: List<QrLens>) {
         val attempt = ++generation
         opening = true
+        sweepStep = 0
+        lastChange = SystemClock.elapsedRealtime()
         openNext(manager, choices, 0, attempt)
+    }
+
+    /** Helps a code that is too small, too far or out of focus, unless the person zooms by hand. */
+    private fun search(corners: List<Pair<Float, Float>>, width: Int, height: Int) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - searchingSince >= ADVICE_MS) instruction.setText(R.string.scan_closer)
+        if (manualZoom || opening) return
+        if (corners.isNotEmpty()) {
+            val closer = qrZoom(zoom * qrZoomIn(corners, width, height), maxZoom, minZoom)
+            if (closer > zoom * 1.15f) {
+                // The camera needs a moment to settle at its new zoom.
+                if (now - lastChange < 700) return
+                setZoom(closer)
+                sweepStep = -1
+                lastChange = now
+                return
+            }
+        }
+        if (now - lastChange < PATIENCE_MS) return
+        lastChange = now
+        val views = qrSweep(minZoom, maxZoom)
+        if (++sweepStep < views.size) return setZoom(views[sweepStep])
+        val current = lens
+        val others = lenses.filter { it.id != current?.id }
+        // The zoom of a logical camera already goes through all its lenses.
+        if (camera == null || current == null || current.logical || others.isEmpty()) {
+            sweepStep = 0
+            return setZoom(1f)
+        }
+        val next = lenses.dropWhile { it.id != current.id }.drop(1) + lenses.takeWhile { it.id != current.id } + current
+        stopCapture()
+        open(ContextCompat.getSystemService(this, CameraManager::class.java)!!, next)
     }
 
     @SuppressLint("MissingPermission")
@@ -246,6 +300,7 @@ class QrScanActivity : Activity() {
                 override fun onOpened(device: CameraDevice) {
                     if (failed || !isCurrent(attempt)) { device.close(); return }
                     camera = device
+                    lens = choice
                     try { configure(device, info, attempt) { fail(device) } }
                     catch (_: Exception) { fail(device) }
                 }
@@ -264,7 +319,9 @@ class QrScanActivity : Activity() {
 
     private fun configure(device: CameraDevice, info: CameraCharacteristics, attempt: Int, fallback: () -> Unit) {
         val streams = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return fallback()
-        val size = nearest(streams.getOutputSizes(ImageFormat.YUV_420_888), 640, 480) ?: return fallback()
+        // An old camera only promises small pictures next to its preview.
+        val basic = info.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL) == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY
+        val size = nearest(streams.getOutputSizes(ImageFormat.YUV_420_888), if (basic) 640 else 1280, if (basic) 480 else 960) ?: return fallback()
         sensorRotation = info.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
         val textureSize = preferredPreview(streams.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty())
             ?: return fallback()
@@ -343,6 +400,7 @@ class QrScanActivity : Activity() {
     }
 
     private fun adjustZoom(direction: Int) {
+        manualZoom = true
         val discrete = legacy?.let { dev ->
             runCatching { dev.parameters.zoomRatios.orEmpty().map { it / 100f } }.getOrNull()
         }
@@ -392,15 +450,21 @@ class QrScanActivity : Activity() {
 
     private fun decode(luma: ByteArray, width: Int, height: Int, attempt: Int) {
         worker.execute {
+            var corners = emptyList<Pair<Float, Float>>()
             val payload = runCatching {
                 val image = PlanarYUVLuminanceSource(luma, width, height, 0, 0, width, height, false)
-                QRCodeReader().decode(BinaryBitmap(HybridBinarizer(image))).text
+                val code = Detector(HybridBinarizer(image).blackMatrix).detect(HINTS)
+                corners = code.points.map { point: ResultPoint -> point.x to point.y }
+                Decoder().decode(code.bits, HINTS).text
             }.getOrNull()
             runOnUiThread {
                 decoding.set(false)
-                if (!isCurrent(attempt) || payload == null) return@runOnUiThread
+                if (!isCurrent(attempt)) return@runOnUiThread
+                if (payload == null) return@runOnUiThread search(corners, width, height)
+                lastChange = SystemClock.elapsedRealtime()
+                searchingSince = lastChange
                 if (pairingLink(payload) == null) {
-                    instruction.setText(R.string.scan_wrong_code)
+                    instruction.setText(if (isDownloadLink(payload)) R.string.scan_download_code else R.string.scan_wrong_code)
                     return@runOnUiThread
                 }
                 setResult(RESULT_OK, Intent().putExtra("qr", payload))
@@ -553,19 +617,19 @@ class QrScanActivity : Activity() {
         minHeight = dp(48)
         setPadding(dp(14), 0, dp(14), 0)
         val states = arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf())
-        setTextColor(ColorStateList(states, intArrayOf(0xff988c91.toInt(), 0xfff7e7e4.toInt())))
+        setTextColor(ColorStateList(states, intArrayOf(0xff8c9198.toInt(), 0xfff7e7e4.toInt())))
         fun shape(color: Int, line: Int) = GradientDrawable().apply {
             cornerRadius = dp(10).toFloat()
             setColor(color)
             setStroke(dp(1), line)
         }
         val fill = StateListDrawable().apply {
-            addState(intArrayOf(-android.R.attr.state_enabled), shape(0xff1a171e.toInt(), 0xff302833.toInt()))
-            addState(intArrayOf(android.R.attr.state_focused), shape(0xff321e28.toInt(), 0xffe57175.toInt()))
-            addState(intArrayOf(), shape(0xff25212a.toInt(), 0xff514553.toInt()))
+            addState(intArrayOf(-android.R.attr.state_enabled), shape(0xff171a1e.toInt(), 0xff282d33.toInt()))
+            addState(intArrayOf(android.R.attr.state_focused), shape(0xff1e2a36.toInt(), 0xff8db8e6.toInt()))
+            addState(intArrayOf(), shape(0xff21252a.toInt(), 0xff454c53.toInt()))
         }
         backgroundTintList = null
-        background = RippleDrawable(ColorStateList.valueOf(0x33e57175), fill, null)
+        background = RippleDrawable(ColorStateList.valueOf(0x338db8e6), fill, null)
         elevation = 0f
         stateListAnimator = null
     }

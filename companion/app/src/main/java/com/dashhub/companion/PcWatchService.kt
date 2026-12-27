@@ -32,7 +32,9 @@ class PcWatchService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun watch(named: java.net.URI) {
+    private fun watch(start: java.net.URI) {
+        var named = start
+        val storage = PanelPreferences(this)
         val power = ContextCompat.getSystemService(this, PowerManager::class.java)!!
         val cpu = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dashhub:watch").apply { acquire(24 * 3_600_000L) }
         val wifi = ContextCompat.getSystemService(applicationContext, WifiManager::class.java)
@@ -41,13 +43,19 @@ class PcWatchService : Service() {
             var down = false
             // Off power the watch ends, so a battery is never drained by it.
             while (!power.isInteractive && BatteryHealth.get(this).read().plugged == true) {
-                if (pcAnswers(resolvePc(named)?.let { CompanionClient.ping(it) } ?: 0)) {
+                if (pcAnswers(resolvePc(named)?.let { CompanionClient.ping(it) } ?: 0) || BluetoothTunnel.origin(storage.session()) != null) {
                     if (down) {
                         @Suppress("DEPRECATION")
                         power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "dashhub:wake").acquire(10_000)
                         break
                     }
-                } else down = true
+                } else {
+                    down = true
+                    storage.session()?.takeIf { parseHttp(it.origin)?.let { saved -> sameOrigin(named, saved) } == true }?.let { session ->
+                        BluetoothTunnel.connect(this, session)
+                        PcFinder.find(this, session)?.takeIf { storage.move(session, it) }?.let { named = java.net.URI(it) }
+                    }
+                }
                 Thread.sleep(10_000)
             }
         } catch (_: InterruptedException) {

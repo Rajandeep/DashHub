@@ -1,3 +1,4 @@
+import { Fragment } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { lang, locale, t } from "../core/i18n";
 import { Icon } from "../core/icons";
@@ -6,8 +7,11 @@ import { accentOf, actionMeta, deck, hosting, light, plugins, readings, scoped, 
 import { tileStyle } from "../deck/Deck";
 import { cpuTemperatureSetup } from "../widgets/cpuTemperature";
 import { qualifyLabels } from "./catalog";
-import { addPreset, carried, currentPage, dialog, fits, keySized, machineList, newWidget, pcNames, relayedOf, showPanel, spotUnder, storeSlug, surface, type Spot } from "./model";
+import { alphabetical, bySection } from "./groups";
+import { addPreset, carried, currentPage, dialog, fits, keySized, machineList, newWidget, onThisPc, pageOn, pcNames, relayedOf, showPanel, spotUnder, storeSlug, surface, type Spot } from "./model";
+import { useExtensionMenu } from "./ExtensionMenu";
 import { fuzzy } from "./search";
+import { useStored } from "./stored";
 import { badgeOf, noteOf, shot } from "./StreamDeck";
 import { pasteCode } from "./WidgetCode";
 import { missingFields, WidgetSetup } from "./WidgetSetup";
@@ -27,10 +31,16 @@ export type Item = {
 	keywords?: string[];
 	aliases?: { key: string; label: string; keywords?: string[] }[];
 	where?: string;
+	section?: string;
+	sectionOff?: boolean;
+	/** Other names it is looked up by: its extension's id and the products that extension covers. */
+	lookup?: string;
 };
-type Category = { id: string; name: string; icon: string; items: Item[]; mixed?: boolean; off?: boolean; where?: string; install?: PluginInfo[] };
+type Category = { id: string; name: string; icon: string; items: Item[]; mixed?: boolean; off?: boolean; builtin?: boolean; where?: string; install?: PluginInfo[] };
 
-function itemsOf(p: PluginInfo, from: string): Item[] {
+function itemsOf(p: PluginInfo, from: string, head: PluginInfo): Item[] {
+	const file = (x: { section?: string }) => (p === head ? { section: x.section } : { section: p.name, sectionOff: !p.enabled });
+	const lookup = [p.id, ...(p.keywords ?? [])].join(" ");
 	const shared = relayedOf(p);
 	const where = shared?.machines?.length ? machineList(shared.machines) : undefined;
 	const at = where ? `${p.name} · ${where}` : from;
@@ -38,13 +48,15 @@ function itemsOf(p: PluginInfo, from: string): Item[] {
 			key: m.type,
 			label: m.label,
 			icon: m.icon,
-			hint: t("editor.widget_w_h", { w: units(m.w), h: units(m.h) }),
+			hint: `${units(m.w)} × ${units(m.h)}`,
 			base: newWidget(m.type) ?? { type: m.type, w: m.w, h: m.h },
 			from: at,
 			source: p.name,
 			owner: p.id,
 			keywords: m.keywords,
 			where,
+			lookup,
+			...file(m),
 		}));
 	const presets = p.presets
 		.filter((x) => !x.hidden)
@@ -59,6 +71,8 @@ function itemsOf(p: PluginInfo, from: string): Item[] {
 			owner: p.id,
 			keywords: x.keywords,
 			where,
+			lookup,
+			...file(x),
 		}));
 	// A widget borrowed from the extension it is bundled with (a launcher's own game library) leads, as in the sections that hold nothing else.
 	const borrowed = (i: Item) => i.base.type.includes(".") && !i.base.type.startsWith(`${p.id}.`);
@@ -148,7 +162,7 @@ export function useCategories(): Category[] {
 					...styles.map(([v, name]) => ({
 						...item,
 						key: `clock:${v}`,
-						label: `${item.label} (${t(name).split(":")[0].toLowerCase()})`,
+						label: `${item.label} (${t(name).split(":")[0].trim().toLowerCase()})`,
 						base: { ...item.base, design: v },
 					})),
 				];
@@ -172,7 +186,7 @@ export function useCategories(): Category[] {
 				const install = members.filter((p) => relayedOf(p)?.needs_install);
 				// The extension a section is named after lists its items first, wherever the manifest put it.
 				const ordered = [head, ...members.filter((p) => p !== head)];
-				return { id, name, icon, items: ordered.flatMap((p) => itemsOf(p, name)), off: members.every((p) => !p.enabled), install: install.length ? install : undefined };
+				return { id, name, icon, items: ordered.flatMap((p) => itemsOf(p, name, head)), builtin: head.builtin || head.system, off: members.every((p) => !p.enabled), install: install.length ? install : undefined };
 			})
 			.filter((c) => c.items.length);
 		const all = [core, ...rest];
@@ -182,38 +196,20 @@ export function useCategories(): Category[] {
 				const home = id === "core" ? core : rest.find((c) => c.id === id);
 				if (!home || home === from) continue;
 				const at = home.items.map((i) => i.key === after || i.base.type === after || i.base.type === item.base.type).lastIndexOf(true);
-				home.items.splice(at < 0 ? home.items.length : at + 1, 0, { ...item, from: home.name, source: from === core ? home.name : item.source });
+				home.items.splice(at < 0 ? home.items.length : at + 1, 0, { ...item, from: home.name, source: from === core ? home.name : item.source, section: undefined, sectionOff: undefined });
 				from.items = from.items.filter((i) => i !== item);
 			}
-		return deduplicate(all.filter((c) => c.items.length)).map((c) => {
+		return deduplicate([core, ...alphabetical(rest, locale(), (c) => !!c.builtin)].filter((c) => c.items.length)).map((c) => {
 			const where = c.items[0].where;
 			return where && c.items.every((i) => i.where === where) ? { ...c, where } : c;
 		});
 	}, [plugins.value, lang.value, pcNames.value]);
 }
 
-export const itemWords = (i: Item) => [i.label, ...(i.aliases ?? []).map((a) => a.label), ...[i, ...(i.aliases ?? [])].flatMap((x) => x.keywords ?? []).map((k) => t(k))].join(" ");
+export const itemWords = (i: Item) => [i.label, ...(i.aliases ?? []).map((a) => a.label), ...[i, ...(i.aliases ?? [])].flatMap((x) => x.keywords ?? []).map((k) => t(k)), i.section, i.lookup].join(" ");
 
 // The command palette adds items through the mounted library, which owns the setup dialog an item may need first.
 export const libraryAdd: { add?: (i: Item) => void } = {};
-
-function read(key: string): string[] {
-	try {
-		const v = JSON.parse(localStorage.getItem(key) ?? "[]");
-		return Array.isArray(v) ? v : [];
-	} catch {
-		return [];
-	}
-}
-
-function useStored(key: string) {
-	const [list, setList] = useState(() => read(key));
-	const save = (next: string[]) => {
-		localStorage.setItem(key, JSON.stringify(next));
-		setList(next);
-	};
-	return [list, save] as const;
-}
 
 function carry(e: PointerEvent, item: Item, put: (at?: Spot) => void, dragged: { current: boolean }) {
 	if (e.button !== 0) return;
@@ -241,12 +237,13 @@ function carry(e: PointerEvent, item: Item, put: (at?: Spot) => void, dragged: {
 
 function Thumb({ w, h, icon }: { w: number; h: number; icon: string }) {
 	const k = 30 / Math.max(w, h);
-	const tw = Math.max(8, w * k),
-		th = Math.max(8, h * k);
-	const size = Math.min(16, Math.min(tw, th) - 4);
+	const tw = Math.max(16, w * k),
+		th = Math.max(16, h * k);
 	return (
 		<span class="lib-thumb" aria-hidden="true">
-			<span style={{ width: `${tw}px`, height: `${th}px` }}>{size >= 9 && <Icon name={icon} size={size} />}</span>
+			<span style={{ width: `${tw}px`, height: `${th}px` }}>
+				<Icon name={icon} size={Math.min(16, tw - 4, th - 4)} />
+			</span>
 		</span>
 	);
 }
@@ -331,17 +328,21 @@ export function Library() {
 		{ id: "favorites", name: t("editor.favorites"), icon: "star", items: pick(favorites), mixed: true },
 		{ id: "recent", name: t("editor.recent"), icon: "clock", items: pick(recent), mixed: true },
 	].filter((c) => c.items.length);
-	const hidden = categories.filter((c) => c.off).length;
-	const all = [...mine, ...categories.filter((c) => everything || !c.off)];
+	const { favorites: pinned, menu, open: openMenu } = useExtensionMenu();
+	const top = categories.filter((c) => pinned.includes(c.id));
+	const others = categories.filter((c) => !pinned.includes(c.id));
+	const hidden = others.filter((c) => c.off).length;
+	const all = [...top, ...mine, ...others.filter((c) => everything || !c.off)];
+	const starts = [top.length, top.length + mine.length];
 	const current = all.find((c) => c.id === open) ?? categories[0];
 	const found = q
 		? categories
 				.map((c) => {
 					const scored = c.items
-						.map((i) => ({ i, score: fuzzy(q, `${itemWords(i)} ${c.name} ${i.hint} ${i.source}`) + fuzzy(q, i.label) }))
+						.map((i) => ({ i, score: fuzzy(q, `${itemWords(i)} ${c.name} ${i.hint} ${i.source}`) + fuzzy(q, `${i.label} ${i.section ?? ""}`) }))
 						.filter((x) => x.score)
 						.sort((a, b) => b.score - a.score);
-					return { ...c, items: scored.map((x) => x.i), best: (scored[0]?.score ?? 0) - (c.off ? 0.5 : 0) };
+					return { ...c, items: scored.map((x) => x.i), best: (scored[0]?.score ?? 0) + (fuzzy(q, `${c.name} ${c.id}`) ? 5 : 0) - (c.off ? 5.5 : 0) };
 				})
 				.filter((c) => c.items.length)
 				.sort((a, b) => b.best - a.best)
@@ -356,7 +357,7 @@ export function Library() {
 		if (i.key === CODE) return void (pasteCode.value = { spot: at });
 		const page = currentPage();
 		const plugin = plugins.value.find((p) => p.id === i.owner);
-		if (plugin && page && (!at || fits(page, { ...at, w: i.base.w, h: i.base.h })) && (!plugin.enabled || missingFields(plugin, i.base.type).length)) {
+		if (plugin && page && (!at || fits(pageOn(page), { ...at, w: i.base.w, h: i.base.h })) && (!plugin.enabled || missingFields(plugin, i.base.type).length)) {
 			clearTimeout(timer.current);
 			setPeek(null);
 			setSetup({ id: plugin.id, item: i, at });
@@ -436,9 +437,16 @@ export function Library() {
 	};
 
 	const cpuPlatform = scoped(readings(), currentPage()?.machine).system?.platform;
-	const rows = (c: Category, shared = sharedBadge(c)) => (
+	const rows = (c: Category, shared = sharedBadge(c)) => (c.mixed ? [{ name: "", off: false, items: c.items }] : bySection(c.items, locale(), !!q)).map((part) => (
+		<Fragment key={part.name}>
+		{part.name && (
+			<h4 class="lib-sub">
+				{part.name}
+				{part.off && !c.off && <span class="tag">{t("editor.off_2")}</span>}
+			</h4>
+		)}
 		<ul class="lib-rows">
-			{c.items.map((i) => {
+			{part.items.map((i) => {
 				const on = favoriteItems.has(i);
 				const own = keys ? badgeOf(i.base.type) : "";
 				const badge = own === shared ? "" : own;
@@ -449,6 +457,7 @@ export function Library() {
 						<button
 							type="button"
 							class="lib-add"
+							data-item={i.key}
 							title={t("editor.add_name_to_the_page", { name: i.label })}
 							onPointerDown={(e) => carry(e, i, (at) => add(i, at), dragged)}
 							onClick={(e) => (dragged.current && e.detail ? (dragged.current = false) : add(i))}
@@ -481,7 +490,8 @@ export function Library() {
 				);
 			})}
 		</ul>
-	);
+		</Fragment>
+	));
 
 	return (
 		<aside class="ed-left" ref={aside} aria-label={t("editor.library")}>
@@ -510,9 +520,14 @@ export function Library() {
 							<button
 								type="button"
 								key={c.id}
-								class={`lib-cat${on ? " on" : ""}${c.off ? " off" : ""}${mine.length && n === mine.length ? " split" : ""}`}
+								data-cat={c.id}
+								class={`lib-cat${on ? " on" : ""}${c.off ? " off" : ""}${n && starts.includes(n) ? " split" : ""}`}
 								aria-current={on ? "true" : undefined}
 								title={c.where ? `${c.name} · ${c.where}` : c.name}
+								onContextMenu={(e) => {
+									const members = onThisPc(plugins.value.filter((p) => p.category === c.id));
+									if (members.length) openMenu(e, { id: c.id, name: c.name, members: members.sort((a, b) => Number(b.id === c.id) - Number(a.id === c.id)) });
+								}}
 								onClick={() => {
 									setQuery("");
 									setOpen(c.id);
@@ -533,6 +548,7 @@ export function Library() {
 						</button>
 					)}
 				</nav>
+				{menu}
 				<div class="lib-items" onScroll={() => peekAt(null)}>
 					{q ? (
 						found.length ? (

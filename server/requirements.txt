@@ -20,8 +20,18 @@ pyobjc-framework-Quartz; sys_platform == "darwin"
 pyobjc-framework-ApplicationServices; sys_platform == "darwin"
 pyobjc-framework-GameController; sys_platform == "darwin"
 pyobjc-framework-ScreenCaptureKit; sys_platform == "darwin"
+pyobjc-framework-IOBluetooth; sys_platform == "darwin"
 # Lightweight local capture and verification of optional, signed OCR packs
 mss>=10.2,<11
 PyNaCl>=1.5,<2
 # Pairing with a DashHub server: its certificate authority and mutual TLS
 cryptography>=42
+# MIDI devices (no ready-made package past Python 3.12), and the TVs and infrared senders of the universal remote. DashHub starts without them.
+python-rtmidi>=1.5.8,<2; python_version < "3.13"
+androidtvremote2>=0.3,<0.4
+pyatv>=0.18,<0.19
+broadlink>=0.19,<0.20
+# Lepro light strips, over Bluetooth
+bleak>=3,<4; sys_platform != "darwin"
+# Dictation in the editor, on this PC. Its engine only comes ready-made for these processors; elsewhere the microphone button stays hidden.
+transcribe-cpp>=0.6,<0.7; platform_machine == "AMD64" or platform_machine == "x86_64" or platform_machine == "arm64" or platform_machine == "aarch64"

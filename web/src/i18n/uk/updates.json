@@ -49,5 +49,16 @@
   "updates.feedback_waiting": "Очікує на відповідь",
   "updates.feedback_available": "Уже доступно",
   "updates.feedback_image": "Зображення від команди DashHub",
-  "updates.feedback_privacy": "Відповіді можна прочитати без облікового запису в розділі «Мої відгуки» цієї інсталяції. Термін звернення — 90 днів."
+  "updates.feedback_talk": "Хочете обговорити це в чаті? Завітайте в Discord або на Reddit.",
+  "updates.feedback_reply_label": "Ваша відповідь",
+  "updates.feedback_closed": "Закрито",
+  "updates.feedback_closed_hint": "Цю розмову закрито. Якщо хочете щось додати, надішліть новий відгук.",
+  "updates.feedback_closes": "Ця розмова закриється {date}, якщо ви не відповісте.",
+  "updates.feedback_number": "Відгук {number}",
+  "updates.feedback_yours": "Ваше повідомлення",
+  "updates.feedback_privacy": "Відповіді можна прочитати без облікового запису в розділі «Мої відгуки» цієї інсталяції. Термін звернення — 90 днів.",
+  "updates.star_title": "Вам подобається DashHub?",
+  "updates.report_send": "Надіслати розробнику",
+  "updates.report_text": "Що надсилається",
+  "updates.report_hint": "Надсилає текст вище разом із версією DashHub, системою та мовою."
 }

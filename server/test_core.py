@@ -17,14 +17,22 @@ import aiohttp  # noqa: E402
 from aiohttp import web  # noqa: E402
 from aiohttp.test_utils import make_mocked_request  # noqa: E402
 
-from dashhub import deck, profiles, starters  # noqa: E402
+from dashhub import deck, profiles, starters, tiles  # noqa: E402
 from dashhub.routes import editor as editor_routes, extensions, preferences  # noqa: E402
 from dashhub.api import Plugin, action, field  # noqa: E402
 from dashhub.host import Host  # noqa: E402
 from dashhub.builtin.feeds import Feeds  # noqa: E402
 from dashhub.builtin.flow import Flow  # noqa: E402
 from dashhub.routes import base  # noqa: E402
+from dashhub.focus import app_name  # noqa: E402
+from dashhub.paths import write_json  # noqa: E402
 from dashhub.routes.base import guard, lens  # noqa: E402
+
+assert base._sse("state", {"\udcd1": ["Привет\udcd1"]}) == 'event: state\ndata: {"?": ["Привет?"]}\n\n'.encode(), "a broken name must not cut the stream"
+with tempfile.TemporaryDirectory() as broken:
+    write_json(Path(broken) / "deck.json", {"app": "Привет\udcd1"})
+    assert json.loads((Path(broken) / "deck.json").read_text("utf-8")) == {"app": "Привет?"}, "nor stop a save"
+assert app_name("Телегра\udcd1") == "телегра" and app_name("Телеграм.app") == "телеграм"
 
 OLD = {
     "theme": {"accent": "#6b1a22"},
@@ -49,7 +57,7 @@ deck.clean(cfg)
 assert cfg["profiles"][0]["pages"] == ["p1"] and cfg["profiles"][0]["apps"] == ["obs64.exe"] and cfg["profiles"][0]["id"]
 assert cfg["profiles"][0]["trigger"] == "foreground"
 assert cfg["profiles"][0]["anyFullscreen"] is False and cfg["profiles"][0]["exclude"] == []
-assert cfg["profiles"][0]["immersive"] is False
+assert not {"immersive", "bar", "side"} & cfg["profiles"][0].keys()
 cfg["profiles"][0]["defaultPage"] = "p1"
 assert deck.clean(cfg)["profiles"][0]["defaultPage"] == "p1"
 cfg["profiles"][0]["defaultPage"] = "gone"
@@ -101,12 +109,12 @@ for enabled in (set(), {"discord"}, basic, full):
         fits(page)
         assert page["widgets"]
         assert page.get("requires") is None or page["requires"] in enabled
-        for w in page["widgets"]:
+        for w in tiles.of(page):
             assert "." not in w["type"] or w["type"].split(".")[0] in enabled
             assert not w.get("control") or w["control"].split(".")[0] in enabled
             assert all(a["do"].split(".")[0] in enabled for a in deck.walk(w.get("actions")))
             assert w.get("channel") != "media" or w.get("control") != "sonar.volume"
-    types = {w["type"] for p in cfg["pages"] for w in p["widgets"]}
+    types = {w["type"] for p in cfg["pages"] for w in tiles.of(p)}
     assert ("obs.monitor" in types) == ("obs" in enabled)
     assert ("agents.sessions" in types) == ("agents" in enabled)
     home = cfg["pages"][0]["widgets"]
@@ -114,9 +122,8 @@ for enabled in (set(), {"discord"}, basic, full):
     if "windows" in enabled:
         assert sound and sound["direction"] == "v" and sound["design"] == "rail" and sound["h"] > sound["w"]
         actions = {a["do"] for w in home for a in w.get("actions", [])}
-        voice = {"discord.mute", "discord.deafen"} if "discord" in enabled else {"windows.mic_mute", "windows.mute"}
-        assert voice <= actions
-        assert not actions & ({"discord.mute", "discord.deafen", "windows.mic_mute", "windows.mute"} - voice)
+        voice = {"discord.mute", "discord.deafen"} if "discord" in enabled else {"windows.mic_mute"}
+        assert actions & {"discord.mute", "discord.deafen", "windows.mic_mute"} == voice
 assert deck.empty()["pages"][0]["widgets"] == [] and deck.empty()["profiles"] == []
 
 current = starters.build(
@@ -133,15 +140,15 @@ assert general["pages"] == [current["pages"][i]["id"] for i in (0, 1, 2, 3, 8)]
 assert development["pages"] == [current["pages"][3]["id"]]
 home = current["pages"][0]["widgets"]
 assert [(w["type"], w["x"], w["y"], w["w"], w["h"]) for w in home] == [
-    ("clock", 0, 0, 6, 4), ("weather.now", 0, 4, 6, 2), ("media.player", 6, 0, 10, 4),
-    ("battery.list", 0, 6, 5, 4), ("slider", 5, 6, 2, 4), ("button", 7, 6, 4, 2),
-    ("button", 7, 8, 4, 2), ("button", 11, 6, 2, 2), ("button", 11, 8, 2, 2),
-    ("media.lyrics", 6, 4, 10, 2), ("discord.voice", 13, 6, 3, 4),
+    ("clock", 0, 0, 6, 4), ("weather.now", 0, 4, 6, 2), ("stack", 6, 0, 10, 4), ("stack", 6, 4, 10, 2), ("stack", 0, 6, 5, 4), ("slider", 5, 6, 3, 4),
+    ("button", 8, 6, 4, 2), ("button", 8, 8, 4, 2), ("button", 12, 6, 4, 2), ("button", 12, 8, 4, 2),
 ]
-assert home[-2]["style"] == "fill" and home[-1]["compact"] is False
-assert home[7]["actions"][0]["path"] == "Steam.lnk"
+assert [[c["type"] for c in w["children"]] for w in home if w["type"] == "stack"] == [
+    ["weather.hours", "rings", "media.player"], ["media.lyrics"], ["discord.voice", "battery.list", "rings"]]
+assert all("showWhen" not in w["children"][-1] for w in (home[2], home[4])), "something is always there"
+assert home[8]["actions"][0]["path"] == "Steam.lnk"
 assert current["pages"][1]["widgets"][-2]["design"] == "rail"
-editor = current["pages"][3]["widgets"][-3]
+editor = current["pages"][3]["widgets"][-2]
 assert editor["label"] == "VSCode" and editor["actions"][0]["path"] == "Editor.lnk"
 
 for connected in (False, True):
@@ -158,6 +165,8 @@ assert all(restored[key] == custom[key] for key in ("theme", "idle", "automation
 assert restored["pages"] != custom["pages"] and len(restored["profiles"]) == 4
 
 assert deck.clean({**copy.deepcopy(OLD), "theme": {"accent": "#005577", "mode": "light"}})["theme"] == {"accent": "#005577", "mode": "light"}
+assert deck.clean({**copy.deepcopy(OLD), "theme": {"accent": "#005577", "side": "top"}})["theme"]["side"] == "top"
+assert "side" not in deck.clean({**copy.deepcopy(OLD), "theme": {"accent": "#005577", "side": "middle"}})["theme"]
 assert deck.clean({**copy.deepcopy(OLD), "theme": {"accent": "#005577", "mode": "system"}})["theme"]["mode"] == "system"
 auto = deck.clean({**copy.deepcopy(OLD), "theme": {"accent": "#005577", "mode": "hours", "from": "09:00", "to": "25:00"}})["theme"]
 assert auto == {"accent": "#005577", "mode": "hours", "from": "09:00"}, "a time that is not one is dropped"
@@ -206,7 +215,7 @@ source = deck.clean({"pages": [{"id": "p1", "name": "Ops", "widgets": [
 ]}], "sequences": [{"id": "s1", "name": "Wrap", "actions": [{"do": "windows.command", "cmd": "shutdown /s"}]},
                    {"id": "s2", "name": "Unused", "actions": []}],
     "profiles": [{"id": "pr", "name": "Ops", "pages": ["p1"], "apps": ["code.exe"], "trigger": "fullscreen",
-                  "anyFullscreen": True, "exclude": ["Chrome.exe"], "defaultPage": "p1", "immersive": True,
+                  "anyFullscreen": True, "exclude": ["Chrome.exe"], "defaultPage": "p1", "immersive": True, "side": "top",
                   "only": {"conds": [{"path": "flightsim.kind", "op": "==", "value": "helicopter"}], "join": "and"}}]})
 
 out = profiles.export(source, host, "pr")
@@ -233,8 +242,11 @@ button = new_page["widgets"][0]
 assert pid == target["profiles"][-1]["id"] and target["profiles"][-1]["pages"] == [new_page["id"]] and new_page["id"] != "p1"
 assert target["profiles"][-1]["trigger"] == "fullscreen"
 assert target["profiles"][-1]["anyFullscreen"] is True and target["profiles"][-1]["exclude"] == ["chrome.exe"]
-assert target["profiles"][-1]["defaultPage"] == new_page["id"] and target["profiles"][-1]["immersive"] is True
+assert target["profiles"][-1]["defaultPage"] == new_page["id"] and target["profiles"][-1]["bar"] == "swipe" and target["profiles"][-1]["side"] == "top"
 assert target["profiles"][-1]["only"]["conds"][0]["path"] == "flightsim.kind", "the profile condition travels with it"
+private = copy.deepcopy(source)
+private["profiles"][0]["only"]["conds"][0]["value"] = "http://192.168.1.9/x"
+assert "192.168" not in json.dumps(profiles.export(private, host, "pr")) and profiles.export(private, host, "pr")["profile"]["only"]["join"] == "and"
 assert button["actions"][0]["off"] and button["actions"][0]["review"]
 call = button["actions"][1]
 assert not call.get("off") and call["sequence"] == target["sequences"][-1]["id"] != "s1"
@@ -343,7 +355,82 @@ target = deck.clean(copy.deepcopy(OLD))
 profiles.apply(target, legacy, host)
 auto = target["automations"][-1]
 assert auto["enabled"] is False and auto["review"] and auto["actions"][0]["off"]
-for bad in ({"format": profiles.FORMAT, "version": 99, "pages": [{}]}, {"hello": 1}, [], {"pages": []}):
+# Automations travel with their profile.
+packed = deck.clean({"pages": [{"id": "p1", "name": "Desk", "widgets": [
+    {"id": "w1", "type": "timer", "x": 0, "y": 0, "w": 2, "h": 2},
+    {"type": "button", "x": 2, "y": 0, "w": 2, "h": 2, "actions": [{"do": "flow.page", "page": "p1"}, {"do": "flow.automation", "automation": "quiet"}]}]}],
+    "sequences": [{"id": "deep", "name": "Deep", "actions": [{"do": "flow.delay", "ms": 5}]}, {"id": "kept", "name": "Kept", "actions": []}],
+    "automations": [
+        {"id": "quiet", "name": "Quiet", "trigger": {"kind": "timer", "timer": "w1", "password": "DHCANARY_KEY"},
+         "also": [{"kind": "when", "conds": [{"path": "timer.w1.ends", "op": "true"}, {"path": "system.focus", "op": "==", "value": "192.168.1.9"}]}],
+         "tell": {"screens": True, "ips": [{"value": "192.168.1.20", "label": "Kitchen"}], "text": "DHCANARY_TEXT on 192.168.1.22"},
+         "actions": [{"do": "flow.call", "sequence": "deep"}, {"do": "flow.profile_on", "profile": "pr"}, {"do": "flow.notify", "screens": ["192.168.1.21"]},
+                     {"do": "flow.stop_automation", "automation": "elsewhere"}]},
+        {"id": "risky", "name": "Risky", "trigger": {"kind": "start"}, "actions": [{"do": "windows.lock"}]},
+        {"id": "eyes", "name": "Eyes", "trigger": {"kind": "vision"}, "actions": []},
+        {"id": "other", "name": "Other", "trigger": {"kind": "start"}, "actions": []}],
+    "profiles": [{"id": "pr", "name": "Desk", "pages": ["p1"], "automations": ["quiet", "risky", "eyes", "gone"], "sequences": ["kept"]},
+                 {"id": "bare", "name": "Bare", "pages": [], "automations": "junk"}]})
+assert packed["profiles"][0]["automations"] == ["quiet", "risky", "eyes"] and "automations" not in packed["profiles"][1]
+out = profiles.export(packed, host, "pr")
+blob = json.dumps(out)
+assert [a["name"] for a in out["automations"]] == ["Quiet", "Risky"] and {s["name"] for s in out["sequences"]} == {"Deep", "Kept"}
+assert "DHCANARY" not in blob and "192.168" not in blob and out["profile"]["automations"] == ["quiet", "risky"]
+started = copy.deepcopy(packed)
+started["profiles"][0]["automations"], started["automations"][0]["enabled"] = [], False
+started = profiles.export(started, host, "pr")
+assert started["profile"]["automations"] == ["quiet"] and {s["name"] for s in started["sequences"]} == {"Deep", "Kept"}, "what a button starts travels too"
+target = deck.clean(copy.deepcopy(OLD))
+profiles.apply(target, started, host, True)
+assert target["automations"][-1]["enabled"] is False and not target["automations"][-1].get("onApproval"), "one its author turned off stays off"
+assert len(profiles.export(packed, host)["automations"]) == 3, "every page takes every automation that does not read the screen"
+said = [{"do": "flow.notify", "title": "Break", "body": "Back at {system.time}"}, {"do": "flow.desktop_message", "title": "Key", "body": "DHCANARY9f3kX77aQ"}, {"do": "flow.pc_notify", "body": "Open http://DHCANARY"}]
+told = copy.deepcopy(packed)
+told["automations"][0].update(actions=said, tell={"screens": True, "text": "Time to stretch"})
+fields = {"flow.notify": {"title": "text", "body": "textarea"}}
+fields.update({"flow.desktop_message": fields["flow.notify"], "flow.pc_notify": fields["flow.notify"]})
+with mock.patch.object(profiles, "_action_fields", lambda _: fields):
+    told = profiles.export(told, host, "pr")["automations"][0]
+assert told["tell"]["text"] == "Time to stretch" and told["actions"] == [said[0], {"do": "flow.desktop_message", "title": "Key", "todo": ["body"]}, {"do": "flow.pc_notify", "todo": ["body"]}]
+assert profiles.preview(out, host)["automations"] == [{"name": "Quiet", "sensitive": False}, {"name": "Risky", "sensitive": True}]
+for on in (False, True):
+    hostile = copy.deepcopy(out)
+    hostile["automations"][1].update(enabled=True, review=False)
+    target = deck.clean(copy.deepcopy(OLD))
+    pid = profiles.apply(target, hostile, host, on)
+    deck.clean(target)
+    quiet, risky = target["automations"][-2:]
+    new, page = target["profiles"][-1], target["pages"][-1]
+    assert quiet["enabled"] is on and bool(quiet.get("review")) is not on
+    assert risky["enabled"] is False and risky["review"] and risky["actions"][0]["off"] and bool(risky.get("onApproval")) is on
+    assert new["automations"] == [quiet["id"], risky["id"]] and len(new["sequences"]) == 2 and quiet["id"] != "quiet"
+    timer, button = page["widgets"]
+    assert quiet["trigger"]["timer"] == timer["id"] != "w1" and quiet["also"][0]["conds"][0]["path"] == f"timer.{timer['id']}.ends"
+    assert [a.get("page") or a.get("automation") for a in button["actions"]] == [page["id"], quiet["id"]]
+    call, switch, _, stop = quiet["actions"]
+    assert call["sequence"] in new["sequences"] and switch["profile"] == pid and stop["automation"] == "-"
+hidden = {**out, "automations": [{"name": "Sly", "trigger": {"kind": "start"}, "actions": [{"do": "flow.call", "sequence": "bad"}]}],
+          "sequences": [{"id": "bad", "name": "Bad", "actions": [{"do": "windows.lock"}]}]}
+target = deck.clean(copy.deepcopy(OLD))
+profiles.apply(target, hidden, host, True)
+assert target["automations"][-1]["enabled"] is False, "a sensitive action reached through a sequence holds the automation too"
+start = {"kind": "start"}
+for name, actions, more in (
+        ("a click at a chosen spot", [{"do": "mouse.click", "spot": {"x": 1, "y": 1}}], []),
+        ("an action nobody listed", [{"do": "flow.if", "branches": [{"conds": [], "then": [{"do": "flow.new_thing"}]}]}], []),
+        ("an automation that starts a held one", [{"do": "flow.automation", "automation": "b"}], [{"id": "b", "trigger": start, "actions": [{"do": "api.run", "source": "deploy"}]}]),
+        ("a sound fetched from an address", [{"do": "sound.play", "sound": "url", "url": "http://192.168.1.1/reboot"}], []),
+        ("stopping every automation", [{"do": "flow.stop_automation", "automation": ""}], [])):
+    target = deck.clean(copy.deepcopy(OLD))
+    profiles.apply(target, {**out, "automations": [{"id": "a", "trigger": start, "actions": actions}, *more]}, host, True)
+    assert not any(a["enabled"] for a in target["automations"][-1 - len(more):]), f"{name} waits for approval"
+loop = [{"id": i, "trigger": start, "actions": [{"do": "flow.automation", "automation": j}]} for i, j in ("ab", "ba")]
+assert not any(a["sensitive"] for a in profiles.preview({**out, "automations": loop}, host)["automations"]), "two that start each other end the search"
+deep = {"do": "flow.notify"}
+for _ in range(400):
+    deep = {"do": "flow.repeat", "actions": [deep]}
+
+for bad in ({"format": profiles.FORMAT, "version": 99, "pages": [{}]}, {"hello": 1}, [], {"pages": []}, {**out, "sequences": [{"id": "x", "actions": [deep]}]}):
     try:
         profiles.preview(bad, host)
         raise AssertionError(f"accepted {bad}")
@@ -472,6 +559,32 @@ assert not k.lost(True) and not k.lost(False), "a confirmed page resets the doub
 k.sure_at = 0
 assert k.recast() and not k.lost(False), "taking the screen back starts a new wait"
 
+k = keeper_on(DASHCAST_ID, page="")
+k.auto = False
+dev = k._device()
+assert k.uncast() and dev.quit_app.called and k.phase == "idle" and not k.leaving
+assert k.cast() and k.cast(force=True) and not k._load.called and k.phase == "idle", "a check that was already waiting never relights a stopped screen"
+k.auto = True
+dev.quit_app.reset_mock()
+assert k.uncast() and not dev.quit_app.called, "started again before the stop had its turn"
+k = keeper_on("SPOTIFY")
+k.auto = False
+assert k.uncast() and not k._device().quit_app.called, "another app on the screen is left alone"
+k = keeper_on(DASHCAST_ID)
+k.auto, there = False, k._device
+k._device = mock.Mock(side_effect=Unreachable("x"))
+assert not k.uncast() and k.leaving and k.phase == "idle" and k.last_error is None, "off or out of reach: stopped all the same"
+k._device, k.wake = there, mock.Mock(wait=lambda _: setattr(k, "stopped", True))
+with mock.patch("dashhub.cast.time.sleep"):
+    k._loop()
+assert there().quit_app.called and not k.leaving and not k._load.called, "the page left behind goes when the device is back"
+k = CastKeeper("192.168.1.20", "http://pc/", paused=True)
+k._device, k.wake = mock.Mock(), mock.Mock(wait=lambda _: setattr(k, "stopped", True))
+with mock.patch("dashhub.cast.time.sleep"):
+    k.force_first = True
+    k._loop()
+assert not k._device.called and not k.snapshot()["auto"], "a stopped screen stays stopped after a restart, even when the address of DashHub changed"
+
 assert cast_url("http://pc:4000/", "") == "http://pc:4000/"
 assert cast_url("http://pc:4000/", "pages:ab12,cd34") == "http://pc:4000/?pages=ab12,cd34"
 assert cast_url("http://pc:4000/", "profile:p1") == "http://pc:4000/?profile=p1"
@@ -503,6 +616,13 @@ async def program_icon():
                 raise AssertionError("saved a missing icon")
             except web.HTTPNotFound:
                 pass
+        side = lambda n: b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + n.to_bytes(4, "big") * 2 + b"rest"
+        old, other, mine = (Path(folder) / n for n in ("Zed-0123456789abcdef.png", "Gone-0123456789abcdef.png", "Zed.png"))
+        for file in (old, other, mine):
+            file.write_bytes(side(32))
+        with mock.patch.object(editor_routes, "app_icon", return_value=side(192)):
+            await editor_routes.sharpen_icons({"apps": [{"name": "Zed", "path": "Zed.lnk", "process": "Zed.exe"}]})
+        assert [f.read_bytes() for f in (old, other, mine)] == [side(192), side(32), side(32)], "only the icon of a program that is still here changes"
 
 
 asyncio.run(program_icon())
@@ -550,6 +670,7 @@ quiet = [p.id for p in real.plugins.values() if p.opt_in]
 assert {"hue", "elgato", "twitch", "youtube", "spotify", "homeassistant", "obs", "streamlabs"} <= set(quiet), quiet
 assert not any(real.enabled(real.plugins[i]) for i in quiet)
 assert real.enabled(real.plugins["media"]) == (sys.platform != "darwin")
+assert real.enabled(real.plugins["calendar"]) and real.enabled(real.plugins["websites"]), "on from the start"
 assert not real.enabled(real.plugins["weather"]) and real.enabled(real.plugins["flow"])
 for p in real.plugins.values():
     shadowed = [a for a in ("id", "name", "icon", "description", "category", "presets", "settings", "widgets", "extends", "credits") if callable(getattr(p, a))]
@@ -597,6 +718,59 @@ async def store_install():
         assert "ticker" in app["host"].disabled, "an update keeps an extension the owner turned off"
 
 asyncio.run(store_install())
+
+
+async def store_swap():
+    import io
+    import zipfile
+
+    def pack(version, broken=False):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as z:
+            z.writestr("swapper/dashhub.json", json.dumps({"id": "swapper"}))
+            z.writestr("swapper/helper.py", f"VERSION = {version}")
+            z.writestr("swapper/locales/en.json", json.dumps({"swapper.name": f"Swapper {version}"}))
+            z.writestr("swapper/widget.js", "")
+            z.writestr("swapper/plugin.py", "raise RuntimeError('broken')" if broken else """
+from dashhub.api import Plugin
+from . import helper
+class Swapper(Plugin):
+    id, name = "swapper", "swapper.name"
+    async def start(self): self.publish(helper.VERSION)
+    async def stop(self): self.host.stopped.append(helper.VERSION)
+""")
+        return buffer.getvalue()
+
+    app = web.Application()
+    host = app["host"] = RealHost({"disabled": [], "opted": []})
+    host.stopped = []
+
+    async def install(version, **kind):
+        body = mock.AsyncMock(return_value={"slug": "swapper", "tag": f"v{version}"})
+        with mock.patch.object(extensions, "_download", mock.AsyncMock(return_value=pack(version, **kind))), mock.patch("aiohttp.web_request.BaseRequest.json", body):
+            return json.loads((await extensions.market_install(make_mocked_request("POST", "/api/admin/market/install", app=app))).body)
+
+    def entry():
+        return next(p for p in host.manifest(True)["plugins"] if p["id"] == "swapper")
+
+    assert await install(1) == {"ok": True, "restart": False} and host.state["swapper"] == 1, "a new extension runs at once"
+    first = entry()
+    await asyncio.sleep(0.01)
+    assert await install(2) == {"ok": True, "restart": False}
+    second = entry()
+    assert host.state["swapper"] == 2 and host.stopped == [1], "the old code is stopped and its modules are read again"
+    assert (second["name"], second["version"]) == ("Swapper 2", "v2") and second["script"] != first["script"], "pages fetch the new widget code"
+    with mock.patch.object(extensions.market, "install", side_effect=OSError("disk full")):
+        try:
+            await install(3)
+        except Exception as e:
+            raise AssertionError("a failed write is an answer") from e
+    assert host.state["swapper"] == 2 and entry()["enabled"], "a failed write leaves the installed version running"
+    assert (await install(4, broken=True))["restart"] and "broken" in entry()["load_error"] and "swapper" not in host.state
+    assert not (await install(5))["restart"] and host.state["swapper"] == 5 and "load_error" not in entry(), "the next version repairs it"
+    await host.remove_extension("swapper")
+
+asyncio.run(store_swap())
 
 
 async def extension_check():
@@ -858,6 +1032,11 @@ class FakeHost:
     def __init__(self):
         self.state, self.deck, self.ran = {"system": {"cpu": 10}, "media": {"title": "A"}}, {"automations": []}, []
 
+        self.pressed = []
+
+    def shortcuts(self):
+        return self.pressed
+
     async def run(self, actions):
         self.ran.append(actions[0]["do"])
         return {"client": [], "errors": []}
@@ -976,11 +1155,191 @@ async def pressed_trigger():
     autos.wake.set()
     await asyncio.sleep(0.05)
     assert made[0].stopped and len(made) == 1, "pausing the last one stops the listener"
+    fake.pressed = [{"id": "clips.save", "name": "Clips", "trigger": {"kind": "keys", "keys": "ctrl+f8"}, "actions": [{"do": "clips.save"}]}]
+    autos.wake.set()
+    await asyncio.sleep(0.05)
+    made[1].emit(frozenset({"ctrl"}), "f8")
+    await asyncio.sleep(0.05)
+    assert fake.ran == ["macro", "clips.save"], "the shortcut of an extension goes through the same listener"
     autos.vision_task = None
     await autos.stop()
 
 
 asyncio.run(pressed_trigger())
+
+
+async def loops():
+    class Host(FakeHost):
+        refill = staticmethod(lambda: None)
+
+        async def run(self, actions, quiet=False):
+            self.quiet = quiet
+            self.ran += [a["do"] for a in actions]
+            return {"client": [], "errors": []}
+
+    fake = Host()
+    autos = Automations(fake)
+
+    def auto(**extra):
+        made = {"id": "loop", "name": "Loop", "enabled": True, "trigger": {"kind": "keys", "keys": "f6"}, "actions": [{"do": "round"}], **extra}
+        fake.deck = {"automations": [made]}
+        return made
+
+    async def settled():
+        for _ in range(100):
+            if not autos.running:
+                return
+            await asyncio.sleep(0.05)
+        raise AssertionError("the loop never ends")
+
+    again = auto(repeat={"mode": "again"})
+    assert autos.launch(again)
+    await asyncio.sleep(0.4)
+    assert 2 <= len(fake.ran) <= 9 and fake.quiet, (fake.ran, "a loop rests between two rounds and wakes no extension")
+    assert not autos.launch(again), "doing the trigger again ends the loop"
+    await settled()
+    seen = len(fake.ran)
+    await asyncio.sleep(0.2)
+    assert len(fake.ran) == seen and autos.activity()["runs"][0]["times"] >= 2
+
+    held = auto(repeat={"mode": "held"})
+    autos.launch(held, pressed=True)
+    autos._released(held)
+    await settled()
+    assert len(fake.ran) == seen + 1, "a quick press still runs everything once"
+    autos.launch(held)
+    await settled()
+    assert len(fake.ran) == seen + 2, "with no key to let go of, it runs once"
+
+    fake.ran.clear()
+    autos.launch(auto(repeat={"mode": "until", "conds": [{"path": "loop.times", "op": ">=", "value": "3"}]}))
+    await settled()
+    assert len(fake.ran) == 3, fake.ran
+
+    autos.launch(auto(repeat={"mode": "until", "conds": [{"path": "loop.seconds", "op": ">=", "value": "1"}]}))
+    await settled()
+    assert autos.activity()["runs"][0]["ms"] >= 900
+
+    edited = auto(repeat={"mode": "again"})
+    autos.launch(edited)
+    await asyncio.sleep(0.05)
+    auto(repeat={"mode": "again"}, enabled=False)
+    await settled()
+
+    fake.ran.clear()
+    told = auto(tell={"screens": True, "pc": "toast"}, only={"conds": [{"path": "run.last_seconds", "op": ">=", "value": "0"}, {"path": "run.count", "op": ">", "value": "3"}]})
+    autos.launch(told)
+    await asyncio.sleep(0.1)
+    assert sorted(fake.ran) == ["flow.notify", "flow.pc_notify", "round"], fake.ran
+
+    both = auto(also=[{"kind": "time", "at": "18:00"}, {"kind": "start"}])
+    fake.ran.clear()
+    import datetime
+    autos._check(both, datetime.datetime(2026, 1, 5, 18, 0), True, 1)
+    await asyncio.sleep(0.05)
+    assert fake.ran == ["round"], "any of its triggers starts it"
+
+
+asyncio.run(loops())
+
+
+async def until_loops():
+    from dashhub import automations as engine
+
+    real = RealHost({"disabled": [], "opted": []})
+    real.discover()
+    await real._start(real.plugins["flow"])
+    autos = real.automations = engine.Automations(real)
+    engine.SOON = 0.2
+
+    def loop(limit, name="turns"):
+        real.set_var(name, 0)
+        return [{"do": "flow.repeat", "until": {"conds": [{"path": "loop.times", "op": ">=", "value": str(limit)}]},
+                 "actions": [{"do": "flow.set", "name": name, "op": "add", "value": "1"}]}]
+
+    async def ended(what):
+        for _ in range(100):
+            if not autos.running and not autos.loops:
+                return
+            await asyncio.sleep(0.05)
+        raise AssertionError(what)
+
+    out = await real.run(loop(3))
+    assert not out["errors"] and real.state["vars"]["turns"] == 3, out
+    blank = await real.run([{"do": "flow.repeat", "until": {"conds": [{"path": "", "op": "true"}]}, "actions": []}])
+    assert blank["errors"], "a loop with no end is refused"
+
+    button = asyncio.create_task(real.run(loop(10**6)))
+    await asyncio.sleep(0.15)
+    await real.run(loop(10**6))
+    await ended("a second press ends the loop of a button")
+    await button
+    button = asyncio.create_task(real.run(loop(10**6)))
+    await asyncio.sleep(0.15)
+    autos.halt()
+    await ended("stopping everything reaches the loop of a button")
+    await button
+
+    auto = {"id": "endless", "name": "Endless", "enabled": True, "trigger": {"kind": "keys", "keys": "f6"}, "actions": loop(10**6)}
+    real.deck["automations"] = [auto]
+    assert (await autos.manual(auto)).get("started") and (await autos.manual(auto))["skipped"] == "busy"
+    real.deck["automations"] = [{**auto, "enabled": False}]
+    await ended("turning the automation off ends the loop inside it")
+    real.deck["automations"] = [auto]
+    await autos.manual(auto)
+    autos.halt("endless")
+    await ended("Stop reaches the loop inside an automation")
+
+    long = {**auto, "id": "long", "repeat": {"mode": "until", "conds": [{"path": "loop.times", "op": ">=", "value": "3"}]},
+            "actions": [{"do": "flow.set", "name": "long", "op": "add", "value": "1"}] * 200}
+    real.deck["automations"] = [long]
+    out = await real.run([{"do": "flow.automation", "automation": "long"}])
+    assert not out["errors"], out
+    await ended("a loop started by another action")
+    assert real.state["vars"]["long"] == 600, "each round has its own budget of actions"
+
+
+asyncio.run(until_loops())
+
+unsafe = [{"do": "mouse.click", "button": "left", "keys": "win+r"}, {"do": "mouse.click", "button": "left"}]
+assert [profiles._review(a, {"mouse"}) for a in unsafe] == [True, False], "a click that holds keys waits for approval"
+
+
+async def typing_click():
+    from dashhub.builtin import inputs
+
+    pressed, kept = [], inputs.winput
+    inputs.winput = SimpleNamespace(hotkey=lambda keys, hold, go: pressed.append(keys), click=lambda *a: pressed.append("click"))
+    try:
+        mouse = inputs.Mouse.__new__(inputs.Mouse)
+        await mouse.click(keys="ctrl+Shift")
+        try:
+            await mouse.click(keys="win+r")
+            raise AssertionError("a click only holds modifiers")
+        except ValueError:
+            pass
+    finally:
+        inputs.winput = kept
+    assert pressed == ["ctrl+Shift"], pressed
+
+
+asyncio.run(typing_click())
+
+held = {"pages": [{"widgets": []}], "automations": [{"trigger": {"kind": "keys", "keys": "f1", "hold": 5}, "also": [{"kind": "start"}, "x"]},
+                                                    {"trigger": {"kind": "when", "conds": [], "hold": 5}}]}
+kept = deck.clean(held)["automations"]
+assert "hold" not in kept[0]["trigger"] and kept[0]["also"] == [{"kind": "start"}] and kept[1]["trigger"]["hold"] == 5
+kept[0]["trigger"]["hold"] = 2
+assert deck.clean(held)["automations"][0]["trigger"]["hold"] == 2, "a long press set since then stays"
+
+from dashhub import logic as live  # noqa: E402
+
+mark = live.running.set({"run": lambda: {"seconds": 21, "minute": 600}})
+assert live.test({}, "run.seconds", ">=", "20") and live.test({"clock": {"minute": 620}}, "clock.minute", ">=", "{run.minute + 20}")
+assert live.render("{run.seconds / 2} {run.seconds*2} {run.nope + 1}|{run.seconds / 0}", {}) == "10.5 42 |"
+live.running.reset(mark)
+assert live.resolve({}, "run.seconds") is None and live.test({"system": {"focus": "OBS64.exe"}}, "system.focus", "==", "obs64")
+assert not live.test({"system": {"focus": "obsidian.exe"}}, "system.focus", "==", "obs")
 
 from dashhub.builtin.timers import clean  # noqa: E402
 

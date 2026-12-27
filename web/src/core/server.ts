@@ -13,8 +13,10 @@ export type Settings = {
 	pc_ip: string;
 	interfaces: string[];
 	display_failover?: string;
+	old_tablets?: boolean;
 	port: number;
 	language: string;
+	time_format: "auto" | "24" | "12";
 	keyboard: "auto" | "azerty" | "qwerty" | "qwertz";
 	onboarded: boolean;
 	autostart: boolean;
@@ -22,9 +24,14 @@ export type Settings = {
 	clients: Client[];
 	others: Others;
 	api_limits?: Record<string, number>;
+	/** The programs picked in the first setup, by path. */
+	apps: string[];
 };
+export type Moved = { ip: string; from: string; name: string };
 export type AccessState = {
 	refused: string[];
+	/** Known browsers that came from a new address while the old one is in use: the owner says whether it is the same device. */
+	moved?: Moved[];
 	/** In a container, the address Docker gives every device it rewrote: allowing it allows them all. */
 	shared?: string | null;
 	connected: string[];
@@ -35,7 +42,7 @@ export type AccessState = {
 const ADDRESS =
 	/^(?:(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}|(?=.{1,253}$)(?=.*[a-z])[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*)$/i;
 export const deviceAddress = (value: string) => ADDRESS.test(value);
-export const deviceLabel = (ip: string, name?: string) => (name && name !== ip ? `${ip} (${name})` : ip);
+export const deviceLabel = (ip: string, name?: string) => (ip.startsWith("bluetooth:") ? name || "Bluetooth" : name && name !== ip ? `${ip} (${name})` : ip);
 export type SettingsView = {
 	settings: Settings;
 	running: { port: number; pc_ip: string; hub_ip: string };
@@ -51,14 +58,18 @@ export type Network = { detected: string; interfaces: { name: string; ip: string
 
 export const getSettings = () => api<SettingsView>("GET", "/api/admin/settings");
 export const getAccess = () => api<AccessState>("GET", "/api/admin/access");
+export const settleMoved = (ip: string, same: boolean) => api<{ ok: boolean }>("POST", "/api/admin/access/moved", { ip, same });
 export const getNetwork = () => api<Network>("GET", "/api/admin/network");
 export const discoverDevices = () => api<{ devices: CastDevice[]; error?: string }>("GET", "/api/admin/discover");
 export const checkPort = (port: number | "random") => api<{ port: number; free: boolean; current?: boolean }>("GET", `/api/admin/port?port=${port}`);
-// The editor's own accent: "system" takes the theme's editor accent, else the PC's, else the screens'.
+// The editor's own accent: "system" takes the theme's editor accent, else the PC's, else the screens'. "os" takes the PC's whatever the theme.
 // A color picked here belongs to this device only: the PC and the server never keep it.
 export const editorAccent = signal(localStorage.getItem("dashhub.editor_accent") ?? "system");
 
-export const editorColor = (screens?: string, themed?: string) => (editorAccent.value === "system" ? (themed ?? systemAccent.value ?? screens) : editorAccent.value);
+export const editorColor = (screens?: string, themed?: string) => {
+	const own = editorAccent.value;
+	return own === "os" ? (systemAccent.value ?? themed ?? screens) : own === "system" ? (themed ?? systemAccent.value ?? screens) : own;
+};
 
 export function setEditorAccent(value: string) {
 	editorAccent.value = value;

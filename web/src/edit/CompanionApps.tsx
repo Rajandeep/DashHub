@@ -2,11 +2,13 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { locale, t } from "../core/i18n";
 import { Icon } from "../core/icons";
-import { deviceLabel } from "../core/server";
+import { deviceLabel, saveSettings } from "../core/server";
 import { api, hosting } from "../core/store";
-import { AndroidDebugTools } from "./AndroidCompanion";
-import { CAN_LABEL, openScreen, ScreenDialog, screenSummary, type ScreenPrefs } from "./ScreenDialog";
-import { Group, Modal, Select, Setting, Switch, Track } from "./ui";
+import { UsbGuide, WirelessDebug } from "./AndroidCompanion";
+import { DirectConnection } from "./DirectConnection";
+import { ReportProblem } from "./ReportProblem";
+import { CAN_LABEL, companionScreen, openScreen, ScreenDialog, type ScreenPrefs, screenSummary } from "./ScreenDialog";
+import { Group, Modal, Select, Setting, Switch, Track, Waiting } from "./ui";
 
 const ENDPOINT = "/api/admin/companion";
 const RELEASES = "https://github.com/alexistb2904/DashHub/releases/latest";
@@ -59,7 +61,7 @@ type BatteryHealth = {
 	} | null;
 };
 type Device = {
-	transport?: "wifi" | "usb" | "adb-wifi";
+	transport?: "wifi" | "usb" | "adb-wifi" | "bluetooth";
 	usbWake?: boolean;
 	address?: string;
 	connectedSince?: number | null;
@@ -84,7 +86,9 @@ type Device = {
 	revision: number;
 	ack?: number | null;
 };
-type Pairing = { url: string; expires: number };
+// `until` is on this device's clock, which may be far from the server's.
+type Pairing = { url: string; until: number };
+const AGAIN_MS = 5_000;
 
 const label = (key: string) => t(`android.${key}`);
 const endpointFor = (device: Device) => `${ENDPOINT}/${encodeURIComponent(device.id)}`;
@@ -129,40 +133,109 @@ function Steps({ at }: { at: number }) {
 	);
 }
 
-function PairWizard({ linked, onRights, onClose }: { linked?: Device; onRights: (device: Device, can: "view" | "control") => Promise<boolean>; onClose: () => void }) {
-	const [step, setStep] = useState(0);
+function PairCode({ kind, children }: { kind: "download" | "pair"; children: ComponentChildren }) {
+	return (
+		<figure class={`pair-code ${kind}`}>
+			<figcaption>
+				<strong>
+					<Icon name={kind === "download" ? "download" : "smartphone"} size={16} />
+					{label(`code_${kind}`)}
+				</strong>
+				<span>{label(`code_${kind}_hint`)}</span>
+			</figcaption>
+			{children}
+		</figure>
+	);
+}
+
+export type Way = "browser" | "app" | "direct" | "usb" | "old";
+const WAY_ICONS: Record<Way, string> = { browser: "globe", app: "smartphone", direct: "wifi", usb: "plug", old: "history" };
+const waysHere = () => (hosting.value === "server" ? (["browser", "app"] as const) : (["browser", "app", "direct", "usb", "old"] as const));
+
+export function Ways({ value, onChange, only, children }: { value: Way; onChange: (way: Way) => void; only?: Way[]; children?: ComponentChildren }) {
+	const here: readonly Way[] = waysHere();
+	const ways = only ? only.filter((way) => here.includes(way)) : here;
+	if (ways.length < 2) return null;
+	return (
+		<div class="ways" role="group" aria-label={t("setup.way_ask")}>
+			{ways.map((way) => (
+				<button
+					type="button"
+					key={way}
+					id={way === "direct" ? "set-direct" : undefined}
+					class={`cast-choice${value === way ? " on" : ""}`}
+					aria-pressed={value === way}
+					onClick={() => onChange(way)}>
+					<Icon name={WAY_ICONS[way]} size={24} />
+					<span class="cast-choice-text">
+						<strong>{t(`setup.way_${way}`)}</strong>
+						<span class="wrap">{t(`setup.way_${way}_hint`)}</span>
+					</span>
+				</button>
+			))}
+			{children}
+		</div>
+	);
+}
+
+export function WayBody({ way, onLinked, iphone }: { way: Way; onLinked: (name: string) => void; iphone?: boolean }) {
+	if (way === "direct") return <DirectConnection onLinked={onLinked} iphone={iphone} />;
+	if (way === "app") return <CompanionApps onLinked={onLinked} />;
+	if (way === "usb") return <UsbGuide onOpen={onLinked} />;
+	return way === "old" ? <OldTablets /> : null;
+}
+
+type PairStep = "start" | "ask" | "usb" | "old" | "install" | "scan" | "rights";
+const PAIR_STEPS: PairStep[] = ["install", "scan", "rights"];
+
+function PairWizard({
+	inline,
+	bluetooth,
+	first = "start",
+	linked,
+	onRights,
+	onClose,
+}: {
+	inline?: boolean;
+	bluetooth?: boolean;
+	first?: PairStep;
+	linked?: Device;
+	onRights: (device: Device, can: "view" | "control") => Promise<boolean>;
+	onClose: () => void;
+}) {
+	const [step, setStep] = useState<PairStep>(inline ? "ask" : first);
 	const [pairing, setPairing] = useState<Pairing | null>(null);
 	const [timestamp, setTimestamp] = useState(Date.now());
 	const [challenge, setChallenge] = useState(0);
 	const [busy, setBusy] = useState(false);
-	const [failed, setFailed] = useState(false);
+	const [failed, setFailed] = useState("");
 	const [copied, setCopied] = useState(false);
 	const [showUrl, setShowUrl] = useState(false);
 	const [qrFailed, setQrFailed] = useState(false);
-	const [granted, setGranted] = useState<"view" | "control" | null>(null);
 	const request = useRef<AbortController | null>(null);
+	const nextTry = useRef(0);
 	const manual = useRef<HTMLInputElement>(null);
 
 	const start = () => {
 		request.current?.abort();
 		const controller = new AbortController();
 		request.current = controller;
+		nextTry.current = Date.now() + AGAIN_MS;
 		setBusy(true);
-		setPairing(null);
-		setFailed(false);
-		setQrFailed(false);
-		setCopied(false);
-		setShowUrl(false);
-		void api<Pairing>("POST", `${ENDPOINT}/pair`, {}, controller.signal)
+		void api<{ url: string; left: number }>("POST", `${ENDPOINT}/pair${bluetooth ? "?way=bluetooth" : ""}`, {}, controller.signal)
 			.then((out) => {
 				if (controller.signal.aborted) return;
-				if (typeof out.url !== "string" || !out.url || !Number.isFinite(out.expires)) throw new Error("invalid pairing");
-				setTimestamp(Date.now());
+				if (typeof out.url !== "string" || !out.url || !Number.isFinite(out.left)) throw new Error("invalid pairing");
+				const now = Date.now();
+				setTimestamp(now);
 				setChallenge((n) => n + 1);
-				setPairing(out);
+				setFailed("");
+				setQrFailed(false);
+				setCopied(false);
+				setPairing({ url: out.url, until: now + out.left * 1000 });
 			})
-			.catch(() => {
-				if (!controller.signal.aborted) setFailed(true);
+			.catch((e: Error) => {
+				if (!controller.signal.aborted) setFailed(e.message || e.name);
 			})
 			.finally(() => {
 				if (!controller.signal.aborted) setBusy(false);
@@ -176,12 +249,18 @@ function PairWizard({ linked, onRights, onClose }: { linked?: Device; onRights: 
 		};
 	}, []);
 	useEffect(() => {
-		if (step === 1 && !pairing && !busy) start();
-	}, [step]);
-	useEffect(() => {
-		if (linked && step < 2) setStep(2);
+		// The cable always gives control, so its guide has no rights to ask about.
+		if (linked && step !== "usb") {
+			setFailed("");
+			setStep("rights");
+		}
 	}, [linked]);
-	const remaining = pairing ? Math.max(0, Math.ceil(pairing.expires - timestamp / 1000)) : 0;
+	const right = linked?.screen?.can;
+	const remaining = pairing ? Math.max(0, Math.ceil((pairing.until - timestamp) / 1000)) : 0;
+	useEffect(() => {
+		// Nobody has to ask for the next code. A hidden page waits: its code would replace the one another page shows.
+		if (step === "scan" && !linked && !remaining && !busy && !document.hidden && Date.now() >= nextTry.current) start();
+	}, [step, linked, timestamp, busy]);
 	const time = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
 	async function copy() {
 		if (!pairing || !remaining) return;
@@ -197,82 +276,115 @@ function PairWizard({ linked, onRights, onClose }: { linked?: Device; onRights: 
 		}
 	}
 	async function grant(can: "view" | "control") {
-		if (!linked || busy) return;
+		if (!linked || busy || can === right) return;
 		setBusy(true);
-		if (await onRights(linked, can)) setGranted(can);
-		else setFailed(true);
+		setFailed((await onRights(linked, can)) ? "" : "rights not saved");
 		setBusy(false);
 	}
 
-	const body: ComponentChildren[] = [
-		<>
-			<p>{label("pair_install_text")}</p>
-			<div class="companion-qr-row">
-				<img class="companion-qr" width={180} height={180} src={`${ENDPOINT}/download-qr`} alt={label("download_qr_alt")} />
+	const choice = (to: PairStep, icon: string, title: string, hint: string) => (
+		<button type="button" class="cast-choice" onClick={() => setStep(to)}>
+			<Icon name={icon} size={20} />
+			<span class="cast-choice-text">
+				<strong>{title}</strong>
+				<span class="wrap">{hint}</span>
+			</span>
+			<Icon name="chevron-right" size={16} />
+		</button>
+	);
+	const body: Record<PairStep, ComponentChildren> = {
+		start: (
+			<>
+				<p class="pair-ask">{t("setup.way_ask")}</p>
+				<div class="pair-rights" role="group" aria-label={t("setup.way_ask")}>
+					{waysHere()
+						.filter((way) => way !== "browser" && way !== "direct")
+						.map((way) => choice(way === "app" ? "ask" : (way as PairStep), WAY_ICONS[way], t(`setup.way_${way}`), t(`setup.way_${way}_hint`)))}
+				</div>
+			</>
+		),
+		usb: <UsbGuide />,
+		ask: (
+			<>
+				<p class="pair-ask">{label("start_ask")}</p>
+				<div class="pair-rights" role="group" aria-label={label("start_ask")}>
+					{choice("install", "download", label("start_no"), label("start_no_hint"))}
+					{choice("scan", "check", label("start_yes"), label("start_yes_hint"))}
+				</div>
+				<p class="hint">{label("start_version")}</p>
+			</>
+		),
+		old: <OldTablets />,
+		install: (
+			<div class="pair-layout">
+				<PairCode kind="download">
+					<img class="companion-qr" width={200} height={200} src={`${ENDPOINT}/download-qr`} alt={label("download_qr_alt")} />
+				</PairCode>
 				<div class="companion-qr-alt">
-					<p class="hint">{label("pair_install_hint")}</p>
-					<a class="btn" href={RELEASES} target="_blank" rel="noreferrer">
+					<ol class="howto">
+						<li>{label("install_1")}</li>
+						<li>{label("install_2")}</li>
+						<li>{label("install_3")}</li>
+					</ol>
+					<a class="btn ghost" href={RELEASES} target="_blank" rel="noreferrer">
 						<Icon name="external" size={16} />
 						{label("open_download_page")}
 					</a>
 				</div>
 			</div>
-		</>,
-		<>
-			<p>{label("pair_instructions")}</p>
-			{busy ? (
-				<p class="hint" role="status">
-					{label("preparing")}
-				</p>
-			) : failed ? (
+		),
+		scan: failed ? (
+			<>
 				<p class="hint warn" role="alert">
 					{label("pair_failed")}
 				</p>
-			) : remaining && pairing ? (
-				<div class="companion-qr-row">
-					{!qrFailed && (
+				<ReportProblem what="no pairing code for the Android app" facts={[`Error: ${failed}`]} />
+			</>
+		) : pairing ? (
+			<div class="pair-layout">
+				{!qrFailed && (
+					<PairCode kind="pair">
 						<img class="companion-qr" width={228} height={228} src={`${ENDPOINT}/qr?r=${challenge}`} alt={label("qr_alt")} onError={() => setQrFailed(true)} />
-					)}
-					<div class="companion-qr-alt">
-						{qrFailed && (
-							<p class="hint warn" role="alert">
-								{label("qr_failed")}
-							</p>
-						)}
-						<p class="hint pair-waiting" role="status">
-							<span class="pair-pulse" aria-hidden="true" />
-							{label("pair_waiting")}
+					</PairCode>
+				)}
+				<div class="companion-qr-alt">
+					{qrFailed && (
+						<p class="hint warn" role="alert">
+							{label("qr_failed")}
 						</p>
-						<p class="hint">{t("android.expires_in", { time })}</p>
-						<button type="button" class="btn" onClick={() => void copy()}>
-							<Icon name="copy" size={16} />
-							{label("copy_link")}
-						</button>
-						{copied && (
-							<span class="hint" role="status">
-								{label("link_copied")}
-							</span>
-						)}
-						{showUrl && <input ref={manual} aria-label={label("pair_link")} value={pairing.url} readOnly />}
-					</div>
+					)}
+					<p>{label("pair_instructions")}</p>
+					<Waiting title={label("pair_waiting")} hint={t("android.expires_in", { time })} />
+					<button type="button" class="btn ghost" onClick={() => void copy()}>
+						<Icon name="copy" size={16} />
+						{label("copy_link")}
+					</button>
+					{copied && (
+						<span class="hint" role="status">
+							{label("link_copied")}
+						</span>
+					)}
+					{showUrl && <input ref={manual} aria-label={label("pair_link")} value={pairing.url} readOnly />}
 				</div>
-			) : (
-				<p class="hint" role="status">
-					{label("expired")}
-				</p>
-			)}
-		</>,
-		linked &&
-			(granted ? (
-				<p role="status">{t(granted === "control" ? "android.pair_done_control" : "android.pair_done_view", { name: nameOf(linked) })}</p>
-			) : (
+			</div>
+		) : (
+			<p class="hint" role="status">
+				{label("preparing")}
+			</p>
+		),
+		rights:
+			linked && (
 				<>
-					<p role="status">
-						{t("android.linked", { name: nameOf(linked) })} {label("pair_rights_text")}
-					</p>
+					<p role="status">{t(right === "control" ? "android.pair_done_control" : "android.pair_done_view", { name: nameOf(linked) })}</p>
 					<div class="pair-rights" role="group" aria-label={label("pair_step_rights")}>
 						{(["control", "view"] as const).map((can) => (
-							<button type="button" key={can} class="cast-choice" disabled={busy} onClick={() => void grant(can)}>
+							<button
+								type="button"
+								key={can}
+								class={`cast-choice${right === can ? " on" : ""}`}
+								aria-pressed={right === can}
+								disabled={busy}
+								onClick={() => void grant(can)}>
 								<Icon name={can === "control" ? "mouse" : "eye"} size={20} />
 								<span class="cast-choice-text">
 									<strong>{t(CAN_LABEL[can])}</strong>
@@ -282,51 +394,56 @@ function PairWizard({ linked, onRights, onClose }: { linked?: Device; onRights: 
 						))}
 					</div>
 					{failed && (
-						<p class="hint warn" role="alert">
-							{label("save_failed")}
-						</p>
-					)}
-				</>
-			)),
-	];
-	return (
-		<Modal
-			title={label("pair_device")}
-			class="companion-modal companion-pair"
-			onClose={onClose}
-			footer={
-				<>
-					{step === 0 && (
-						<button type="button" class="btn primary" onClick={() => setStep(1)}>
-							{label("pair_installed")}
-						</button>
-					)}
-					{step === 1 && (
 						<>
-							<button type="button" class="btn ghost" onClick={() => setStep(0)}>
-								{label("pair_back")}
-							</button>
-							{!busy && (!remaining || failed) && (
-								<button type="button" class="btn primary" onClick={start}>
-									{label("new_code")}
-								</button>
-							)}
+							<p class="hint warn" role="alert">
+								{label("save_failed")}
+							</p>
+							<ReportProblem what="the rights of a new Android device were not saved" />
 						</>
 					)}
-					{step === 2 && granted && (
-						<button type="button" class="btn primary" onClick={onClose}>
-							{label("pair_finish")}
-						</button>
-					)}
-					{!(step === 2 && granted) && (
-						<button type="button" class="btn" onClick={onClose}>
-							{t("editor.close")}
-						</button>
-					)}
 				</>
-			}>
-			<Steps at={granted ? 3 : step} />
+			),
+	};
+	const footer = (
+		<>
+			{step !== "start" && step !== "rights" && !(inline && step === "ask") && (
+				<button type="button" class="btn ghost pair-back" onClick={() => setStep(step === "install" || step === "scan" ? "ask" : "start")}>
+					{label("pair_back")}
+				</button>
+			)}
+			{step !== "rights" && !inline && (
+				<button type="button" class="btn" onClick={onClose}>
+					{t("editor.close")}
+				</button>
+			)}
+			{step === "install" && (
+				<button type="button" class="btn primary" onClick={() => setStep("scan")}>
+					{label("pair_installed")}
+				</button>
+			)}
+			{step === "rights" && (
+				<button type="button" class="btn primary" onClick={onClose}>
+					{label(inline ? "pair_device" : "pair_finish")}
+				</button>
+			)}
+		</>
+	);
+	const content = (
+		<>
+			{PAIR_STEPS.includes(step) && <Steps at={step === "rights" ? 3 : PAIR_STEPS.indexOf(step)} />}
 			{body[step]}
+		</>
+	);
+	if (inline)
+		return (
+			<section class="companion-modal pair-inline" aria-label={label("pair_device")}>
+				{content}
+				{step !== "ask" && <div class="row">{footer}</div>}
+			</section>
+		);
+	return (
+		<Modal title={label("pair_device")} class="companion-modal companion-pair" onClose={onClose} footer={footer}>
+			{content}
 		</Modal>
 	);
 }
@@ -564,21 +681,14 @@ function NativeSettings({ pref, set }: { pref: Preferences; set: <K extends keyo
 	const level = (key: "activeBrightness" | "idleBrightness" | "batteryFloor" | "mediaVolume", min: number, max: number, step: number) => (
 		<Setting label={label(key)} hint={label(`${key}_hint`)}>
 			<div class="row companion-level">
-				<Track
-					label={label(key)}
-					value={pref[key] ?? min}
-					min={min}
-					max={max}
-					step={step}
-					onChange={(v) => set(key, Math.round(Math.min(max, Math.max(min, v)) / step) * step)}
-				/>
+				<Track label={label(key)} value={pref[key] ?? min} min={min} max={max} step={step} onChange={(v) => set(key, Math.round(Math.min(max, Math.max(min, v)) / step) * step)} />
 				<output>{pref[key] == null ? label("system_value") : percent(pref[key])}</output>
 			</div>
 		</Setting>
 	);
 	return (
 		<>
-			<Group title={label("display")}>
+			<Group icon="monitor" title={label("display")}>
 				{flag("fullScreen")}
 				<Setting label={label("awake")} hint={label(`awake_${pref.awake}_hint`)}>
 					<Select
@@ -591,7 +701,7 @@ function NativeSettings({ pref, set }: { pref: Preferences; set: <K extends keyo
 				{level("activeBrightness", 5, 100, 5)}
 				{flag("pinScreen")}
 			</Group>
-			<Group title={label("standby")}>
+			<Group icon="moon" title={label("standby")}>
 				<Setting label={label("idleMinutes")} hint={label("idleMinutes_hint")}>
 					<Select
 						label={label("idleMinutes")}
@@ -612,14 +722,14 @@ function NativeSettings({ pref, set }: { pref: Preferences; set: <K extends keyo
 				{flag("dimOffline")}
 				{flag("oled")}
 			</Group>
-			<Group title={label("battery")}>
+			<Group icon="battery" title={label("battery")}>
 				{flag("thermalProtection")}
 				{flag("sleepOffline")}
 				{flag("sleepIdle")}
 				{flag("batteryProtection")}
 				{pref.batteryProtection && level("batteryFloor", 5, 95, 5)}
 			</Group>
-			<Group title={label("sound")}>
+			<Group icon="volume" title={label("sound")}>
 				<Setting label={label("ringer")} hint={label("ringer_hint")}>
 					<Select
 						label={label("ringer")}
@@ -659,7 +769,7 @@ function DeviceDialog({
 		setError(null);
 		try {
 			if (name !== undefined && name !== device.name) await api("PUT", "/api/admin/devices/name", { device: `a:${device.id}`, name });
-			onSaved(await api<Device>("PATCH", endpointFor(device), { ...change, screen, ...(wake !== !!device.usbWake ? { usbWake: wake } : {}) }));
+			onSaved(await api<Device>("PATCH", endpointFor(device), { ...change, screen: companionScreen(screen), ...(wake !== !!device.usbWake ? { usbWake: wake } : {}) }));
 			setChange({});
 			onClose();
 		} catch {
@@ -714,10 +824,63 @@ function DeviceDialog({
 	);
 }
 
-export function CompanionApps() {
+type OldTabletsState = { on: boolean; browser: string | null; tablets: number; address: string };
+
+export function OldTablets() {
+	const [state, setState] = useState<OldTabletsState | null>(null);
+	const [error, setError] = useState("");
+	const [saving, setSaving] = useState(false);
+	const load = () => api<OldTabletsState>("GET", "/api/admin/old-tablets").then(setState, () => {});
+	useEffect(() => {
+		void load();
+		const timer = window.setInterval(() => !document.hidden && void load(), 4000);
+		return () => clearInterval(timer);
+	}, []);
+	const toggle = async (on: boolean) => {
+		setSaving(true);
+		setError("");
+		try {
+			await saveSettings({ old_tablets: on });
+		} catch {
+			setError(label("save_failed"));
+		}
+		await load();
+		setSaving(false);
+	};
+	return (
+		<Group id="old-tablets" icon="history" title={label("old_title")} hint={label("old_hint")}>
+			<Setting label={label("old_switch")}>
+				<Switch checked={!!state?.on} disabled={!state || saving} label={label("old_switch")} onChange={(on) => void toggle(on)} />
+			</Setting>
+			<p class="hint warn">{label("old_warning")}</p>
+			{error && (
+				<p class="hint warn" role="alert">
+					{error}
+				</p>
+			)}
+			{state?.on && !state.browser && (
+				<p class="hint warn" role="alert">
+					{label("old_no_browser")}
+				</p>
+			)}
+			{state?.on && state.browser && (
+				<div class="field">
+					<span class="label">{label("old_address")}</span>
+					<input readOnly value={state.address} aria-label={label("old_address")} onFocus={(e) => e.currentTarget.select()} />
+					<span class="hint" role="status">
+						{t("android.old_connected", { n: state.tablets })}
+					</span>
+					<span class="hint">{label("old_allow")}</span>
+				</div>
+			)}
+		</Group>
+	);
+}
+
+export function CompanionApps({ onLinked, bluetooth }: { onLinked?: (name: string) => void; bluetooth?: boolean }) {
 	const [devices, setDevices] = useState<Device[] | null>(null);
 	const [failed, setFailed] = useState(false);
-	const [pair, setPair] = useState<{ before?: Set<string> } | null>(null);
+	const [pair, setPair] = useState<{ before?: Set<string>; first?: PairStep } | null>(null);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [epoch, setEpoch] = useState(0);
 	const version = useRef(0);
@@ -756,6 +919,7 @@ export function CompanionApps() {
 
 	const asked = openScreen.value;
 	useEffect(() => {
+		if (onLinked) return;
 		if (asked === "pair" && devices) {
 			openScreen.value = null;
 			setPair({ before: new Set(devices.map((row) => row.id)) });
@@ -764,6 +928,10 @@ export function CompanionApps() {
 			setSelected(asked.slice(2));
 		}
 	}, [asked, devices]);
+
+	useEffect(() => {
+		if (onLinked && devices && !pair) setPair({ before: new Set(devices.map((row) => row.id)) });
+	}, [devices, pair]);
 
 	const update = (next: Device) => {
 		version.current++;
@@ -777,11 +945,39 @@ export function CompanionApps() {
 			return false;
 		}
 	};
+	const begin = (first?: PairStep) => setPair({ before: devices ? new Set(devices.map((row) => row.id)) : undefined, first });
 	const device = devices?.find((d) => d.id === selected);
 	const linked = pair?.before && devices?.find((d) => !pair.before?.has(d.id));
+	useEffect(() => {
+		if (linked) onLinked?.(nameOf(linked));
+	}, [linked?.id]);
+	const wizard = pair && (
+		<PairWizard
+			inline={!!onLinked}
+			bluetooth={bluetooth}
+			first={pair.first}
+			linked={linked || undefined}
+			onRights={rights}
+			onClose={() => {
+				setPair(null);
+				setEpoch((n) => n + 1);
+			}}
+		/>
+	);
+	if (onLinked)
+		return (
+			<>
+				{failed && (
+					<p class="hint warn" role="alert">
+						{label("list_failed")}
+					</p>
+				)}
+				{wizard}
+			</>
+		);
 	return (
 		<>
-			<Group id="android-companion" title={label("android")} hint={label("android_hint")}>
+			<Group id="android-companion" icon="smartphone" title={label("android")} hint={label("android_hint")}>
 				{failed && (
 					<p class="hint warn" role="alert">
 						{label("list_failed")}
@@ -822,27 +1018,27 @@ export function CompanionApps() {
 					{!failed && devices?.length === 0 && <p class="hint access-empty">{label("empty")}</p>}
 				</div>
 				<div class="row">
-					<button type="button" class="btn primary" onClick={() => setPair({ before: devices ? new Set(devices.map((row) => row.id)) : undefined })}>
+					<button type="button" class="btn primary" onClick={() => begin()}>
 						<Icon name="plus" size={16} />
 						{label("pair_device")}
 					</button>
+					{hosting.value !== "server" && (
+						<button type="button" class="btn" onClick={() => begin("usb")}>
+							<Icon name="plug" size={16} />
+							{t("setup.way_usb")}
+						</button>
+					)}
 				</div>
 			</Group>
 			{hosting.value !== "server" && (
-				<Group id="android-debug" title={label("wired_title")} hint={label("wired_hint")}>
-					<AndroidDebugTools />
-				</Group>
+				<>
+					<OldTablets />
+					<Group id="android-debug">
+						<WirelessDebug />
+					</Group>
+				</>
 			)}
-			{pair && (
-				<PairWizard
-					linked={linked || undefined}
-					onRights={rights}
-					onClose={() => {
-						setPair(null);
-						setEpoch((n) => n + 1);
-					}}
-				/>
-			)}
+			{wizard}
 			{device && !failed && (
 				<DeviceDialog
 					key={device.id}

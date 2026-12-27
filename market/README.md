@@ -7,11 +7,11 @@ It's a React Router app rendered on the server, with PostgreSQL through Drizzle.
 ## How it works
 
 - **Submissions.** An author signs in, fills in the form and points it at a public GitHub or GitLab repository. The first submission waits in the review queue until a moderator publishes it.
-- **Versions come from Git tags.** Every 30 minutes the server reads each repository's tags. A tag that looks like a version (`v1.2.0`, `1.2.0`) and holds a valid `dashhub.json` at the root becomes a version. Later tags appear without another review. Deleting a tag removes the version.
+- **Versions come from Git tags.** Every 30 minutes the server reads each repository's tags. A tag that looks like a version (`v1.2.0`, `1.2.0`) and holds a valid `dashhub.json` at the root becomes a version. Later tags appear without another review. With a `GITHUB_TOKEN`, an app that checks for updates also makes the server read again the repositories it last read over 5 minutes ago. Deleting a tag removes the version.
 - **Compatibility.** `dashhub.json` says which DashHub version the extension was built on. The site compares it with the list of breaking API changes in `docs/plugin-api-breaks.json` (read from the main branch on GitHub) and warns people when the latest version won't run on their DashHub, pointing them at the newest one that will.
 - **Install.** The Install button opens `dashhub://install/<name>`. The desktop app reads `/api/v1/extensions/<name>` and downloads the tag from `/api/v1/extensions/<name>/download/<tag>`, which counts the download and redirects to the GitHub or GitLab zip.
 - **Updates.** The app records the tag it installed. At startup it asks `/api/v1/updates?dashhub=<version>&have=<name>@<tag>,...` which extensions have a newer release that fits its DashHub version, then offers them in the editor and on the cast screens.
-- **Built-in extensions** (`server/builtin.json`) are listed so people can find them, and are marked as included with DashHub.
+- **Built-in extensions** (`server/builtin.json`) are listed so people can find them, and are marked as included with DashHub. The site copies that file into the database when it starts. To add one, give it a `description` in Markdown and a picture in `public/shots` if there is one.
 
 ## Deploy on Coolify
 
@@ -55,7 +55,8 @@ docker run -p 3000:3000 --env-file market/.env dashhub-market
 | `IMGUR_CLIENT_ID` | optional | Sends uploaded logos and pictures to Imgur, without an account. Register an app at api.imgur.com/oauth2/addclient ("Anonymous usage without user authorization"). Without it, or when Imgur refuses a picture, the site keeps it in `UPLOAD_DIR` |
 | `UPLOAD_DIR` | optional | Folder for the pictures the site keeps itself, `/app/uploads` in the Docker image. Put it on a persistent volume |
 | `OPERATOR_NAME` | advised | Who runs the site, shown in the terms and the privacy policy |
-| `CONTACT_EMAIL` | advised | Where people send reports and data requests. Without it the legal pages point to GitHub issues |
+| `CONTACT_EMAIL` | advised | Where people send reports and data requests. `contact@alexistb.com` by default |
+| `HOSTING_PROVIDER` | advised | Name, address and phone number of the company that hosts the site, shown in the terms. French law (LCEN) requires it. CloudFive by default |
 | `SYNC_MINUTES` | no | How often repositories are read, 30 by default |
 | `DASHHUB_REPO` | no | Where DashHub releases are read from, `alexistb2904/DashHub` by default |
 | `BREAKS_URL` | no | Where the list of breaking API changes is read from |
@@ -71,7 +72,7 @@ The desktop app looks for the marketplace at the address in its `DASHHUB_MARKET`
 
 Every moderation and admin action goes to the activity log at `/admin/activity`.
 
-Owners listed in `ADMINS` can configure Discord webhooks at `/admin/webhooks`. The extension reviews webhook posts new submissions, resubmissions, author edits and newly detected version tags while an extension is waiting for review. Use a private Discord channel for review notifications.
+Owners listed in `ADMINS` can configure Discord webhooks at `/admin/webhooks`. The extension reviews webhook posts new submissions, resubmissions, author edits and newly detected version tags while an extension is waiting for review, and widgets whose HTML code is new or changed. Use a private Discord channel for review notifications.
 
 Uploaded pictures are shrunk to WebP (1920 pixels on the longest side, 10 MB at most before and 4 MB after) and sent to Imgur, which keeps their delete key in the `uploads` table. When Imgur isn't set up or refuses a picture, the site saves it in `UPLOAD_DIR` and serves it from `/img/`, up to 200 pictures an account, and only while the disk has 2 GB free. They are deleted when someone removes them from a listing, when the listing or the account is deleted, and when an upload was never attached to a listing after a day.
 
@@ -104,9 +105,11 @@ The site serves `sitemap.xml`, `robots.txt` (AI crawlers allowed outside the pri
 ### App feedback replies
 
 The existing suggestion webhook still delivers notifications. New desktop and Android Companion clients request a private ticket;
-visit `/admin/feedback` (an owner account from `ADMINS` is required) to read it and reply. The app reads
-replies in **My feedback** under its existing suggestion form. Replies can include free text, up to eight
+visit `/admin/feedback` (an owner account from `ADMINS` is required) to read it and reply. The app shows
+the conversation in **My feedback** under its existing suggestion form, where the person can write back in plain text
+(`POST /api/v1/feedback/reply`). A ticket closes five days after your last reply, or 30 days after their last message.
+Replying to a closed ticket reopens it. Each side can add 20 messages. Your replies can include free text, up to eight
 HTTPS links, and two still images (PNG, JPEG or WebP, up to 2 MB each). Images are re-encoded as WebP
 and carried inline as Base64, so no remote image host sees the recipient. The ticket secret is stored
 only on the installation that sent it, never in Discord or in a browser URL. Tickets and replies expire after 90 days.
-Earlier submissions and versions without inbox support continue through Discord only.
+Apps up to 0.5.0 see your last six replies and can't write back. Earlier submissions and versions without inbox support continue through Discord only.

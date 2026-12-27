@@ -34,9 +34,11 @@ Truth: `server/dashhub/api.py` (Plugin, decorators), `server/dashhub/host.py` `d
 | `reads` | `None` | plugin ids it reads (`("*",)`), for `on_demand` |
 | `scope` | `"local"` | `"network"` if it needs only network (web API, LAN device): a DashHub Server runs it once for all screens, started only while used. `"local"` for apps, files, audio, hardware, OAuth to `127.0.0.1` |
 | `opt_in` | `False` | off until enabled. Use if it contacts a service/device by itself |
+| `experimental` | `False` | Experimental tag in Extensions. New after 0.4.7 |
 | `settings`, `widgets`, `presets` | `()` | see below |
 | `extends` | `()` | other plugins' widget types allowed to run its actions |
-| `category`, `system` | `None`, `False` | library category, list with built-ins |
+| `category`, `system` | `None`, `False` | id of the plugin this one is a sub-category of, list with built-ins |
+| `keywords` | `()` | brands and products the searches find it with. `button`/`slider`/`preset`/`@action`/widgets take `keywords=` and `section=` (heading inside the category). New after 0.4.8 |
 | `private_storage` | `False` | block `storage.of(id)`. Set when storing tokens or history |
 | `private_state` | `False` | state never sent to remote screens |
 | `setup_help` | `None` | locale key shown when a widget is added |
@@ -57,6 +59,7 @@ NEVER name a method `settings`, `presets`, `widgets`.
 | `redact(key, value)` | before view-only screens | return copy minus private data |
 | `hide_commands(key, value)` | screens hiding agent commands | strip command text |
 | `wanted()`, `watching()` | `on_demand` extras | |
+| `shortcuts()` | `[(keys, action id)]` run from any app, `keys` from a `keys` setting. NEVER listen to the keyboard yourself. New after 0.4.8 | |
 
 All on the server asyncio loop. MUST keep `poll()` and actions fast: blocking work in `await asyncio.to_thread(fn)`, long connections in a task from `start()` cancelled in `stop()`.
 
@@ -89,9 +92,12 @@ Extras: `quick=True` (setting also in widget settings), `required=True`, `setup=
 | `number`, `range` | number. `range`: `min max step plus minus zero percent` |
 | `datetime` | ms epoch |
 | `bool` | switch |
-| `select`, `variant`, `multi` | `choices=[[v, label(, group)]]`, multi gives a list |
+| `select`, `variant`, `multi` | `choices=[[v, label(, group)]]`, multi gives a list. `select` with `sets={v: {field: value}}`: picking `v` fills those fields, editing one sets it to `custom` (new after 0.4.7) |
+| `levels` | sources with a switch and a volume: `url` like `remote`, gives `[{value,label,level,on}]`, level 0 to 200, no `on` means on. `single=True` keeps one row. `icon`, `icon_off`. New after 0.4.7 |
+| `screens` | map of the PC's screens: `url` gives `[{value,number,label,note,primary,width,height,area}]`, saves a list of `value`, empty = the main one. New after 0.4.8 |
 | `remote` | `url="/p/<id>/<route>?x={other}"`, route returns `[{"value","label","group"?,"icon"?}]`. `{query}` = server search (`debounce`, `min_chars`). `multi=True` gives `[{value,label}]`. Saves `<key>_label`. NEVER name a field `query` |
 | `list`, `entries` | `list[str]` (`source` state path), rows (`choices` columns, default `name`,`url`) |
+| `link` | button that opens `url`, a page of the plugin, in a new tab. No value. New after 0.5.3 |
 | `secret` | never sent to browser, empty save keeps it. MUST hold every token/password |
 | `keys`, `app`, `process`, `path`, `paths`, `page`, `icon`, `sound`, `bgcolor`, `inkcolor`, `image`, `images`, `videos`, `folder`, `folders`, `actions` | pickers |
 
@@ -99,11 +105,11 @@ MUST: knowable values (devices, channels, rooms, accounts, containers) use `kind
 
 ## Actions, controls, presets
 
-`@action(id, label, fields=(), active=None, icon=None, short=None, icon_on=None, hidden=False, select=False, keywords=())`
+`@action(id, label, fields=(), active=None, icon=None, short=None, icon_on=None, hidden=False, select=False, guess=True, keywords=())`
 
 - Id `<plugin>.<id>`. Fields arrive as kwargs, give each a default. Prefer `async`.
-- `active`: state path lighting the button (`{field}` substituted). `select`: lit on press, never off. `short`: library button. `hidden`: only own widgets.
-- Return `None` or `{"errors": [...], "client": [{"do": "flow.page", "page": "next"}]}`. Raise: screen shows `"<label>: <msg>"`, write msg for users.
+- `active`: state path lighting the button (`{field}` substituted). `select`: lit on press, never off. `guess=False`: lit only once the state says so, for a press that may be refused or needs a next step. `short`: library button. `hidden`: only own widgets.
+- Return `None` or `{"errors": [...], "client": [{"do": "flow.page", "page": "next"}]}`. Client `{"do": "flow.open", "plugin": "<id>", "params": {...}}` calls the plugin's `registerOpener` function. Raise: screen shows `"<label>: <msg>"`, write msg for users.
 
 `@control(id, label, fields=(), value=None, muted=None, tap=None, icon=None, pool=None)`: method `(self, value, **fields)`, value 0..1. `pool`: state path of the keys active now. With it, declare fields `target` (`app|group|others`), `app`, `apps` (list), `skip` (kind `hidden`, filled by DashHub from the page's other sliders), and use `{app}` in `value`/`muted`. Example: `windows.app_level` in `server/dashhub/pc/integration.py`.
 

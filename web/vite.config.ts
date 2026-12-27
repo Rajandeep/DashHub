@@ -1,4 +1,5 @@
 import preact from "@preact/preset-vite";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import { DERIVED, plain } from "./src/core/oklch";
@@ -27,7 +28,9 @@ const oldColors = {
         }
         if (decl.type !== "decl" || !decl.value.includes("var(") || !decl.value.match(DERIVED)) return;
         const test = /[a-z]+\(\s*from\s/.test(decl.value) ? "not (color: oklch(from red l c h))" : "not (color: color-mix(in srgb, red, red))";
-        groups.set(test, [...(groups.get(test) ?? []), decl.clone({ value: plain(decl.value) })]);
+        // A shorthand resets its longhands, so those written after it follow it: background-clip: text, border-left: 0.
+        const longhands = rule.nodes.slice(rule.index(decl) + 1).filter((d: any) => d.type === "decl" && d.prop.replace(/^-webkit-/, "").startsWith(`${decl.prop}-`));
+        groups.set(test, [...(groups.get(test) ?? []), decl.clone({ value: plain(decl.value) }), ...longhands.map((d: any) => d.clone())]);
       });
       for (const [params, decls] of [...groups].reverse()) rule.after(new AtRule({ name: "supports", params, nodes: [rule.clone({ nodes: decls })] }));
     });
@@ -35,14 +38,24 @@ const oldColors = {
 };
 
 // The server refuses a Host or an Origin that is not its own. Only a request from this dev page gets the server's Origin, so another site still can't post through the proxy.
-const TARGET = "http://127.0.0.1:47615";
+// The server picks its port on its first run and moves when it is busy, so each request reads the one it saved.
+const target = () => {
+  try {
+    return `http://127.0.0.1:${JSON.parse(readFileSync(resolve(process.env.DASHHUB_DATA || resolve(import.meta.dirname, "../data"), "settings.json"), "utf8")).port || 47615}`;
+  } catch {
+    return "http://127.0.0.1:47615";
+  }
+};
 const SERVER = {
-  target: TARGET,
+  target: target(),
   changeOrigin: true,
-  configure: (proxy: any) =>
+  configure: (proxy: any) => {
+    const forward = proxy.web;
+    proxy.web = (req: any, res: any) => forward(req, res, { target: target() });
     proxy.on("proxyReq", (out: any, req: any) => {
-      if (req.headers.origin === `http://${req.headers.host}`) out.setHeader("origin", TARGET);
-    }),
+      if (req.headers.origin === `http://${req.headers.host}`) out.setHeader("origin", `http://${out.getHeader("host")}`);
+    });
+  },
 };
 
 export default defineConfig({
@@ -52,5 +65,5 @@ export default defineConfig({
     target: "chrome95",
     rollupOptions: { input: { index: resolve(import.meta.dirname, "index.html"), edit: resolve(import.meta.dirname, "edit.html"), setup: resolve(import.meta.dirname, "setup.html") } },
   },
-  server: { proxy: Object.fromEntries(["/api", "/ext", "/p", "/icons", "/photos"].map((path) => [path, SERVER])) },
+  server: { fs: { allow: [resolve(import.meta.dirname, "..")] }, proxy: Object.fromEntries(["/api", "/ext", "/p", "/icons", "/photos", "/sounds/", "/videos/", "^/(app|login|healthz|overlay|old-tablet(\\.apk)?|manifest\\.webmanifest)(\\?|$)", "/overlay/"].map((path) => [path, SERVER])) },
 });

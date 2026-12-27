@@ -296,6 +296,19 @@ A Stream Deck plugged into the server stays on day and night and works like on a
 
 On the host, install `packaging/linux/70-dashhub.rules` in `/etc/udev/rules.d/` and reload udev.
 
+### MIDI and HDMI-CEC on the server
+
+A MIDI device plugged into the server needs the sound devices of the host, and the group that owns them (usually `audio`):
+
+```yaml
+    devices:
+      - /dev/snd:/dev/snd
+    group_add:
+      - audio
+```
+
+The HDMI-CEC part of the universal remote needs the `cec-client` program, which the image doesn't include. Use a native install for that one, with the `cec-utils` package. The other devices of the universal remote only need the network.
+
 ### Docker containers on the server
 
 The Docker extension can show and restart the host's containers. The server's container needs the Docker socket for that, and mounting it read-only doesn't make Docker read-only. [Apps and devices](INTEGRATIONS.md#dashhub-server-in-docker) shows how to give it access, and how a socket proxy limits it.
@@ -348,7 +361,7 @@ Built from the checkout (the root `docker-compose.yaml` or Coolify), check out t
 
 ```sh
 git fetch --tags
-git checkout server-v0.1.6
+git checkout server-v0.1.14
 docker compose up -d --build
 ```
 
@@ -357,7 +370,7 @@ Without Docker:
 ```sh
 cd /opt/dashhub
 sudo git fetch --tags
-sudo git checkout server-v0.1.6
+sudo git checkout server-v0.1.14
 sudo .venv/bin/pip install -r server/requirements.txt
 cd web && sudo corepack pnpm install --frozen-lockfile && sudo corepack pnpm build && cd ..
 sudo systemctl restart dashhub-server

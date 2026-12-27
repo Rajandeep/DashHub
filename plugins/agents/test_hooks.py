@@ -1,3 +1,4 @@
+import asyncio
 import json
 import subprocess
 import os
@@ -15,21 +16,23 @@ for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
 
 import approval_hook as relay  # noqa: E402
 from agents import approvals, conversation, edits, install, sources, tools  # noqa: E402
+from dashhub import i18n  # noqa: E402
 from agents.plugin import Agents, git_check  # noqa: E402
 
 hunk = {"oldStart": 3, "oldLines": 1, "newStart": 3, "newLines": 2, "lines": [" a", "-b", "+c", "+d"]}
-[(file, lines)] = edits.from_tool({"file_path": "C:/p/x.py"}, {"structuredPatch": [hunk]})
-assert file == "C:/p/x.py" and lines[0] == "@@ -3,1 +3,2 @@" and edits.summary(lines)[:2] == (2, 1)
-[(_, lines)] = edits.from_tool({"filePath": "y.ts", "oldString": "a\nb", "newString": "a\nc\nd"})
-assert edits.summary(lines)[:2] == (2, 1)
+[(file, lines, *counts)] = edits.reported(relay.changes({"file_path": "C:/p/x.py"}, {"structuredPatch": [hunk]}))
+assert file == "C:/p/x.py" and lines[0] == "@@ -3,1 +3,2 @@" and counts == [2, 1]
+[(_, lines, *counts)] = edits.from_tool({"filePath": "y.ts", "oldString": "a\nb", "newString": "a\nc\nd"})
+assert edits.summary(lines)[:2] == (2, 1) and counts == [2, 1]
 assert edits.summary(edits.from_tool({"path": "n.md", "file_text": "1\n2\n3"})[0][1])[:2] == (3, 0)
 assert edits.from_tool({"file_path": "r.py"}) == [] and edits.from_tool({"command": "ls"}) == []
 code = 'const patch = "*** Begin Patch\\n*** Update File: a.py\\n@@\\n-x\\n+y\\n*** Add File: b.md\\n+hi\\n*** End Patch";'
-assert [(f, edits.summary(l)[:2]) for f, l in edits.from_patch(edits.patch_text(code))] == [("a.py", (1, 1)), ("b.md", (1, 0))]
+assert [(c.file, (c.added, c.removed)) for c in edits.from_patch(edits.patch_text(code))] == [("a.py", (1, 1)), ("b.md", (1, 0))]
 assert edits.summary(["+" + "x" * 100] * 1000)[3] is True
 trimmed = relay.normalize({"tool_response": {"originalFile": "big", "structuredPatch": [hunk], "filePath": "x"},
                            "transcript_path": "t", "session_id": "s"}, "PostToolUse")
-assert trimmed["tool_response"] == {"structuredPatch": [hunk], "filePath": "x"} and trimmed["transcript_path"] == "t"
+assert trimmed["tool_response"] == {"unknown": 0, "changes": [
+    {"file": "x", "added": 2, "removed": 1, "lines": ["@@ -3,1 +3,2 @@", *hunk["lines"]]}]} and trimmed["transcript_path"] == "t"
 
 talk = Path(home) / "talk.jsonl"
 def codex_message(role, text):
@@ -69,7 +72,7 @@ assert tools.describe("Edit", {"file_path": "C:\\p\\web\\a.js"}, "C:/p")[0] == "
 assert tools.describe("mcp__claude_ai_Docs__read", {"path": "x"})[:2] == ("MCP: Claude Ai Docs read", "x")
 assert tools.describe("TodoWrite", {"todos": [{"status": "completed"}, {"status": "in_progress", "content": "B"}]})[:2] == ("1/2 done", "B")
 assert tools.describe("apply_patch", "*** Begin Patch\n*** Update File: a.py\n*** Update File: b.py\n*** End Patch")[0] == "Edits 2 files"
-assert tools.describe("WebFetch", {"url": "https://x.org/a"})[0] == "x.org" and tools.describe("view_image", {}) is None
+assert tools.describe("WebFetch", {"url": "https://x.org/a"})[0] == "x.org" and tools.describe("view_image", {"path": "C:/a/b.png"}, "C:/a")[0] == "Reads b.png"
 assert tools.describe("powershell", {"command": "dir"})[0] == "dir" and tools.describe("read_file", {"absolute_path": "/a/b.c"})[0] == "Reads b.c"
 cell = lambda body: f"const r = await Promise.allSettled([{body}]);\ntext(JSON.stringify(r));"
 assert tools.describe("exec", cell('tools.write_stdin({session_id: 1}), tools.exec_command({cmd:"npm test", yield_time_ms: 1000})'))[:3:2] == ("npm test", "terminal")
@@ -96,6 +99,10 @@ with open(story, "a", encoding="utf-8") as f:
     f.write(json.dumps(lines[0]) + "\n" + json.dumps({"type": "ai-title", "aiTitle": "Newer"}) + "\n")
 state = conversation.scan(story, state)
 assert conversation.title_of(state) == "Mine" and conversation.title_of({"first": "Fix it"}) == "Fix it"
+with open(story, "a", encoding="utf-8") as f:
+    f.write('{"type": "ai-title", "aiTi')
+half = conversation.scan(story, state)
+assert half["offset"] == state["offset"] < os.path.getsize(story), "a line still being written waits for its end"
 
 asked = [{"question": "Pick?", "header": "", "options": [{"label": "A, B"}, {"label": "C"}], "multiSelect": True},
          {"question": "One?", "header": "", "options": [{"label": "X"}], "multiSelect": False}]
@@ -156,9 +163,10 @@ assert all(s["state"] == "installed" for s in install.hook_status(port).values()
 assert install.hook_status(port + 1)["gemini"]["state"] == "outdated"
 installed = json.loads(claude.read_text("utf-8"))["hooks"]["Stop"]
 assert installed[0] == {"hooks": [foreign]} and len(installed) == 2, installed
-waiting, quick = installed[1]["hooks"][1], installed[1]["hooks"][0]
+quick, waiting, answering = installed[1]["hooks"]
 assert quick["async"] is True and "async" not in waiting and waiting["timeout"] > 300 and waiting["command"].endswith(" reply"), installed
-assert all("async" in h for e, groups in json.loads(claude.read_text("utf-8"))["hooks"].items() if e not in ("Stop", "PermissionRequest")
+assert answering["async"] is answering["asyncRewake"] is True and answering["timeout"] > 3600 and answering["command"].endswith(" answer")
+assert all("async" in h for e, groups in json.loads(claude.read_text("utf-8"))["hooks"].items() if e not in ("Stop", "PermissionRequest", "Elicitation")
            for g in groups for h in g["hooks"] if install.owned_hook(h))
 cursor_hooks = json.loads(install.config_path("cursor").read_text("utf-8"))
 assert cursor_hooks["version"] == 1
@@ -170,6 +178,24 @@ old_claude["hooks"]["Stop"][1]["hooks"].pop()
 claude.write_text(json.dumps(old_claude), "utf-8")
 assert install.hook_status(port)["claude"]["state"] == "outdated", "an install from before the reply hook is offered an update"
 assert install.refresh(port) == {} and install.hook_status(port)["claude"]["state"] == "installed"
+pre = lambda: json.loads(claude.read_text("utf-8"))["hooks"]["PreToolUse"][0]["hooks"]
+backups = len(list(claude.parent.glob("*.avant-dashhub-*")))
+install.UNBLOCK = True
+install.sync_unblock(port)
+quick, through = pre()
+assert quick["async"] is True and "async" not in through and through["onFailure"] == "continue" and through["command"].endswith(" unblock")
+assert install.hook_status(port)["claude"]["state"] == "installed" and foreign in json.loads(claude.read_text("utf-8"))["hooks"]["Stop"][0]["hooks"]
+assert install.desired_hooks("claude", port, install.wsl_make("Ubuntu"))["PreToolUse"]["async"] is True
+install.UNBLOCK = False
+install.sync_unblock(port)
+assert pre() == [quick] and len(list(claude.parent.glob("*.avant-dashhub-*"))) == backups
+kept = claude.read_text("utf-8")
+claude.write_text('{"model": "x"}', "utf-8")
+install.UNBLOCK = True
+install.sync_unblock(port)
+assert claude.read_text("utf-8") == '{"model": "x"}', "hooks the user removed don't come back"
+claude.write_text(kept, "utf-8")
+install.UNBLOCK = False
 assert install.change_hooks(install.AGENTS, port, remove=True) == {}
 assert all(s["state"] == "absent" for s in install.hook_status(port).values())
 settings = json.loads(claude.read_text("utf-8"))
@@ -333,6 +359,15 @@ assert ask["answers"] == {"Quel mode ?": "Rapide"} and ask["questions"][0]["opti
 assert messages[4]["n"] == 1 and messages[4]["items"][0]["text"]
 plain, _ = conversation.read(talk.name)
 assert [m["role"] for m in plain].count("tool") == 1 and "actions" not in [m["role"] for m in plain]
+first = conversation.answer(talk.name, "", True)
+assert json.loads(first) == {"messages": messages, "cut": cut}
+assert conversation.answer(talk.name, "", True) is first, "a file nobody wrote to is not parsed again"
+assert json.loads(conversation.answer(talk.name))["messages"] == plain
+with i18n.using("fr"):
+    assert conversation.answer(talk.name, "", True) != first, "the tools follow the language"
+with open(talk.name, "a", encoding="utf-8") as file:
+    file.write(row(type="user", message={"role": "user", "content": "Encore un"}) + chr(10))
+assert json.loads(conversation.answer(talk.name, "", True))["messages"][-1]["text"] == "Encore un"
 
 import sqlite3
 from agents import chats
@@ -532,5 +567,90 @@ detail.write_text("\n".join(json.dumps({"type": "assistant", "message": {"id": m
                             for mid, u in (("m1", usage(5, 1)), ("m1", usage(5, 40)), ("m2", usage(7, 3)))) + "\n", "utf-8")
 state = conversation.scan(detail)
 assert state["totals"] == {"in": 12, "out": 43, "cache_read": 200, "cache_write": 20} and state["model"] == "claude-x", state
+
+
+def decided(behavior, **more):
+    return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": behavior, **more}}}
+
+
+async def real_scripts():
+    from aiohttp import web
+
+    asked = []
+
+    async def serve(req):
+        sid = (await req.json())["session_id"]
+        assert (req.headers["Host"], req.content_type, "Origin" in req.headers) == (f"127.0.0.1:{port}", "application/json", False)
+        asked.append((req.path.removeprefix("/p/agents/"), sid))
+        while sid == "never" and req.transport and not req.transport.is_closing():
+            await asyncio.sleep(0.05)
+        if sid == "yes":
+            # Longer than the 2 s of a plain event: a person needs time to answer.
+            await asyncio.sleep(2.5)
+            return web.json_response(decided("allow"))
+        if sid == "no":
+            answer = web.StreamResponse()
+            await answer.prepare(req)
+            text = json.dumps(decided("deny", message="no")).encode()
+            for part in (text[:20], text[20:]):
+                await answer.write(part)
+                await asyncio.sleep(0.05)
+            return answer
+        if sid == "granted":
+            return web.json_response({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}})
+        if sid == "picked":
+            return web.json_response({"answer": "Décoder"})
+        if sid == "refused":
+            return web.json_response(decided("allow"), status=403)
+        return web.json_response({"ok": True, "language": "fr" if sid == "week" else "en"})
+
+    app = web.Application()
+    app.router.add_post("/p/agents/{name}", serve)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", 0).start()
+    port = str(runner.addresses[0][1])
+
+    async def run(sid, event="PreToolUse", script="approval_hook.py", args=("claude", port), start=("-I",), code=0, model="Opus", **more):
+        first = [str(HERE / script)] if start == ("-I",) else [f"agents/{script}"]
+        proc = await asyncio.create_subprocess_exec(sys.executable, *start, *first, *args, cwd=HERE.parents[1] / "server",
+                                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        data = {"session_id": sid, "hook_event_name": event, "tool_name": "Read", "tool_input": {}, "model": {"display_name": model}, **more}
+        out, err = await asyncio.wait_for(proc.communicate(json.dumps(data, ensure_ascii=False).encode()), 30)
+        assert proc.returncode == code and bool(err) == bool(code), (sid, proc.returncode, err)
+        return (err or out).decode().strip()
+
+    assert await run("plain") == ""
+    assert json.loads(await run("yes", "PermissionRequest")) == decided("allow")
+    assert json.loads(await run("no", "PermissionRequest")) == decided("deny", message="no")
+    assert await run("refused", "PermissionRequest") == "", "only a 200 is an answer"
+    let = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}
+    assert json.loads(await run("granted", args=("claude", port, "unblock"))) == let and asked.pop() == ("claude-unblock", "granted")
+    assert await run("never") == "", "an event nobody answers does not hold the agent"
+    assert await run("line", script="statusline.py", args=(port,)) == "Opus"
+    assert asked == [("claude", "plain"), ("claude-approval", "yes"), ("claude-approval", "no"), ("claude-approval", "refused"),
+                     ("claude", "never"), ("statusline", "line")], asked
+
+    # The packaged server: its runtime hook runs these two scripts itself and leaves any other path to run_script.
+    code = "import sys; hook, sys._MEIPASS = sys.argv[1:3]; del sys.argv[1:3]; exec(open(hook, encoding='utf-8').read()); print('server')"
+    frozen = ("-c", code, str(HERE.parents[1] / "packaging" / "pyi_rth_script.py"), str(HERE.parents[1]), "--script")
+    assert json.loads(await run("no", "PermissionRequest", start=frozen)) == decided("deny", message="no")
+    assert await run("line", script="statusline.py", args=(port,), start=frozen) == "Opus" and len(asked) == 8
+    for start in (("-I",), frozen):
+        line = await run("week", script="statusline.py", args=(port,), start=start, model="Opus Ł 模 Á", rate_limits={"seven_day": {"used_percentage": 12}})
+        assert line == "Opus Ł 模 Á  7 j: 12 %", line
+    for start in (("-I",), frozen):
+        assert await run("picked", "Stop", args=("claude", port, "answer"), start=start, code=2) == "Décoder"
+        assert await run("plain", "Stop", args=("claude", port, "answer"), start=start) == ""
+    outside = "../../server/dashhub/paths.py"
+    assert await run("other", script=outside, start=frozen) == "server"
+    assert (await run("other", script=outside, start=("-m", "dashhub", "--script"), code=1)).startswith("Unknown script")
+
+    await runner.cleanup()
+    assert await run("closed") == await run("closed", "PermissionRequest") == ""
+    assert await run("closed", script="statusline.py", args=(port,)) == "Opus"
+
+
+asyncio.run(real_scripts())
 
 print("ok")

@@ -118,6 +118,7 @@ def alpaca_asset(symbol, name, rows, calendar, delayed, updated, latest=None, la
 
 class Markets(Plugin):
     id = "markets"
+    keywords = ["Bitcoin", "Ethereum", "CoinGecko", "Twelve Data"]
     name = "markets.name"
     description = "markets.description"
     icon = "coin"

@@ -115,21 +115,17 @@ assert relay.borrowed("claude") == "claude"
 sent = []
 
 
-class Connection:
-    def __init__(self, host, port, timeout):
-        sent.append({"timeout": timeout})
+class Link(io.BytesIO):
+    settimeout = setsockopt = lambda *_: None
+    recv = io.BytesIO.read
 
-    def request(self, method, path, body, headers):
-        sent[-1].update(path=path, body=json.loads(body))
-
-    def getresponse(self):
-        return SimpleNamespace(status=200, read=lambda *_: b'{"hookSpecificOutput": {"decision": {"behavior": "allow"}}}')
-
-    def close(self):
-        pass
+    def sendall(self, data):
+        head, _, body = data.partition(b"\r\n\r\n")
+        sent.append({"path": head.split()[1].decode(), "body": json.loads(body)})
 
 
-relay.http.client.HTTPConnection = Connection
+relay.socket = SimpleNamespace(IPPROTO_TCP=6, TCP_NODELAY=1, create_connection=lambda *_: Link(
+    b'HTTP/1.0 200 OK\r\n\r\n{"hookSpecificOutput": {"decision": {"behavior": "allow"}}}'))
 out, stdin = io.StringIO(), sys.stdin
 sys.stdin = SimpleNamespace(buffer=io.BytesIO(json.dumps({"conversationId": "a1", "toolCall": {"name": "run_command", "args": {}}}).encode()))
 sys.stdout, real = out, sys.stdout
@@ -138,6 +134,23 @@ try:
 finally:
     sys.stdout, sys.stdin = real, stdin
 assert sent[-1]["path"] == "/p/agents/antigravity-approval" and sent[-1]["body"]["hook_event_name"] == "PermissionRequest"
+
+
+class Open(Link):
+    parts = [b"HTTP/1.1 200 OK\r\nContent-Le", b"ngth: 61\r\n\r\n", b'{"hookSpecificOutput": {"decision"', b': {"behavior": "allow"}}}   ']
+    recv = lambda self, _: self.parts.pop(0)
+
+
+kept, relay.socket.create_connection = relay.socket.create_connection, lambda *_: Open()
+stdin, sys.stdin = sys.stdin, SimpleNamespace(buffer=io.BytesIO(b'{"toolCall": {"name": "run_command", "args": {}}}'))
+sys.stdout, real, heard = io.StringIO(), sys.stdout, None
+try:
+    relay.main("antigravity", "1", "PreToolUse")
+    heard = sys.stdout.getvalue()
+finally:
+    sys.stdout, sys.stdin, relay.socket.create_connection = real, stdin, kept
+assert json.loads(heard) == {"decision": "allow"} and not Open.parts, "an answer is whole at its length, before the link closes"
+sent.pop()
 assert sent[-1]["body"]["machine"] == "wsl:Ubuntu" and json.loads(out.getvalue()) == {"decision": "allow"}
 
 now = time.time()

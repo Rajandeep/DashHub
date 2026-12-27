@@ -111,6 +111,7 @@
 
 .su-step {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	align-content: start;
 	min-height: 0;
 	padding: 72px 56px 32px;
@@ -118,11 +119,6 @@
 	scrollbar-color: var(--line) transparent;
 	scrollbar-width: thin;
 	animation: su-in 260ms var(--ease);
-}
-
-/* The step scrolls under its own top padding: the catalogue's filter bar sticks to the very top. */
-.su-step .cat-bar {
-	top: -72px;
 }
 
 @keyframes su-in {
@@ -454,57 +450,6 @@ button.su-key:active:not(:disabled) {
 	color: var(--accent-hi);
 }
 
-.su-link {
-	display: inline-flex;
-	align-items: center;
-	gap: 2px;
-	color: var(--accent-hi);
-	font-size: 13px;
-	text-decoration: underline;
-	text-decoration-color: color-mix(in oklab, var(--accent-hi) 40%, transparent);
-	text-underline-offset: 3px;
-}
-
-.su-link:hover {
-	text-decoration-color: var(--accent-hi);
-}
-
-.su-steps {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	max-width: 64ch;
-	margin: 0;
-	padding: 0;
-	counter-reset: su;
-	list-style: none;
-}
-
-.su-steps li {
-	position: relative;
-	min-height: 26px;
-	padding: 3px 0 0 40px;
-	font-size: 14px;
-	line-height: 1.5;
-	counter-increment: su;
-}
-
-.su-steps li::before {
-	content: counter(su);
-	position: absolute;
-	top: 0;
-	left: 0;
-	display: grid;
-	place-items: center;
-	width: 26px;
-	height: 26px;
-	border-radius: 50%;
-	background: var(--raise);
-	color: var(--text);
-	font-size: 12px;
-	font-weight: 500;
-}
-
 .su-switch {
 	display: flex;
 	align-items: flex-start;
@@ -646,16 +591,18 @@ button.su-key:active:not(:disabled) {
 		padding: 44px 40px 28px;
 	}
 
-	.su-step .cat-bar {
-		top: -44px;
-	}
-
 	.su-key {
 		width: 136px;
 	}
 
 	.su-foot {
 		padding: 14px 40px;
+	}
+}
+
+@media (min-width: 1181px) and (max-height: 800px) {
+	.su-step {
+		padding-top: 40px;
 	}
 }
 
@@ -758,10 +705,6 @@ button.su-key:active:not(:disabled) {
 	.su-step {
 		padding-top: 30px;
 	}
-
-	.su-step .cat-bar {
-		top: -30px;
-	}
 }
 
 @media (max-width: 640px) {
@@ -796,10 +739,6 @@ button.su-key:active:not(:disabled) {
 
 	.su-step {
 		padding: 22px 14px;
-	}
-
-	.su-step .cat-bar {
-		top: -22px;
 	}
 
 	.su-foot {
@@ -915,7 +854,8 @@ button.su-key:active:not(:disabled) {
 	box-shadow: inset 0 0 0 2px var(--accent-hi);
 }
 
-.su-key > span.su-check {
+.su-key > span.su-check,
+.su-app > .su-check {
 	position: absolute;
 	top: 8px;
 	right: 8px;
@@ -946,36 +886,173 @@ button.su-key:active:not(:disabled) {
 	height: 40px;
 }
 
-.su-wants {
-	grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+.su-alts + section > h2 {
+	margin-top: 0;
 }
 
-.su-wants .cat-card {
-	height: 100%;
-	min-height: 44px;
+.su-picks {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+	gap: 8px;
 }
 
-.su-wants .cat-card:focus-visible {
+.su-pick {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	min-height: 48px;
+	padding: 6px 10px 6px 12px;
+	border: 1px solid var(--line);
+	border-radius: calc(12px * var(--round));
+	background: var(--field);
+	color: var(--text);
+	font-size: 14px;
+	line-height: 1.25;
+	text-align: left;
+	transition:
+		background 120ms var(--ease),
+		border-color 120ms var(--ease);
+}
+
+.su-pick.shown {
+	border-color: var(--text-2);
+}
+
+.su-pick.on {
+	border-color: var(--accent-hi);
+	background: color-mix(in oklab, var(--tint) 16%, var(--field));
+}
+
+.su-pick:focus-visible,
+.su-alt:focus-visible {
 	outline: 2px solid var(--accent-hi);
 	outline-offset: 2px;
 }
 
-.su-found {
-	display: inline-flex;
+.su-pick > .icon {
+	flex: none;
+	color: var(--text-2);
+}
+
+.su-pick-name {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+.su-pick-check {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.su-pick.on .su-pick-check {
+	background: var(--accent-hi);
+	box-shadow: none;
+	color: var(--ground);
+}
+
+.su-pick-meta,
+.su-pick-meta > span {
+	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 4px;
-	width: fit-content;
-	margin-top: auto;
-	color: var(--accent-hi);
+	gap: 2px 10px;
 	font-size: 12px;
+}
+
+.su-pick-meta > span {
+	gap: 4px;
+}
+
+.su-picks.ghost i {
+	height: 48px;
+	border-radius: calc(12px * var(--round));
+	background: var(--field);
+	animation: cat-wait 1.4s ease-in-out infinite alternate;
+}
+
+.su-programs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+/* One row that scrolls, so the pages stay in sight under it. */
+.su-themes {
+	flex-wrap: nowrap;
+	min-height: 54px;
+	margin: 4px 0 18px;
+	padding-bottom: 8px;
+	overflow-x: auto;
+	scrollbar-color: var(--line) transparent;
+	scrollbar-width: thin;
+}
+
+.su-themes > .su-alt {
+	flex: none;
+}
+
+.su-theme-n {
+	min-width: 20px;
+	padding: 1px 6px;
+	border-radius: 10px;
+	background: var(--accent);
+	color: var(--on-accent);
+	font-size: 12px;
+	text-align: center;
+}
+
+.su-programs > .su-alt {
+	padding: 0 12px;
+	color: var(--text);
+}
+
+.su-programs > .su-alt > .icon {
+	flex: none;
+	color: var(--text-2);
+}
+
+.su-programs > .su-alt.on > .icon {
+	color: var(--text);
+}
+
+.su-step .su-more > summary {
+	max-width: 100%;
+	white-space: nowrap;
+}
+
+.su-more > summary > .icon {
+	flex: none;
+}
+
+.su-step > .su-more[open] + .su-more {
+	margin-top: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.su-pick {
+		transition: none;
+	}
+
+	.su-picks.ghost i {
+		animation: none;
+	}
 }
 
 .su-step > .su-more {
 	margin-top: 28px;
 }
 
-.su-more > summary {
+.su-step .su-more > summary {
 	min-height: 44px;
+	color: var(--text);
 	font-size: 14px;
 }
 
@@ -983,16 +1060,82 @@ button.su-key:active:not(:disabled) {
 	margin-top: 4px;
 }
 
-.su-more-count {
-	margin-left: 8px;
-	color: var(--accent-hi);
-	font-size: 12px;
-}
-
 .su-more > .search {
 	width: 100%;
 	margin-bottom: 12px;
 }
+
+.su-step > .ways {
+	max-width: 1120px;
+	margin-bottom: 32px;
+}
+
+.su-step > h1 + :is(.path, .su-connect) {
+	margin-top: 22px;
+}
+
+.su-step > .su-deck {
+	padding: 0;
+	background: none;
+}
+
+.su-connect {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 24px 40px;
+}
+
+.su-connect > .path {
+	flex: 1 1 520px;
+}
+
+.su-tips {
+	display: grid;
+	flex: 1 1 260px;
+	gap: 10px;
+	max-width: 360px;
+}
+
+.su-tips .su-note {
+	margin: 0;
+}
+
+.path-body .su-seen,
+.path-body .su-row {
+	margin-top: 0;
+}
+
+.su-step > .su-more {
+	max-width: 760px;
+}
+
+.su-step > .set-group {
+	max-width: 760px;
+	padding: 18px 20px;
+	border-radius: var(--r);
+	background: var(--tile);
+}
+
+.su-step > .set-group h4 {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	margin: 0;
+	font-size: 16px;
+	font-weight: 600;
+}
+
+.pair-inline {
+	display: grid;
+	gap: 16px;
+	max-width: 760px;
+}
+
+.pair-inline p {
+	margin: 0;
+}
+
 
 .su-qr {
 	display: flex;
@@ -1084,16 +1227,10 @@ button.su-key:active:not(:disabled) {
 	overflow-wrap: anywhere;
 }
 
-.su-checks {
-	display: grid;
-	gap: 6px;
-	max-width: 64ch;
-	margin: 12px 0 0 54px;
-	padding: 12px 0 0 18px;
+.su-seen .net-help {
+	margin-left: 54px;
+	padding-top: 12px;
 	border-top: 1px solid var(--line);
-	color: var(--text-2);
-	font-size: 13px;
-	line-height: 1.5;
 	animation: su-in 260ms var(--ease);
 }
 
@@ -1130,12 +1267,31 @@ button.su-key:active:not(:disabled) {
 	}
 }
 
-.su-setup {
-	scroll-margin-top: 16px;
-}
-
 .su-foot .su-picked:has(+ .su-todo) {
 	margin-right: 0;
+}
+
+/* A long line wraps its own text, so the buttons stay side by side. */
+@media (min-width: 641px) {
+	.su-foot .su-picked {
+		flex: 1 1 100px;
+		max-width: max-content;
+	}
+}
+
+/* A phone on its side. */
+@media (min-width: 641px) and (max-width: 860px) {
+	.su-step {
+		padding-inline: 24px;
+	}
+
+	.su-foot {
+		padding-inline: 24px;
+	}
+
+	.su-foot .su-next {
+		flex: none;
+	}
 }
 
 .su-todo {
@@ -1179,4 +1335,432 @@ button.su-key:active:not(:disabled) {
 		margin: -6px 0 0;
 		padding: 0;
 	}
+}
+
+.su-looks {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+	gap: 10px;
+}
+
+/* ---- The look, with its page next to it */
+
+.su-look {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+	gap: 32px;
+	align-items: start;
+}
+
+.su-look-stage {
+	position: sticky;
+	top: 0;
+	order: 1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 14px;
+	justify-items: center;
+}
+
+.su-look-stage .cat-stage {
+	width: 100%;
+	min-height: 0;
+	aspect-ratio: 1024 / 600;
+}
+
+.su-look-stage .cat-caption {
+	display: none;
+}
+
+.su-step .su-look-pages {
+	max-width: 100%;
+	margin: 0;
+	overflow-x: auto;
+}
+
+.su-look-pages button {
+	padding: 0 14px;
+	white-space: nowrap;
+}
+
+.su-look-controls {
+	min-width: 0;
+}
+
+.su-show section:first-child > h2 {
+	margin-top: 0;
+}
+
+.su-show .su-look-group > .su-alt {
+	margin-top: 10px;
+}
+
+.su-shown {
+	width: 100%;
+	color: var(--text-2);
+	font-size: 14px;
+	line-height: 1.45;
+}
+
+.su-shown > b {
+	color: var(--text);
+	font-size: 16px;
+	font-weight: 500;
+}
+
+.su-shown > p {
+	margin: 4px 0 0;
+	text-wrap: pretty;
+}
+
+/* One extension at a time, however many are in the list. */
+.su-setup {
+	display: grid;
+	grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
+	gap: 32px;
+	align-items: start;
+}
+
+.su-setup-list {
+	position: sticky;
+	top: 0;
+	min-width: 0;
+}
+
+.su-setup-list .su-picks {
+	grid-template-columns: minmax(0, 1fr);
+	gap: 6px;
+}
+
+.su-setup-list section:first-child > h2 {
+	margin-top: 0;
+}
+
+.su-setup-list .su-pick:not(.shown) {
+	border-color: transparent;
+	background: none;
+}
+
+.su-setup-list .su-pick.shown {
+	border-color: transparent;
+	background: var(--field);
+}
+
+.su-setup .su-app-config {
+	min-height: 320px;
+	margin: 0;
+	padding: 24px;
+}
+
+.su-config {
+	--field: color-mix(in oklab, var(--text) 7%, var(--tile));
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 28px 48px;
+}
+
+.su-config-form {
+	flex: 1 1 360px;
+	min-width: 0;
+	max-width: 560px;
+}
+
+.su-config-form > :first-child {
+	margin-top: 0;
+}
+
+.su-config-wrong {
+	display: flex;
+	gap: 8px;
+	color: var(--text);
+}
+
+.su-config-wrong > .icon {
+	flex: none;
+	margin-top: 1px;
+	color: var(--accent-hi);
+}
+
+.su-config-help {
+	flex: 1 1 280px;
+	min-width: 0;
+	max-width: 58ch;
+	color: var(--text-2);
+	font-size: 13px;
+	line-height: 1.5;
+}
+
+.su-config-help h3 {
+	margin: 0 0 10px;
+	color: var(--text);
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.su-config-help ul {
+	display: grid;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.su-config-help li {
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+.su-config-help a {
+	color: var(--text);
+}
+
+.su-setup-next {
+	margin-top: 24px;
+}
+
+@media (max-width: 860px) {
+	.su-setup {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 18px;
+	}
+
+	.su-setup-list {
+		position: static;
+	}
+
+	.su-setup-list .su-picks {
+		display: flex;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+
+	.su-setup-list .su-pick {
+		flex: none;
+	}
+
+	.su-setup .su-app-config {
+		min-height: 0;
+		padding: 16px;
+	}
+}
+
+.su-look .su-looks {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+	gap: 6px;
+	margin: -6px;
+}
+
+.su-look-group {
+	margin-top: 26px;
+	padding-top: 22px;
+	border-top: 1px solid var(--line);
+}
+
+.su-look-group > h2 {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0 0 14px;
+	color: var(--text);
+	font-size: 15px;
+}
+
+.su-look-group .nav-opts {
+	grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+}
+
+.su-look-group .mode-view {
+	height: 64px;
+}
+
+.su-look-accent {
+	display: grid;
+	gap: 8px;
+	margin: 18px 0;
+}
+
+.su-look-group :is(.look-choices, .look-sliders) {
+	margin-top: 18px;
+}
+
+.su-look-group > .hint {
+	margin: 10px 0 0;
+}
+
+.su-look-more {
+	margin-top: 16px;
+}
+
+@media (max-width: 1000px) {
+	.su-look {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 22px;
+	}
+
+	.su-look-stage {
+		display: contents;
+	}
+
+	.su-look-controls {
+		order: 1;
+	}
+
+	.su-look-stage > :last-child {
+		order: 2;
+	}
+
+	/* Here the page stays in sight above the list. */
+	.su-show {
+		display: block;
+	}
+
+	.su-show .su-look-stage {
+		display: grid;
+		z-index: 1;
+		margin-bottom: 18px;
+		padding: 8px 0;
+		background: var(--panel);
+	}
+}
+
+@media (max-width: 1000px) and (min-height: 600px) {
+	.su-show .su-look-stage {
+		position: sticky;
+		top: -8px;
+	}
+
+	.su-shown > p {
+		display: none;
+	}
+}
+
+@media (max-width: 480px) {
+	.su-look-pages button {
+		padding: 0 10px;
+	}
+
+	.su-look-pages .icon {
+		display: none;
+	}
+}
+
+/* ---- The apps of this PC */
+
+.su-apps {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+	gap: 8px;
+}
+
+.su-app {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	min-height: 116px;
+	padding: 20px 8px 12px;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: calc(14px * var(--round));
+	background: var(--field);
+	text-align: center;
+	transition: border-color 140ms var(--ease);
+}
+
+.su-app:hover {
+	border-color: color-mix(in oklab, var(--tint) 45%, var(--line));
+}
+
+.su-app.on {
+	border-color: var(--accent-hi);
+	background: color-mix(in oklab, var(--tint) 14%, var(--field));
+}
+
+.su-app > img {
+	width: 40px;
+	height: 40px;
+	object-fit: contain;
+}
+
+.su-app > .icon {
+	width: 32px;
+	height: 32px;
+	margin: 4px;
+	color: var(--text-2);
+}
+
+.su-app-name {
+	display: -webkit-box;
+	max-width: 100%;
+	overflow: hidden;
+	font-size: 13px;
+	line-height: 1.25;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.su-app-hint {
+	color: var(--text-2);
+	font-size: 12px;
+}
+
+.su-all {
+	margin-top: 10px;
+}
+
+.su-more-apps {
+	margin-top: 22px;
+}
+
+.su-more-apps > summary {
+	margin-bottom: 12px;
+}
+
+@media (max-width: 480px) {
+	.su-apps {
+		grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+	}
+}
+
+.su-styles {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+}
+
+.su-styles .su-key {
+	width: auto;
+	min-height: 148px;
+}
+
+.su-stage-ghost {
+	aspect-ratio: 1024 / 600;
+	border-radius: calc(14px * var(--round));
+	background: var(--tile);
+}
+
+.su-autos {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	margin-top: 18px;
+}
+
+.su-autos > span {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+}
+
+.su-autos b {
+	font-weight: 500;
+}
+
+.su-autos .su-hint {
+	margin: 0;
 }

@@ -1,16 +1,18 @@
+import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { t } from "../core/i18n";
+import { locale, t } from "../core/i18n";
 import { Icon } from "../core/icons";
 import { plugins, type PluginInfo } from "../core/store";
 import { actionLabels, editorPlugins } from "./catalog";
 import { grab } from "./drag";
+import { alphabetical, bySection, groupByCategory } from "./groups";
 import { loadServerActions, machineLabel, machineOf, onServer, remoteGroups } from "./machines";
 import { fuzzy } from "./search";
 import { missingFields, WidgetSetup } from "./WidgetSetup";
 
-export type Pick = { kind: "action" | "trigger"; id: string };
-export type PaletteItem = { id: string; label: string; icon: string; kind: Pick["kind"] | "slider"; setup?: string; keywords?: string[] };
-type Group = { name: string; icon: string; items: PaletteItem[]; where?: string };
+type Pick = { id: string };
+type PaletteItem = { id: string; label: string; icon: string; kind: "action" | "slider"; setup?: string; keywords?: string[]; section?: string };
+type Group = { id: string; name: string; icon: string; items: PaletteItem[]; where?: string; off?: boolean };
 
 function offItems(p: PluginInfo): PaletteItem[] {
 	const items = new Map<string, PaletteItem>();
@@ -23,12 +25,9 @@ function offItems(p: PluginInfo): PaletteItem[] {
 
 const isPlugin = (p: PluginInfo | { id: string }): p is PluginInfo => "builtin" in p;
 
-function withSound(list: PluginInfo[]) {
-	const sound = list.find((p) => p.id === "sound");
-	return list
-		.filter((p) => !(sound && p.id === "soundboard"))
-		.map((p) => ({ name: p.name, icon: p.icon, members: p === sound ? [p, ...list.filter((x) => x.id === "soundboard")] : [p] }));
-}
+// The extension's id finds it by its English name in every language.
+const lookup = (p: PluginInfo) => [p.id, ...(p.keywords ?? [])];
+const byLabel = (items: PaletteItem[]) => items.sort((a, b) => a.label.localeCompare(b.label, locale()));
 
 function keywordsByAction() {
 	const out = new Map<string, string[]>();
@@ -40,8 +39,7 @@ function keywordsByAction() {
 	return out;
 }
 
-export function Palette({ triggers, onPick, onSlider, autofocus }: {
-	triggers?: PaletteItem[];
+export function Palette({ onPick, onSlider, autofocus }: {
 	onPick: (pick: Pick) => void;
 	onSlider?: (id: string) => void;
 	autofocus?: boolean;
@@ -57,10 +55,14 @@ export function Palette({ triggers, onPick, onSlider, autofocus }: {
 	const words = keywordsByAction();
 	const off = plugins.value.filter((p) => !p.enabled && !p.load_error && p.adds.actions > 0 && !p.id.startsWith("pc-"));
 	const groups: Group[] = [
-		...(triggers?.length ? [{ name: t("automate.palette_triggers"), icon: "bolt", items: triggers }] : []),
-		...[...withSound(editorPlugins.value), ...remoteGroups.value.map((g) => ({ name: g.name, icon: g.icon, members: [g] }))]
-			.map(({ name, icon, members }) => {
-				const items = members.flatMap((p) => {
+		...alphabetical([
+			...groupByCategory(editorPlugins.value.filter((p) => p.actions.length || p.controls.length)).map((g) => ({ id: g.id, name: g.head.name, icon: g.head.icon, members: g.members })),
+			...remoteGroups.value.map((g) => ({ id: g.id, name: g.name, icon: g.icon, members: [g] })),
+		], locale(), (g) => g.id === "flow")
+			.map(({ id, name, icon, members }) => {
+				const items = members.flatMap((p, n) => {
+					const filed = { section: n && isPlugin(p) ? p.name : undefined };
+					const names = isPlugin(p) ? lookup(p) : [];
 					const missing = isPlugin(p) && p.enabled && missingFields(p, "").length > 0;
 					const actions = p.actions
 						.filter((a) => !a.hidden)
@@ -69,23 +71,24 @@ export function Palette({ triggers, onPick, onSlider, autofocus }: {
 							label: actionLabels.value.get(a.id) ?? a.label,
 							icon: a.icon ?? p.icon,
 							kind: "action",
-							keywords: words.get(a.id),
+							keywords: [...(words.get(a.id) ?? []), ...(a.keywords ?? []).map((k) => t(k)), ...names],
+							section: filed.section ?? a.section,
 							...(missing ? { setup: p.id } : {}),
 						}));
 					const sliders = onSlider && isPlugin(p) ? p.controls.map((c): PaletteItem => ({
-						id: c.id, label: c.label, icon: c.icon ?? p.icon, kind: "slider", keywords: [t("editor.slider")],
+						id: c.id, label: c.label, icon: c.icon ?? p.icon, kind: "slider", keywords: [t("editor.slider"), ...names], section: filed.section ?? c.section,
 					})) : [];
-					return [...actions, ...sliders];
+					return [...byLabel(actions), ...byLabel(sliders)];
 				});
-				return { name, icon, items, where: where(items, name) };
+				return { id, name, icon, items, where: where(items, name) };
 			})
 			.filter((g) => g.items.length),
-		...off.map((p) => ({ name: p.name, icon: p.icon || "puzzle", items: offItems(p) })),
+		...alphabetical(off.map((p) => ({ id: p.id, name: p.name, icon: p.icon || "puzzle", off: true, items: byLabel(offItems(p)).map((x) => ({ ...x, keywords: [...(x.keywords ?? []), ...lookup(p)] })) })), locale()),
 	];
 	const choose = (item: PaletteItem) => {
 		if (item.kind === "slider") onSlider?.(item.id);
 		else if (item.setup) setSetup({ plugin: item.setup, then: item.id === item.setup ? undefined : item.id });
-		else onPick({ kind: item.kind, id: item.id });
+		else onPick({ id: item.id });
 	};
 	const q = query.trim();
 	const found = q
@@ -93,22 +96,29 @@ export function Palette({ triggers, onPick, onSlider, autofocus }: {
 				.map((g) => ({
 					...g,
 					items: g.items
-						.map((item) => ({ item, score: fuzzy(q, `${item.label} ${g.name} ${item.keywords?.join(" ") ?? ""}`) }))
+						.map((item) => {
+							const score = fuzzy(q, `${item.label} ${item.section ?? ""} ${g.name} ${item.keywords?.join(" ") ?? ""}`);
+							return { item, score: score && score + fuzzy(q, `${item.label} ${item.section ?? ""}`) };
+						})
 						.filter((x) => x.score)
-						.sort((a, b) => b.score - a.score)
-						.map((x) => x.item),
+						.sort((a, b) => b.score - a.score),
 				}))
 				.filter((g) => g.items.length)
+				// The category that has the name comes first, then the best action.
+				.map((g) => ({ ...g, best: g.items[0].score + (fuzzy(q, `${g.name} ${g.id}`) ? 10 : 0) - (g.off ? 20 : 0), items: g.items.map((x) => x.item) }))
+				.sort((a, b) => b.best - a.best)
 		: groups;
-	const rows = (g: Group) => (
+	const rows = (g: Group) => bySection(g.items, locale(), !!q).map((part) => (
+		<Fragment key={part.name}>
+		{part.name && <h5 class="pal-sub">{part.name}</h5>}
 		<ul role="list">
-			{g.items.map((item) => (
+			{part.items.map((item) => (
 				<li key={`${item.kind}-${item.id}`}>
 					<button
 						type="button"
 						class="pal-item"
 						title={item.setup ? t("automate.palette_set_up_hint") : item.kind === "slider" ? undefined : t("automate.palette_hint")}
-						onPointerDown={(e) => !item.setup && item.kind !== "slider" && grab(e, item.kind === "trigger" ? { kind: "trigger", id: item.id } : { kind: "new", id: item.id }, e.currentTarget)}
+						onPointerDown={(e) => !item.setup && item.kind !== "slider" && grab(e, { kind: "new", id: item.id }, e.currentTarget)}
 						onClick={() => choose(item)}>
 						<Icon name={item.icon} size={16} />
 						<span>{item.label}</span>
@@ -117,7 +127,8 @@ export function Palette({ triggers, onPick, onSlider, autofocus }: {
 				</li>
 			))}
 		</ul>
-	);
+		</Fragment>
+	));
 	const setupPlugin = setup && plugins.value.find((p) => p.id === setup.plugin);
 	return (
 		<div class="palette">
@@ -142,7 +153,7 @@ export function Palette({ triggers, onPick, onSlider, autofocus }: {
 				)}
 				{found.map((g, n) =>
 					q ? (
-						<section key={g.name}>
+						<section key={g.id}>
 							<h4 class="pal-head">
 								{g.name}
 								{g.where && (
@@ -155,7 +166,7 @@ export function Palette({ triggers, onPick, onSlider, autofocus }: {
 							{rows(g)}
 						</section>
 					) : (
-						<details key={g.name} class="pal-group" open={n === 0}>
+						<details key={g.id} class="pal-group" open={n === 0}>
 							<summary>
 								<Icon name={g.icon} size={18} />
 								<span>{g.name}</span>
@@ -184,7 +195,7 @@ export function Palette({ triggers, onPick, onSlider, autofocus }: {
 					done={() => {
 						const now = plugins.value.find((p) => p.id === setup.plugin);
 						if (!setupPlugin.enabled && now?.enabled && missingFields(now, "").length) setSetup({ ...setup, again: true });
-						else if (setup.then) onPick({ kind: "action", id: setup.then });
+						else if (setup.then) onPick({ id: setup.then });
 					}}
 				/>
 			)}

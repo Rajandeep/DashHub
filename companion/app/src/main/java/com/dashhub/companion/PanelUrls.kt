@@ -54,15 +54,22 @@ internal fun sameOrigin(first: URI, second: URI): Boolean {
     return first.scheme.equals(second.scheme, true) && first.host.equals(second.host, true) && port(first) == port(second)
 }
 
-internal data class PairingLink(val origin: String, val ticket: String)
+/** [bluetooth] is the address of the PC's radio, in a code made for a phone that cannot reach the PC through the network. */
+internal data class PairingLink(val origin: String, val ticket: String, val bluetooth: String? = null)
 
 internal fun pairingLink(value: String): PairingLink? {
     val uri = parseHttp(value) ?: return null
     if (uri.rawPath != "/") return null
-    val token = Regex("^companion_pair=([A-Za-z0-9_-]{20,128})$")
-        .matchEntire(uri.rawQuery.orEmpty())?.groupValues?.get(1) ?: return null
+    val (token, radio) = Regex("^companion_pair=([A-Za-z0-9_-]{20,128})(?:&bt=([0-9A-F]{12}))?$")
+        .matchEntire(uri.rawQuery.orEmpty())?.destructured ?: return null
     val origin = lanScreenUrl("${uri.scheme}://${uri.rawAuthority}/") ?: return null
-    return PairingLink(origin, token)
+    return PairingLink(origin, token, radio.chunked(2).joinToString(":").ifEmpty { null })
+}
+
+/** The code of the PC's "Get the app" step, scanned with the app itself. */
+internal fun isDownloadLink(value: String): Boolean {
+    val uri = parseHttp(value) ?: return false
+    return uri.host.equals("github.com", true) && uri.rawPath.orEmpty().startsWith("/alexistb2904/DashHub/releases", true)
 }
 
 internal fun companionDashboardUrl(address: URI, home: Boolean = false): String =

@@ -2,11 +2,23 @@ import { createHash, randomBytes } from "node:crypto";
 import sharp from "sharp";
 
 export const INBOX_SIZE = 60;
-export const MAX_REPLIES = 6;
+/** How many messages each side can add to one ticket. */
+export const MAX_REPLIES = 20;
+/** Apps up to 0.5.0 only know DashHub's replies, and refuse a ticket that has more than six. */
+export const LEGACY_REPLIES = 6;
 export const MAX_IMAGES = 2;
+/** The apps refuse an answer over 4 MB. */
+export const MAX_TICKET_IMAGES = 12;
 export const MAX_UPLOAD_IMAGE = 2 * 1024 * 1024;
 const MAX_ENCODED_IMAGE = 160 * 1024;
 const MAX_PIXELS = 12_000_000;
+
+// Shared by Postgres and the test, so only ASCII words: \y becomes \b in JavaScript.
+export const QUESTION = "[?？؟]|\\y(" + [
+	"able", "possible", "possibility", "would", "could", "can", "cannot", "how", "why", "when", "where", "will", "should", "is there", "are there",
+	"please", "add", "wish", "need", "want", "help", "bug", "crash(es|ed)?", "broken", "fix", "issue", "problem", "error", "not working", "doesn[\u2019']?t",
+	"comment", "pourquoi", "est[- ]ce", "peut", "pouvez", "pouvoir", "pourrait", "pourriez", "serait", "ajouter", "ajoutez", "svp", "bogue", "erreur", "marche pas",
+].join("|") + ")\\y";
 
 export const receipt = () => randomBytes(32).toString("base64url");
 export const receiptHash = (value: unknown) =>

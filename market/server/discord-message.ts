@@ -3,7 +3,7 @@
 export const COMPONENTS_V2 = 1 << 15;
 export const MAX_TEXT = 4000;
 const MAX_COMPONENTS = 40;
-const ACCENT = 0x6b1a22;
+const ACCENT = 0x86393f;
 
 type Component = Record<string, unknown> & { type: number };
 type Box = Component & { components: Component[] };
@@ -89,10 +89,17 @@ const tame = (v: unknown) =>
 				.slice(0, 80)
 		: "";
 
-/** The suggestion sits in a code block, so nothing in it renders as a link, a mention or formatting. */
+/** What people write sits in a code block, so nothing in it renders as a link, a mention or formatting. */
+const quoted = (message: string) => "```\n" + message.replace(/`{3}/g, "'''") + "\n```";
+
 export const feedbackMessage = (f: Feedback): Message => ({
-	components: box([text("### Suggestion\n```\n" + f.text.replace(/`{3}/g, "'''") + "\n```"), text(`-# ${f.os === "Android" ? "DashHub Companion" : "DashHub"} ${f.version} · ${f.os} · ${f.lang}` + (f.details.length ? `\n-# ${f.details.join(" · ")}` : ""))]),
+	components: box([text("### Suggestion\n" + quoted(f.text)), text(`-# ${f.os === "Android" ? "DashHub Companion" : "DashHub"} ${f.version} · ${f.os} · ${f.lang}` + (f.details.length ? `\n-# ${f.details.join(" · ")}` : ""))]),
 	links: [],
+});
+
+export const feedbackReplyMessage = (site: string, id: number, message: string): Message => ({
+	components: box([text(`### New message on feedback #${id}\n${quoted(message)}`)]),
+	links: [{ label: "Reply in DashHub", url: `${site}/admin/feedback?id=${id}` }],
 });
 
 export type ExtensionInfo = {
@@ -116,6 +123,18 @@ export function reviewMessage(site: string, e: Pick<ExtensionInfo, "slug" | "tit
 	return {
 		components: box([header(kicker, e.title, url, e.summary), separator(), text(facts([["By", userLink(site, e.author) ?? "Unknown author"], ["New tags", versions.length ? chips(versions.slice(0, 10).map((v) => v.slice(0, 80))) : null]]))]),
 		links: [{ label: "Open review", url }, { label: "Source code", url: e.repoUrl }],
+	};
+}
+
+export function shareReviewMessage(site: string, s: { slug: string; title: string; summary: string; author: { username: string } | null; update: boolean; addresses: string[] }): Message {
+	const url = `${site}/admin/shares?q=${s.slug}`;
+	return {
+		components: box([
+			header(s.update ? "HTML widget changed, waiting for review" : "HTML widget waiting for review", s.title, url, s.summary),
+			separator(),
+			text(facts([["By", userLink(site, s.author) ?? "Unknown author"], ["Connects to", s.addresses.length ? chips(s.addresses.slice(0, 5).map((a) => a.slice(0, 80))) : null]])),
+		]),
+		links: [{ label: "Open review", url }],
 	};
 }
 

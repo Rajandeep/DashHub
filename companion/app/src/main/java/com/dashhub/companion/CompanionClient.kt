@@ -31,13 +31,13 @@ internal object CompanionClient {
     }
 
     /** The status of the PC's ping, 0 when it cannot be reached. */
-    fun ping(address: URI, cookie: String? = null): Int = runCatching {
+    fun ping(address: URI, cookie: String? = null, timeout: Int = 1800): Int = runCatching {
         val conn = URL(address.resolve("/api/ping").toString()).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "HEAD"
             conn.instanceFollowRedirects = false
-            conn.connectTimeout = 1800
-            conn.readTimeout = 1800
+            conn.connectTimeout = timeout
+            conn.readTimeout = timeout
             conn.useCaches = false
             if (cookie != null) conn.setRequestProperty("Cookie", cookie)
             conn.responseCode
@@ -61,6 +61,14 @@ internal object CompanionClient {
         return CompanionSession(link.origin, id, token)
     }
 
+    /** Whether the machine at [origin] is the PC this phone is paired with. The token itself is never sent to find out. */
+    fun proves(origin: String, session: CompanionSession): Boolean = runCatching {
+        val nonce = newNonce()
+        val authority = URI(origin).rawAuthority
+        val reply = post(origin, "/api/companion/find", null, JSONObject().put("id", session.id).put("nonce", nonce))
+        proofMatches(reply.optString("proof"), session.token, nonce, authority)
+    }.getOrDefault(false)
+
     /** With [wait], the PC holds the answer until it changes something for this device, up to that many seconds. */
     fun sync(session: CompanionSession, state: JSONObject, settings: JSONObject, ack: Long, action: PanelActionAck? = null, wait: Int = 0): JSONObject =
         post(session.origin, "/api/companion/sync", session.token, JSONObject().apply {
@@ -71,14 +79,21 @@ internal object CompanionClient {
             if (action != null) put("actionAck", JSONObject().put("id", action.id).put("result", action.result))
         }, if (wait > 0) (wait + 8) * 1000 else 2400)
 
-    private fun post(origin: String, path: String, token: String?, data: JSONObject, timeout: Int = 2400): JSONObject {
+    /** With [wait], the PC holds the answer until it has something for the emitter or the Bluetooth keyboard of this device. */
+    fun hardware(session: CompanionSession, body: JSONObject, wait: Int): JSONObject =
+        post(session.origin, "/api/companion/hardware", session.token, body.put("wait", wait), (wait + 8) * 1000, limit = 262_144, keep = true)
+
+    /** With [keep], the connection stays open for the next call: a trackpad has no time for a new one at each move. */
+    private fun post(origin: String, path: String, token: String?, data: JSONObject, timeout: Int = 2400, limit: Int = 16_384, keep: Boolean = false): JSONObject {
         val address = parseHttp(origin) ?: error("Invalid DashHub address")
         val connection = URL(address.resolve(path).toString()).openConnection() as HttpURLConnection
+        var ended = false
         try {
             connection.requestMethod = "POST"
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 2400
-            connection.readTimeout = timeout
+            // Over Bluetooth an answer may wait behind a picture on its way.
+            connection.readTimeout = if (BluetoothTunnel.leads(origin)) timeout + 6_000 else timeout
             connection.doOutput = true
             connection.useCaches = false
             connection.setRequestProperty("Content-Type", "application/json")
@@ -90,7 +105,7 @@ internal object CompanionClient {
             val status = connection.responseCode
             if (status !in 200..299) throw CompanionHttpError(status)
             val reply = connection.inputStream.reader(Charsets.UTF_8).use {
-                val buffer = CharArray(16385)
+                val buffer = CharArray(limit + 1)
                 var end = 0
                 while (end < buffer.size) {
                     val count = it.read(buffer, end, buffer.size - end)
@@ -100,9 +115,10 @@ internal object CompanionClient {
                 check(end < buffer.size)
                 String(buffer, 0, end)
             }
+            ended = true
             return JSONObject(reply)
         } finally {
-            connection.disconnect()
+            if (!keep || !ended) connection.disconnect()
         }
     }
 }
@@ -192,7 +208,7 @@ internal class DeviceState(private val context: Context) {
 
 internal object LiveUsbPanel {
     var url: String? = null
-    var management: CompanionSession? = null
+    @Volatile var management: CompanionSession? = null
     var ack = -1L
     val actions = ActionReceipts()
 

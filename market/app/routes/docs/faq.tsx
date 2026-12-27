@@ -1,325 +1,526 @@
-import { useEffect } from "react";
-import { Link } from "react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { env } from "../../../server/env";
+import { Anchor } from "../../components/Anchor";
 import { Icon } from "../../components/Icon";
 import { Rich } from "../../components/Rich";
-import { crumbs, faqPage, plain, seo } from "../../seo";
+import { DISCORD, crumbs, faqPage, plain, seo } from "../../seo";
 import faqCss from "../../styles/faq.css?url";
 import type { Route } from "./+types/faq";
+import { lang, rich, t } from "../../i18n";
+import { Link } from "../../link";
+import { fold } from "../../search";
 
-type Question = { id: string; q: string; a: string[] };
+type Part = string | [label: string, text: string][];
+type Question = { id: string; q: string; a: string; more?: Part[]; also?: string };
 type Group = { id: string; title: string; questions: Question[] };
 
 const REPO = "https://github.com/alexistb2904/DashHub";
+const DOCS = `${REPO}/blob/main/docs`;
 
-const GROUPS: Group[] = [
+const COMMON: [id: string, label: string][] = [
+	["free", "docs-faq.is_it_free"],
+	["which-screens", "docs-faq.which_screens_work"],
+	["apps", "docs-faq.which_apps"],
+	["data", "common.privacy"],
+	["virus", "docs-faq.antivirus"],
+	["refused", "docs-faq.my_phone_is_refused"],
+];
+
+export const GROUPS: Group[] = [
 	{
 		id: "start",
-		title: "Getting started",
+		title: "docs-faq.before_you_install",
 		questions: [
 			{
 				id: "what",
-				q: "What is DashHub?",
-				a: [
-					"An app for your PC that puts a grid of keys and widgets on another screen: a Nest Hub, a tablet, an old phone or any browser on your network. You tap that screen to run your music, Discord, your stream, your lights, your apps and your AI agents.",
-					"You build every page yourself in an editor on the PC, and the screen updates while you work.",
-				],
+				q: "docs-faq.what_is_dashhub",
+				a: "docs-faq.an_app_for_your_pc_that",
+				more: ["docs-faq.you_tap_that_screen_to_run", "docs-faq.you_can_try_the_editor_in"],
 			},
 			{
 				id: "free",
-				q: "Is it free?",
-				a: [
-					`Yes. DashHub is free and open source under the MIT licence. There's no paid edition, no subscription and no account to create. The code is on [GitHub](${REPO}).`,
-				],
+				q: "docs-faq.is_it_free",
+				a: "docs-faq.yes_all_of_it_with_no",
+				also: "docs-faq.price_cost_pay_premium_trial_open",
 			},
 			{
 				id: "need",
-				q: "What do I need?",
-				a: [
-					"A PC running Windows 10 or 11, Linux, or macOS on Apple silicon. Then a second screen on the same local network: an Android phone or tablet with the DashHub Companion app, anything with a web browser (an iPad, a laptop or an Amazon Echo Show), or a Google Nest Hub or another Google Cast display.",
-				],
+				q: "docs-faq.what_do_i_need",
+				a: "docs-faq.a_pc_with_windows_10_or",
+				more: ["docs-faq.the_screen_can_be_an_android"],
+				also: "requirements",
 			},
 			{
-				id: "stream-deck",
-				q: "Do I need a Stream Deck?",
-				a: [
-					"No. DashHub puts shortcut keys, sliders and live widgets on a screen you already own. If you already have a Stream Deck, DashHub can drive its keys too. See how it compares with [Stream Deck and Stream Deck Mobile](/compare/stream-deck) or [Macro Deck](/compare/macro-deck).",
-				],
+				id: "pc-on",
+				q: "docs-faq.does_my_pc_have_to_stay",
+				a: "docs-faq.yes_dashhub_runs_on_it_when",
+				more: ["docs-faq.if_you_want_your_screens_on"],
+				also: "docs-faq.sleep_off_shutdown_standby_always",
 			},
 			{
 				id: "account",
-				q: "Do I need an account or admin rights?",
-				a: [
-					"No account. On Windows the installer sets DashHub up for your user only, without admin rights. On Linux, the .deb and .rpm packages install with sudo like any other package.",
-					"Some extensions ask you to sign in to your own Twitch, YouTube or Spotify account, and only once you turn them on.",
-				],
+				q: "docs-faq.do_i_need_an_account_or",
+				a: "docs-faq.no_account_and_no_admin_rights",
+				more: ["docs-faq.on_windows_the_installer_sets_dashhub", "docs-faq.some_extensions_ask_you_to_sign"],
+				also: "docs-faq.administrator_sudo_login_register",
 			},
 			{
 				id: "setup",
-				q: "How long does setup take?",
-				a: [
-					"A few minutes. On first launch an assistant picks the language, finds your screen on the network, spots the apps installed on your PC, connects the ones you pick and builds your first profiles. You can skip any step and finish it later in the editor.",
-				],
+				q: "docs-faq.how_long_does_setup_take",
+				a: "docs-faq.a_few_minutes_an_assistant_connects",
+				more: ["docs-faq.you_pick_the_language_the_screen"],
+			},
+			{
+				id: "stream-deck",
+				q: "docs-faq.do_i_need_a_stream_deck",
+				a: "docs-faq.no_dashhub_puts_keys_sliders_and",
+				more: ["docs-faq.if_you_have_a_stream_deck", "docs-faq.see_how_dashhub_compares_with_stream"],
+				also: "docs-faq.elgato_alternative_macro_pad",
 			},
 			{
 				id: "languages",
-				q: "Which languages does the app speak?",
-				a: ["English and French. You choose during setup, or let DashHub follow your system's language."],
+				q: "docs-faq.which_languages_does_the_app_speak",
+				a: "docs-faq.sixteen_dashhub_follows_your_systems_language",
+				more: ["docs-faq.chinese_dutch_english_french_german_indonesian"],
+				also: "translation",
+			},
+			{
+				id: "performance",
+				q: "docs-faq.will_it_slow_my_pc_down",
+				a: "docs-faq.it_shouldnt_dashhubs_server_uses_about",
+				also: "docs-faq.performance_fps_ram_cpu_games_resources",
 			},
 		],
 	},
 	{
 		id: "screens",
-		title: "Screens and devices",
+		title: "docs-faq.screens_and_devices",
 		questions: [
 			{
 				id: "which-screens",
-				q: "Which screens work?",
-				a: [
-					"Anything that can open a web page. DashHub was designed on a first-generation Google Nest Hub (a 1024 × 600 touch screen) and is tested on one every day. The second-generation Nest Hub has been tested too and works the same. The grid stretches to fill other screens, and landscape works best.",
-					"The Nest Hub Max and the Lenovo Smart Display 7 and 10 should work with touch, going by what other people report, but they aren't tested here. A Chromecast, a Google TV Streamer or a TV with Chromecast built in shows the page without touch, so it's a screen to look at. Speakers like the Nest Mini have no screen, and the Lenovo Smart Clock can't show cast pages.",
-						"An Amazon Echo Show opens the page in its Silk browser, with one catch: Silk can drop back to the home screen, so you may have to open the page again ([more below](#echo-show)).",
+				q: "docs-faq.which_screens_work",
+				a: "docs-faq.almost_anything_that_opens_a_web",
+				more: [
+					[
+						["docs-faq.android_phone_or_tablet", "docs-faq.yes_with_the_companion_app_on"],
+						["docs-faq.ipad_iphone_laptop_second_monitor", "docs-faq.yes_in_safari_17_chrome_or"],
+						["docs-faq.google_nest_hub", "docs-faq.yes_with_touch_the_1st_generation"],
+						["docs-faq.nest_hub_max_lenovo_smart_display", "docs-faq.should_work_with_touch_going_by"],
+						["docs-faq.chromecast_google_tv_tvs_with_cast", "docs-faq.shows_your_pages_but_you_cant"],
+						["docs-faq.amazon_echo_show", "docs-faq.yes_in_its_silk_browser_with"],
+						["docs-faq.nest_mini_nest_audio_lenovo_smart", "docs-faq.no_they_have_no_screen_or"],
+					],
 				],
-			},
-			{
-				id: "without-nest",
-				q: "Can I use DashHub without a Nest Hub?",
-				a: [
-					"Yes. Reuse an old phone or tablet, an iPad, a spare laptop, or a second monitor attached to your PC. You can [try the web editor](/demo/editor.html) without installing DashHub or pairing a screen.",
-					"For live controls, run DashHub on your PC. On a separate device on the same local network, open the address shown in DashHub, then allow that device in DashHub under Settings, Devices. For a second monitor on the same PC, open the panel in a browser and move the window over.",
-				],
+				also: "docs-faq.compatible_compatibility_supported_devices_raspb",
 			},
 			{
 				id: "tablet",
-				q: "Does it work on an iPad, an iPhone or an Android tablet?",
-				a: [
-					"Yes, in the browser. Open the address DashHub shows you (http://your PC's address:port/) in Safari, Chrome, Firefox or Edge. Allow it in DashHub first, since only the screens you pick may connect.",
-					"On Android, you can also use the optional [companion app](/docs/android) to pair over Wi-Fi and manage the screen from your PC.",
-				],
+				q: "docs-faq.does_it_work_on_an_ipad",
+				a: "docs-faq.yes_open_the_address_dashhub_shows",
+				more: ["docs-faq.the_address_and_its_qr_code", "docs-faq.on_android_the_free_companion_app"],
+				also: "docs-faq.ios_safari",
 			},
 			{
-				id: "echo-show",
-				q: "Can I use DashHub on an Amazon Echo Show?",
-				a: [
-					"Yes, in its Silk browser. Start DashHub on your PC and connect the Echo Show to the same local network. Then open Silk on the Echo Show and go to the page address DashHub shows you (http://your PC's address:port/). Allow the Echo Show in DashHub first, like any other device.",
-					"You don't need Google Cast, an Alexa skill or Home Assistant, and nothing changes on the Echo. Silk opens the same web page as any other browser. There's no native Echo integration, and DashHub hasn't been tested on every Echo Show model.",
-					"Silk can go back to the Echo's home screen after a while without use, or after a restart. When that happens, open the page again in Silk.",
-				],
+				id: "android-app",
+				q: "docs-faq.what_does_the_android_app_add",
+				a: "docs-faq.full_screen_brightness_a_standby_clock",
+				more: ["docs-faq.the_pc_shows_the_phones_battery", "docs-faq.it_connects_over_wi_fi_a"],
+				also: "docs-faq.companion_apk_usb_cable_wired_adb",
 			},
 			{
-				id: "how-many",
-				q: "How many screens can I use at once?",
-				a: [
-					"Several. DashHub keeps up to 16 Cast displays showing its page, and you can allow up to 64 other devices by address, or open the pages to your whole local network. Every screen shows the same live state.",
-					"Each Cast display can open its own profile or its own set of pages, so the one by the keyboard can show the stream deck while the one on the shelf shows music.",
-				],
+				id: "no-wifi",
+				q: "docs-faq.no_wifi",
+				a: "docs-faq.no_wifi_yes",
+				more: ["docs-faq.no_wifi_limits"],
+				also: "docs-faq.no_wifi_also",
+			},
+			{
+				id: "bluetooth",
+				q: "docs-faq.bluetooth",
+				a: "docs-faq.bluetooth_yes",
+				more: ["docs-faq.bluetooth_slow", "docs-faq.bluetooth_switch"],
+			},
+			{
+				id: "without-nest",
+				q: "docs-faq.can_i_use_dashhub_without_a",
+				a: "docs-faq.yes_an_old_phone_a_tablet",
+				more: ["docs-faq.for_a_second_monitor_on_the"],
 			},
 			{
 				id: "nest-install",
-				q: "Do I need a jailbreak or custom OS to use a Google Nest Hub as a dashboard?",
-				a: ["No. DashHub runs on your PC and sends its dashboard to the Nest Hub over Google Cast. You don’t install anything on the Hub or turn on developer mode. Follow the [Google Nest Hub dashboard guide](/guides/google-nest-hub-dashboard) to set it up."],
+				q: "docs-faq.do_i_need_a_jailbreak_or",
+				a: "docs-faq.no_dashhub_sends_its_pages_over",
+				more: ["docs-faq.you_dont_turn_on_developer_mode"],
+				also: "docs-faq.root_firmware_chromecast",
+			},
+			{
+				id: "echo-show",
+				q: "docs-faq.can_i_use_dashhub_on_an",
+				a: "docs-faq.yes_in_its_silk_browser_you",
+				more: ["docs-faq.connect_the_echo_show_to_the", "docs-faq.silk_can_go_back_to_the"],
+				also: "alexa",
+			},
+			{
+				id: "how-many",
+				q: "docs-faq.how_many_screens_can_i_use",
+				a: "docs-faq.up_to_16_cast_displays_and",
+				more: ["docs-faq.each_screen_can_show_its_own"],
+				also: "docs-faq.multiple_several",
 			},
 			{
 				id: "view-only",
-				q: "Can a screen just watch, without pressing keys?",
-				a: [
-					"Yes. Every device you allow is either view only or control. A view-only screen shows your pages but its taps do nothing. When an agent waits for an answer, it sees that one is waiting and for how long, but not the command, the files or the session log.",
-				],
-			},
-		],
-	},
-	{
-		id: "antivirus",
-		title: "Antivirus and security warnings",
-		questions: [
-			{
-				id: "virus",
-				q: "My antivirus flags the installer. Is DashHub a virus?",
-				a: [
-					"No. A few engines on VirusTotal flag the Windows installers, and these are false positives. DashHub presses keys, opens and closes apps and runs commands on your PC, and automated scanners can read that as suspicious.",
-					`The installers also aren't signed with a certificate Windows recognizes, which makes a flag more likely. Every line of code is on [GitHub](${REPO}) if you want to check what it does.`,
-				],
-			},
-			{
-				id: "smartscreen",
-				q: 'Windows shows a blue "Windows protected your PC" box. What do I do?',
-				a: ["That's SmartScreen, which warns about apps it hasn't seen much yet. Click More info, then Run anyway. It only shows the first time."],
-			},
-			{
-				id: "mac-blocked",
-				q: "macOS won't open DashHub.",
-				a: ["The macOS build isn't signed either, so macOS blocks it the first time. Open System Settings, then Privacy and Security, and click Open Anyway."],
-			},
-			{
-				id: "changes",
-				q: "What does DashHub change on my computer?",
-				a: [
-					"It installs for your user and keeps its settings and pages in one folder: %APPDATA%\\com.dashhub.desktop on Windows, ~/.local/share/com.dashhub.desktop on Linux, and ~/Library/Application Support/com.dashhub.desktop on macOS. It starts when you sign in, which you can turn off in Settings, General.",
-					"When you link an AI agent, DashHub adds its hooks to that agent's settings file and backs the file up first. Removing the hooks puts it back.",
-				],
-			},
-		],
-	},
-	{
-		id: "privacy",
-		title: "Privacy and your network",
-		questions: [
-			{
-				id: "data",
-				q: "What data leaves my PC?",
-				a: [
-					"Only what an extension needs to work. Your city name goes to Open-Meteo for the weather, the song title and artist go to the lyrics sites (LRCLIB, Unison, lrc.red and lrcmux), and Discord runs its own sign-in. Twitch, YouTube and Spotify talk to those services with your own account once you sign in.",
-					"The app has no analytics. It checks GitHub for new versions at startup and every six hours, and you can turn that off.",
-				],
-			},
-			{
-				id: "internet",
-				q: "Does it need the internet?",
-				a: [
-					"Your PC and your screens talk over your local network. The extensions that rely on an online service need the internet for that part: the weather, lyrics, Twitch, YouTube, Spotify and Streamlabs alerts.",
-				],
-			},
-			{
-				id: "wifi",
-				q: "Can someone else on my Wi-Fi control my PC?",
-				a: [
-					"Not unless you let them. By default only the PC itself and the Cast display you picked can connect, and every other device is refused. You allow others one at a time, as view only or control. Opening the pages to the whole network is off by default, and full control asks you to confirm.",
-					"The editor, and anything that changes your setup, only answers on the PC itself. A screen can only run the keys you set up, never a command of its own.",
-				],
-			},
-			{
-				id: "remote",
-				q: "Can I use it away from home?",
-				a: [
-					"Yes, if you set it up. By default DashHub only answers on your home network, and there's no cloud service or relay in between. Connect the remote device through a VPN that reaches your home network (WireGuard on your router or a Tailscale subnet router, for example), open your PC's local address on it, and allow the device's VPN address in DashHub.",
-					"Forwarding the port on your router doesn't work: DashHub refuses requests sent to anything but the PC's own address, to keep malicious web pages out. The pages are plain HTTP, so keep them behind a VPN.",
-				],
-			},
-			{
-				id: "secrets",
-				q: "Where are my passwords and tokens kept?",
-				a: ["On your PC. They never reach a screen, an exported profile or the log."],
-			},
-		],
-	},
-	{
-		id: "versions",
-		title: "Windows, Linux and macOS",
-		questions: [
-			{
-				id: "which-download",
-				q: "Which version should I download?",
-				a: [
-					"On Windows, the 64-bit installer for Windows 10 and 11, or the 32-bit one for an older PC. On Linux, the .deb for Debian, Ubuntu, Mint or Pop!_OS, the .rpm for Fedora or openSUSE, and the AppImage for everything else. On a Mac, the .dmg for Apple silicon (M1 and later). The [download page](/download) picks your system for you.",
-				],
-			},
-			{
-				id: "mac",
-				q: "Is the macOS version complete?",
-				a: [
-					"No. It runs the Hub, the editor, casting, your AI agents, Discord and the extensions that talk over the network, but it can't press keys, control apps, read what's playing, show notifications or read batteries. Nobody has tested it on a real Mac yet. If you try it, [tell us how it went](" +
-						REPO +
-						"/issues).",
-				],
-			},
-			{
-				id: "linux",
-				q: "Does Linux get the same features as Windows?",
-				a: [
-					"Nearly all of them. DashHub was tested on Manjaro with KDE Plasma 6, Wayland and PipeWire, and is built to work on GNOME and X11 too. It uses your desktop's own services for sound, media, batteries and power.",
-					"Two things differ: Logitech G HUB doesn't exist on Linux, and SteelSeries support covers Arctis headsets instead of Sonar. With the AppImage, a one-time step lets DashHub press keys and read your headset. The .deb and .rpm do it for you.",
-				],
-			},
-			{
-				id: "updates",
-				q: "Does it update itself?",
-				a: [
-					"Yes, on all three. DashHub downloads a new version in the background, checks its signature, and installs it when you click Restart to update in Settings or in the tray menu.",
-				],
+				q: "docs-faq.can_a_screen_just_watch_without",
+				a: "docs-faq.yes_you_set_each_device_to",
+				more: ["docs-faq.on_a_view_only_screen_taps"],
+				also: "docs-faq.lock_kids_guest_read_only_permission",
 			},
 		],
 	},
 	{
 		id: "extensions",
-		title: "Extensions",
+		title: "docs-faq.apps_widgets_and_extensions",
 		questions: [
 			{
 				id: "apps",
-				q: "Which apps does it work with?",
-				a: [
-					"Out of the box: OBS Studio, Streamlabs Desktop, Twitch, YouTube Live, Spotify, Discord, SteelSeries Sonar, Home Assistant, Philips Hue, Elgato lights and AI agents such as Claude Code, Codex, Copilot CLI, Gemini CLI, Cursor and OpenCode. There's also the weather, desktop notifications, batteries, network checks with Wake-on-LAN, the clipboard, habit streaks, and API requests that put any web API on a tile or send a webhook from a key.",
-					"The [catalog](/extensions) lists those plus the ones other people write, and the app installs them in one click.",
+				q: "docs-faq.which_apps_does_it_work_with",
+				a: "docs-faq.more_than_50_extensions_come_with",
+				more: [
+					[
+						["docs-faq.music_and_sound", "docs-faq.spotify_media_keys_synced_lyrics_sonos"],
+						["docs-faq.streaming", "docs-faq.obs_studio_streamlabs_streamer_bot_twitch"],
+						["docs-faq.chat_and_calls", "docs-faq.discord_slack_microsoft_teams_zoom_google"],
+						["docs-faq.work", "docs-faq.mail_calendars_reminders_notes_github_trello"],
+						["docs-faq.ai_agents", "docs-faq.claude_code_codex_github_copilot_cursor"],
+						["docs-faq.home", "docs-faq.home_assistant_google_home_philips_hue"],
+						["docs-faq.games", "docs-faq.steam_epic_games_gog_xbox_live"],
+						["docs-faq.films_and_series", "docs-faq.plex_jellyfin_kodi"],
+						["docs-faq.your_pc", "docs-faq.apps_power_volume_clipboard_notifications_batter"],
+						["docs-faq.servers_and_network", "docs-faq.docker_proxmox_tailscale_uptime_kuma_pi"],
+						["docs-faq.feeds_and_data", "docs-faq.weather_rss_stocks_and_crypto_website"],
+					],
+					"docs-faq.the_store_has_more_made_by",
 				],
+				also: "docs-faq.integrations_plugins_compatible_supported",
 			},
 			{
 				id: "agents",
-				q: "Which AI agents can I answer from the screen?",
-				a: [
-					"Claude Code, Codex, GitHub Copilot CLI, Muse Code and OpenCode can ask for permission on the screen, and you allow or deny from there. Gemini CLI, Cursor, Antigravity, Amp and Hermes Agent show what they're doing, but their permission requests stay on the PC.",
-					"A request that runs out of time goes back to the agent's own dialog. DashHub never allows anything by default.",
+				q: "docs-faq.which_ai_agents_can_i_answer",
+				a: "docs-faq.claude_code_codex_github_copilot_cli",
+				more: [
+					[
+						["docs-faq.allow_or_deny_from_the_screen", "docs-faq.claude_code_codex_github_copilot_cli_2"],
+						["docs-faq.the_same_once_you_turn_it", "docs-faq.cursor_and_terminal_commands_in_antigravity"],
+						["docs-faq.you_only_see_what_they_do", "docs-faq.gemini_cli_amp_hermes_agent_grok"],
+					],
+					"docs-faq.if_you_dont_answer_in_time",
 				],
+				also: "docs-faq.permission_approve",
 			},
 			{
-				id: "import",
-				q: "Is it safe to import someone else's profile?",
-				a: [
-					"DashHub shows what the file holds before anything changes, and nothing runs during the import. Actions that run commands, open apps, put the PC to sleep, type text, call the network or act on Home Assistant devices arrive switched off, along with every imported automation, until you turn each one on.",
-				],
+				id: "automations",
+				q: "docs-faq.can_it_do_things_on_its",
+				a: "docs-faq.yes_an_automation_runs_your_actions",
+				more: ["docs-faq.for_example_one_shortcut_can_turn"],
+				also: "docs-faq.automate_schedule_macro_trigger_routine_sequence",
+			},
+			{
+				id: "themes",
+				q: "docs-faq.can_i_change_how_it_looks",
+				a: "docs-faq.yes_pick_a_theme_or_change",
+				more: ["docs-faq.dashhub_comes_with_six_themes_each"],
+				also: "docs-faq.color_colour_dark_light_mode_customize",
 			},
 			{
 				id: "custom-html",
-				q: "Can I build my own widget without writing an extension?",
-				a: [
-					"Yes. Add Custom HTML from the Essentials section of the editor and paste your HTML, CSS and JavaScript into the widget settings. The widget can read the DashHub variables you share with it and run configured actions when tapped.",
-					"The [Custom HTML guide](/docs/custom-html) has copyable examples for a media player and a gauge, plus a reference for adding your own settings.",
-				],
+				q: "docs-faq.can_i_build_my_own_widget",
+				a: "docs-faq.yes_add_a_custom_html_widget",
+				more: ["docs-faq.it_can_read_the_dashhub_values"],
 			},
 			{
 				id: "write",
-				q: "Can I write my own extension?",
-				a: [
-					"Yes. A simple one is a Python file of about thirty lines, plus a widget if you want one. Start from the template in the repository, then follow the [publishing guide](/publishing) to list it in the catalog.",
+				q: "docs-faq.can_i_write_my_own_extension",
+				a: "docs-faq.yes_a_simple_one_is_a",
+				more: ["docs-faq.start_with_writing_a_plugin_then"],
+				also: "docs-faq.plugin_developer_api_python",
+			},
+			{
+				id: "store",
+				q: "docs-faq.is_whats_in_the_store_safe",
+				a: "docs-faq.not_automatically_install_only_what_you",
+				more: ["docs-faq.the_first_submission_of_every_extension", "docs-faq.the_extensions_that_come_with_dashhub"],
+				also: "docs-faq.review_reviewed_malware_security_community_trust",
+			},
+			{
+				id: "import",
+				q: "docs-faq.is_it_safe_to_import_someone",
+				a: "docs-faq.mostly_nothing_runs_during_the_import",
+				more: ["docs-faq.dashhub_first_shows_what_the_file", "docs-faq.custom_html_widgets_are_real_code"],
+			},
+		],
+	},
+	{
+		id: "privacy",
+		title: "docs-faq.privacy_and_your_network",
+		questions: [
+			{
+				id: "data",
+				q: "docs-faq.what_data_leaves_my_pc",
+				a: "docs-faq.only_what_a_feature_needs_to",
+				more: [
+					[
+						["docs-faq.updates", "docs-faq.dashhub_asks_github_for_its_latest"],
+						["docs-faq.the_store", "docs-faq.if_you_installed_something_from_it"],
+						["common.extensions", "docs-faq.each_one_contacts_its_own_service"],
+						["docs-faq.suggestions", "docs-faq.your_message_the_app_version_your"],
+					],
+					"docs-faq.your_pages_keys_activity_history_and",
 				],
+				also: "docs-faq.telemetry_tracking_gdpr_collect_personal_analyti",
+			},
+			{
+				id: "internet",
+				q: "docs-faq.does_it_need_the_internet",
+				a: "docs-faq.not_between_your_pc_and_your",
+				more: ["docs-faq.the_extensions_that_use_an_online"],
+				also: "docs-faq.offline_cloud",
+			},
+			{
+				id: "wifi",
+				q: "docs-faq.can_someone_else_on_my_wi",
+				a: "docs-faq.not_unless_you_let_them_dashhub",
+				more: ["docs-faq.you_allow_devices_one_at_a", "docs-faq.a_screen_can_only_run_the"],
+				also: "docs-faq.security_hack_network",
+			},
+			{
+				id: "remote",
+				q: "docs-faq.can_i_use_it_away_from",
+				a: "docs-faq.yes_through_a_vpn_such_as",
+				more: ["docs-faq.install_the_vpn_on_the_pc", "docs-faq.forwarding_a_port_on_your_router"],
+				also: "docs-faq.outside_internet_port_forward_4g",
+			},
+			{
+				id: "secrets",
+				q: "docs-faq.where_are_my_passwords_and_tokens",
+				a: "docs-faq.on_your_pc_in_dashhubs_own",
+				also: "docs-faq.credentials_keys",
+			},
+		],
+	},
+	{
+		id: "antivirus",
+		title: "docs-faq.antivirus_and_security_warnings",
+		questions: [
+			{
+				id: "virus",
+				q: "docs-faq.my_antivirus_flags_the_installer_is",
+				a: "docs-faq.no_its_a_false_positive_from",
+				more: ["docs-faq.dashhub_presses_keys_opens_and_closes", "docs-faq.all_the_code_is_on_github"],
+				also: "docs-faq.malware_trojan_virustotal_defender",
+			},
+			{
+				id: "smartscreen",
+				q: "docs-faq.windows_shows_a_blue_windows_protected",
+				a: "docs-faq.click_more_info_then_run_anyway",
+				also: "docs-faq.unknown_publisher_blocked",
+			},
+			{
+				id: "mac-blocked",
+				q: "docs-faq.macos_wont_open_dashhub",
+				a: "docs-faq.open_system_settings_then_privacy_security",
+				more: ["docs-faq.macos_blocks_the_first_launch_because"],
+				also: "docs-faq.gatekeeper_damaged_notarized",
+			},
+		],
+	},
+	{
+		id: "versions",
+		title: "docs-faq.install_update_and_move",
+		questions: [
+			{
+				id: "which-download",
+				q: "docs-faq.which_version_should_i_download",
+				a: "docs-faq.the_download_page_picks_the_right",
+				more: [
+					[
+						["docs-faq.windows_10_and_11", "docs-faq.the_64_bit_installer_setup_exe"],
+						["docs-faq.mac_with_apple_silicon", "docs-faq.the_dmg_that_ends_in_aarch64"],
+						["docs-faq.mac_with_an_intel_processor", "docs-faq.the_dmg_that_ends_in_x64"],
+						["docs-faq.debian_ubuntu_mint_pop_os", "docs-faq.the_deb"],
+						["docs-faq.fedora_opensuse", "docs-faq.the_rpm"],
+						["docs-faq.arch_manjaro_and_other_linux", "docs-faq.the_appimage"],
+					],
+				],
+				also: "docs-faq.installer_32_bit_m1_exe_dmg",
+			},
+			{
+				id: "updates",
+				q: "docs-faq.does_it_update_itself",
+				a: "docs-faq.yes_it_downloads_the_new_version",
+				more: ["docs-faq.the_button_is_in_settings_updates", "docs-faq.dashhub_server_doesnt_update_itself_it"],
+				also: "docs-faq.upgrade_version",
+			},
+			{
+				id: "mac",
+				q: "docs-faq.is_the_macos_version_complete",
+				a: "docs-faq.nearly_its_newer_than_the_others",
+				more: ["docs-faq.macos_asks_you_to_allow_dashhub", "docs-faq.if_something_doesnt_work_on_yours"],
+				also: "docs-faq.apple_macbook",
+			},
+			{
+				id: "linux",
+				q: "docs-faq.does_linux_get_the_same_features",
+				a: "docs-faq.nearly_all_of_them_it_was",
+				more: ["docs-faq.logitech_g_hub_and_steelseries_sonar"],
+				also: "docs-faq.ubuntu_arch_fedora",
+			},
+			{
+				id: "server",
+				q: "docs-faq.can_it_run_without_a_pc",
+				a: "docs-faq.yes_dashhub_server_runs_on_a",
+				more: ["docs-faq.it_keeps_your_screens_and_automations", "docs-faq.media_keys_volume_discord_and_the"],
+				also: "docker nas synology home lab headless self-host",
+			},
+			{
+				id: "several-pcs",
+				q: "docs-faq.can_i_control_several_pcs_from",
+				a: "docs-faq.yes_by_linking_each_pc_to",
+				more: ["docs-faq.their_actions_then_appear_under_each"],
+				also: "docs-faq.multiple_computers_laptop_work",
+			},
+			{
+				id: "backup",
+				q: "docs-faq.how_do_i_back_up_my",
+				a: "docs-faq.in_the_editor_open_profiles_and",
+				more: ["docs-faq.the_file_leaves_out_passwords_tokens", "docs-faq.to_get_your_earlier_pages_back"],
+				also: "docs-faq.transfer_restore_new_computer_export_import",
+			},
+			{
+				id: "changes",
+				q: "docs-faq.what_does_dashhub_change_on_my",
+				a: "docs-faq.it_installs_for_your_user_keeps",
+				more: [
+					[
+						["docs-faq.windows", "%APPDATA%\\com.dashhub.desktop"],
+						["macOS", "~/Library/Application Support/com.dashhub.desktop"],
+						["docs-faq.linux", "~/.local/share/com.dashhub.desktop"],
+					],
+					"docs-faq.you_can_turn_off_the_start",
+				],
+				also: "docs-faq.startup_autostart_files_folder_data_location",
+			},
+			{
+				id: "uninstall",
+				q: "docs-faq.how_do_i_uninstall_it_and",
+				a: "docs-faq.remove_it_like_any_other_app",
+				more: [
+					"docs-faq.if_you_connected_ai_agents_remove",
+					[
+						["docs-faq.windows", "docs-faq.settings_apps_installed_apps"],
+						["macOS", "docs-faq.turn_off_the_start_at_sign"],
+						["docs-faq.linux", "docs-faq.your_package_manager_or_delete_the"],
+					],
+					"docs-faq.the_folders_location_is_under_what",
+				],
+				also: "docs-faq.remove_delete",
 			},
 		],
 	},
 	{
 		id: "trouble",
-		title: "Troubleshooting",
+		title: "docs-faq.something_isnt_working",
 		questions: [
 			{
-				id: "cast-drops",
-				q: "My Nest Hub stops showing DashHub after a while.",
-				a: [
-					"Nest Hubs sometimes drop a cast. DashHub notices and puts the page back by itself, waiting a little longer after each failure, two minutes at most. After a minute without news from the screen, DashHub marks it as not connected. Settings, Devices shows where it's stuck, with a Reconnect button that takes the screen back and a QR code to open the page in a browser instead.",
-				],
+				id: "refused",
+				q: "docs-faq.my_tablet_or_phone_gets_refused",
+				a: "docs-faq.allow_it_on_the_pc_its",
+				more: ["docs-faq.if_it_worked_before_its_address"],
+				also: "docs-faq.access_denied_blocked_doesnt_have_access",
+			},
+			{
+				id: "same-wifi",
+				q: "docs-faq.same_wifi",
+				a: "docs-faq.same_wifi_why",
+				more: ["docs-faq.same_wifi_more", "docs-faq.same_wifi_firewall"],
+				also: "docs-faq.same_wifi_also",
+			},
+			{
+				id: "bluetooth-no-answer",
+				q: "docs-faq.bluetooth_no_answer",
+				a: "docs-faq.bluetooth_unpair",
+				more: ["docs-faq.bluetooth_unpair_more"],
+				also: "docs-faq.bluetooth_unpair_also",
 			},
 			{
 				id: "blank",
-				q: "The page shows on the screen but never connects.",
-				a: ["The screen reached the page but not your PC. Check that your firewall lets DashHub's port in, and that the screen and the PC are on the same network."],
+				q: "docs-faq.the_page_shows_on_the_screen",
+				a: "docs-faq.your_pcs_firewall_is_probably_blocking",
+				more: ["docs-faq.on_windows_open_windows_security_then", "docs-faq.check_that_the_screen_and_the"],
+				also: "docs-faq.firewall_white_black_loading_connecting_stuck",
 			},
 			{
-				id: "refused",
-				q: "My tablet or phone gets refused.",
-				a: ["It has to be allowed first. A device that was refused shows up in DashHub's access settings, so you can allow it in one click, as view only or control."],
+				id: "old-browser",
+				q: "docs-faq.my_old_tablet_says_its_browser",
+				a: "docs-faq.update_its_browser_dashhub_needs_safari",
+				more: ["docs-faq.if_an_android_tablet_cant_get", "docs-faq.on_android_2_3_to_4"],
+				also: "docs-faq.webview_outdated_blank",
 			},
 			{
-				id: "linux-keys",
-				q: "Keys don't type anything on Linux.",
-				a: ["With the AppImage, do the one-time device step from the [download page](/download) so DashHub can press keys. The .deb and .rpm already handle it."],
+				id: "cast-drops",
+				q: "docs-faq.my_nest_hub_stops_showing_dashhub",
+				a: "docs-faq.wait_two_minutes_dashhub_notices_and",
+				more: ["docs-faq.if_it_doesnt_come_back_settings"],
+				also: "docs-faq.chromecast_disconnect_drops_cast",
 			},
 			{
 				id: "spotify",
-				q: "The Spotify keys don't do anything.",
-				a: [
-					"Playback commands go through Spotify, which only accepts them from Premium accounts. DashHub tells you when Spotify refuses. The Now playing widget still plays and pauses without the extension.",
-				],
+				q: "docs-faq.the_spotify_keys_dont_do_anything",
+				a: "docs-faq.they_need_spotify_premium_spotify_refuses",
+				more: ["docs-faq.the_now_playing_widget_still_plays"],
+			},
+			{
+				id: "linux-keys",
+				q: "docs-faq.keys_dont_type_anything_on_linux",
+				a: "docs-faq.with_the_appimage_do_the_one",
+				also: "docs-faq.uinput_udev",
 			},
 			{
 				id: "bug",
-				q: "Where do I report a bug?",
-				a: [`Open an issue on [GitHub](${REPO}/issues). Say which system you're on and which screen you use.`],
+				q: "docs-faq.where_do_i_report_a_bug",
+				a: "docs-faq.on_github_say_which_system_youre",
+				also: "docs-faq.issue_crash_contact_support_help_discord",
+			},
+			{
+				id: "suggest",
+				q: "docs-faq.how_do_i_suggest_a_feature",
+				a: "docs-faq.in_the_app_open_settings_updates",
+				more: ["docs-faq.its_anonymous_our_replies_show_up"],
+				also: "docs-faq.idea_request_feedback",
+			},
+		],
+	},
+	{
+		id: "site",
+		title: "docs-faq.this_website_and_your_account",
+		questions: [
+			{
+				id: "site-account",
+				q: "docs-faq.when_do_i_need_an_account",
+				a: "docs-faq.only_to_publish_like_rate_or",
+				more: ["docs-faq.you_sign_in_with_github_or"],
+				also: "docs-faq.sign_in_login_register",
+			},
+			{
+				id: "delete-account",
+				q: "docs-faq.how_do_i_delete_my_account",
+				a: "docs-faq.use_delete_my_account_at_the",
+				more: ["docs-faq.this_deletes_everything_you_published_your", "docs-faq.you_can_download_a_copy_of"],
+				also: "docs-faq.gdpr_remove_erase_export",
+			},
+			{
+				id: "report",
+				q: "docs-faq.how_do_i_report_something_in",
+				a: "docs-faq.write_to_us_with_the_link",
+				also: "docs-faq.copyright_dmca_abuse_illegal_malware_comment",
 			},
 		],
 	},
@@ -327,21 +528,33 @@ const GROUPS: Group[] = [
 
 type Cell = boolean | string;
 const COMPARE: { feature: string; cells: [Cell, Cell, Cell] }[] = [
-	{ feature: "Package", cells: ["Installer, 64-bit and 32-bit", ".deb, .rpm and AppImage", ".dmg for Apple silicon"] },
-	{ feature: "Tested", cells: ["Every day", "On KDE Plasma", "Not on a real Mac yet"] },
-	{ feature: "Hub, editor, profiles and automations", cells: [true, true, true] },
-	{ feature: "Cast to a Nest Hub, or any browser as a screen", cells: [true, true, true] },
-	{ feature: "AI agents and Discord", cells: [true, true, true] },
-	{ feature: "OBS, Streamlabs, Twitch, YouTube, Spotify, Home Assistant, Hue, Elgato, weather", cells: [true, true, true] },
-	{ feature: "Profiles that follow the app in front", cells: [true, "X11, KDE, Hyprland and Sway", true] },
-	{ feature: "Keyboard, mouse, apps, lock and sleep", cells: [true, true, false] },
-	{ feature: "PC volume and now playing", cells: [true, true, false] },
-	{ feature: "Desktop notifications", cells: [true, true, false] },
-	{ feature: "Clipboard", cells: [true, true, false] },
-	{ feature: "Batteries", cells: ["Bluetooth, Logitech G HUB, Xbox and PS5 controllers", "Devices your system reports, SteelSeries headsets", false] },
-	{ feature: "SteelSeries", cells: ["Sonar, through SteelSeries GG", "Arctis headsets", false] },
-	{ feature: "Updates itself", cells: [true, true, true] },
+	{ feature: "docs-faq.package", cells: ["docs-faq.64_bit_installer", "docs-faq.linux_packages", "docs-faq.macos_package"] },
+	{ feature: "docs-faq.tested", cells: ["docs-faq.every_day", "docs-faq.on_kde_plasma", "docs-faq.on_a_few_macs"] },
+	{ feature: "docs-faq.pages_editor_profiles_and_automations", cells: [true, true, true] },
+	{ feature: "docs-faq.cast_to_a_nest_hub_or", cells: [true, true, true] },
+	{ feature: "docs-faq.ai_agents_discord_and_online_services", cells: [true, true, true] },
+	{ feature: "docs-faq.profiles_that_follow_the_app_in", cells: [true, "docs-faq.x11_kde_hyprland_and_sway", true] },
+	{ feature: "docs-faq.keyboard_mouse_apps_lock_and_sleep", cells: [true, true, "docs-faq.with_accessibility_allowed"] },
+	{ feature: "docs-faq.volume_and_clipboard", cells: [true, true, true] },
+	{ feature: "docs-faq.now_playing", cells: [true, true, "docs-faq.off_until_you_turn_it_on"] },
+	{ feature: "docs-faq.desktop_notifications", cells: [true, true, "docs-faq.with_full_disk_access"] },
+	{
+		feature: "docs-faq.batteries",
+		cells: ["docs-faq.bluetooth_logitech_g_hub_xbox_and", "docs-faq.devices_your_system_reports_steelseries_headsets", "docs-faq.the_mac_bluetooth_airpods_game_controllers"],
+	},
+	{ feature: "SteelSeries", cells: ["docs-faq.sonar_through_steelseries_gg", "docs-faq.arctis_headsets", false] },
+	{ feature: "docs-faq.updates_itself", cells: [true, true, true] },
 ];
+
+const flat = (part: Part) => (typeof part === "string" ? plain(part) : part.map(([label, text]) => `${t(label)}: ${plain(text)}`).join("\n"));
+const index = () =>
+	GROUPS.map((group) => ({
+		...group,
+		questions: group.questions.map((item) => {
+			const front = fold(`${t(item.q)} ${plain(item.a)} ${t(item.also ?? "")}`);
+			return { ...item, front, all: `${front} ${fold((item.more ?? []).map(flat).join(" "))}` };
+		}),
+	}));
 
 export const loader = () => ({ origin: env.publicUrl });
 
@@ -350,145 +563,251 @@ export const links: Route.LinksFunction = () => [{ rel: "stylesheet", href: faqC
 export function meta({ loaderData: data }: Route.MetaArgs) {
 	const origin = data?.origin ?? "";
 	return seo({
-		title: "DashHub FAQ: Phones, Tablets, Nest Hub and Setup",
-		description: "Which phones, tablets and screens work with DashHub, how to set them up, what it needs from your PC, antivirus warnings and privacy.",
+		title: t("docs-faq.dashhub_faq_phones_tablets_nest_hub"),
+		description: t("docs-faq.which_phones_tablets_screens_and_apps"),
 		origin,
 		path: "/docs/faq",
 		jsonLd: [
-			faqPage(GROUPS.flatMap((g) => g.questions).map((item) => ({ q: item.q, a: item.a.map(plain).join("\n\n") }))),
+			faqPage(GROUPS.flatMap((g) => g.questions).map((item) => ({ q: item.q, a: [item.a, ...(item.more ?? [])].map(flat).join("\n\n") }))),
 			crumbs(origin, [
 				["DashHub", "/"],
-				["Docs", "/docs"],
+				[t("common.docs"), "/docs"],
 				["FAQ", "/docs/faq"],
 			]),
 		],
 	});
 }
 
-function useOpenFromHash() {
-	useEffect(() => {
-		const open = () => {
-			const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
-			if (target instanceof HTMLDetailsElement) target.open = true;
-		};
-		open();
-		addEventListener("hashchange", open);
-		return () => removeEventListener("hashchange", open);
-	}, []);
+function openAnswer(hash: string) {
+	const target = hash.length > 1 && document.getElementById(decodeURIComponent(hash.slice(1)));
+	if (target instanceof HTMLDetailsElement) target.open = true;
 }
 
 function Mark({ cell }: { cell: Cell }) {
-	if (cell === true) return <Icon name="check" size={20} label="Yes" />;
-	if (cell === false) return <span className="no">No</span>;
-	return <>{cell}</>;
+	if (cell === true) return <Icon name="check" size={20} label={t("docs-faq.yes")} />;
+	if (cell === false) return <span className="no">{t("docs-faq.no")}</span>;
+	return <>{t(cell)}</>;
+}
+
+function Row({ item, open, hidden }: { item: Question; open?: boolean; hidden: boolean }) {
+	if (!item.more)
+		return (
+			<div id={item.id} className="faq-item" hidden={hidden}>
+				<div className="faq-line">
+					<strong>
+						{t(item.q)}
+						<Anchor id={item.id} />
+					</strong>
+					<p>
+						<Rich text={item.a} />
+					</p>
+				</div>
+			</div>
+		);
+	return (
+		<details id={item.id} className="faq-item" open={open} hidden={hidden}>
+			<summary className="faq-line">
+				<strong>
+					{t(item.q)}
+					<Anchor id={item.id} />
+				</strong>
+				<span>{plain(item.a)}</span>
+				<Icon name="chevron" size={20} />
+			</summary>
+			<div className="faq-answer">
+				{item.more.map((part, i) =>
+					typeof part === "string" ? (
+						<p key={i}>
+							<Rich text={part} />
+						</p>
+					) : (
+						<dl key={i}>
+							{part.map(([label, text]) => (
+								<div key={label}>
+									<dt>{t(label)}</dt>
+									<dd>
+										<Rich text={text} />
+									</dd>
+								</div>
+							))}
+						</dl>
+					)
+				)}
+			</div>
+		</details>
+	);
+}
+
+function Compare() {
+	return (
+		<div id="compare" className="compare">
+			<h3>
+				{t("docs-faq.what_each_version_can_do")}
+				<Anchor id="compare" />
+			</h3>
+			<div className="compare-scroll" role="region" aria-labelledby="compare-caption" tabIndex={0}>
+				<table>
+					<caption id="compare-caption" className="sr">
+						{t("docs-faq.dashhub_on_windows_linux_and_macos")}
+					</caption>
+					<thead>
+						<tr>
+							<td />
+							<th scope="col">
+								<Icon name="windows" size={18} />
+								{t("docs-faq.windows")}
+							</th>
+							<th scope="col">
+								<Icon name="linux" size={18} />
+								{t("docs-faq.linux")}
+							</th>
+							<th scope="col">
+								<Icon name="apple" size={18} />
+								{t("docs-faq.macos")}
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{COMPARE.map((row) => (
+							<tr key={row.feature}>
+								<th scope="row">{t(row.feature)}</th>
+								{row.cells.map((cell, i) => (
+									<td key={i} className={typeof cell === "string" ? "text" : undefined}>
+										<Mark cell={cell} />
+									</td>
+								))}
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	);
 }
 
 export default function Faq() {
-	useOpenFromHash();
+	const [query, setQuery] = useState("");
+	const search = useRef<HTMLInputElement>(null);
+	const words = fold(query).split(/\s+/).filter(Boolean);
+	const searching = words.length > 0;
+	const language = lang();
+	const all = useMemo(index, [language]);
+	const groups = all.map((g) => ({ ...g, matches: g.questions.filter((item) => words.every((w) => item.all.includes(w))) }));
+	const found = groups.reduce((n, g) => n + g.matches.length, 0);
+
+	useEffect(() => {
+		const sync = () => openAnswer(location.hash);
+		sync();
+		addEventListener("hashchange", sync);
+		return () => removeEventListener("hashchange", sync);
+	}, []);
+
+	const jump = (e: React.MouseEvent) => {
+		const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#"]');
+		if (!link) return;
+		setQuery("");
+		openAnswer(link.hash);
+	};
+	const clear = () => {
+		setQuery("");
+		search.current?.focus();
+	};
+
 	return (
-		<main id="main" className="page faq-page">
+		<main id="main" className="page faq-page" onClick={jump}>
 			<header className="faq-head">
-				<p className="crumbs">
-					<Link to="/docs">Docs</Link> / FAQ
-				</p>
-				<h1>Questions and answers</h1>
-				<p className="lede">What people ask before they install DashHub, and after.</p>
+				<div>
+					<p className="crumbs">{rich("docs-faq.docs_faq", [<Link key={0} to="/docs" />])}</p>
+					<h1>{t("docs-faq.questions_and_answers")}</h1>
+				</div>
+				<div className="faq-find">
+					<search className="search">
+						<Icon name="search" size={22} />
+						<label className="sr" htmlFor="faq-q">
+							{t("docs-faq.search_the_questions")}
+						</label>
+						<input
+							ref={search}
+							id="faq-q"
+							type="search"
+							placeholder={t("docs-faq.ipad_antivirus_backup")}
+							autoComplete="off"
+							value={query}
+							onChange={(e) => setQuery(e.target.value)}
+						/>
+					</search>
+					<ul className="chips" aria-label={t("docs-faq.common_questions")}>
+						{COMMON.map(([id, label]) => (
+							<li key={id}>
+								<a className="chip" href={`#${id}`}>
+									{t(label)}
+								</a>
+							</li>
+						))}
+					</ul>
+				</div>
 			</header>
 
 			<div className="faq-layout">
-				<nav className="faq-toc" aria-label="Topics">
+				<nav className={searching ? "faq-toc searching" : "faq-toc"} aria-label={t("docs-faq.topics")}>
 					<ul>
 						{GROUPS.map((g) => (
 							<li key={g.id}>
-								<a href={`#${g.id}`}>{g.title}</a>
+								<a href={`#${g.id}`}>{t(g.title)}</a>
 							</li>
 						))}
 						<li>
-							<a href="#compare">Compare the versions</a>
+							<a href="#compare">{t("docs-faq.windows_linux_and_macos_compared")}</a>
 						</li>
 					</ul>
 				</nav>
 
 				<div className="faq-body">
-					{GROUPS.map((g) => (
-						<section key={g.id} id={g.id} className="faq-group" aria-labelledby={`${g.id}-title`}>
-							<h2 id={`${g.id}-title`}>{g.title}</h2>
+					<p className={searching && found ? "faq-count" : "sr"} role="status">
+						{searching && (found ? t(found === 1 ? "docs-faq.one_answer" : "docs-faq.n_answers", found) : t("docs-faq.no_answers"))}
+					</p>
+					{groups.map((g) => (
+						<section key={g.id} id={g.id} hidden={!g.matches.length} className="faq-group" aria-labelledby={`${g.id}-title`}>
+							<h2 id={`${g.id}-title`}>
+								{t(g.title)}
+								<Anchor id={g.id} />
+							</h2>
 							{g.questions.map((item) => (
-								<details key={item.id} id={item.id} className="faq-item">
-									<summary>
-										<span>{item.q}</span>
-										<svg className="faq-sign" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-											<rect x="4" y="11" width="16" height="2" rx="1" />
-											<rect className="faq-bar" x="11" y="4" width="2" height="16" rx="1" />
-										</svg>
-									</summary>
-									<div className="faq-answer">
-										{item.a.map((p, i) => (
-											<p key={i}>
-												<Rich text={p} />
-											</p>
-										))}
-									</div>
-								</details>
+								<Row
+									key={item.id}
+									item={item}
+									hidden={!g.matches.includes(item)}
+									open={searching && !words.every((w) => item.front.includes(w)) ? true : undefined}
+								/>
 							))}
-							{g.id === "versions" && (
-								<div id="compare" className="compare">
-									<h3>What each version can do</h3>
-									<div className="compare-scroll" role="region" aria-labelledby="compare-caption" tabIndex={0}>
-										<table>
-											<caption id="compare-caption" className="sr">
-												DashHub on Windows, Linux and macOS, feature by feature
-											</caption>
-											<thead>
-												<tr>
-													<td />
-													<th scope="col">
-														<Icon name="windows" size={18} />
-														Windows
-													</th>
-													<th scope="col">
-														<Icon name="linux" size={18} />
-														Linux
-													</th>
-													<th scope="col">
-														<Icon name="apple" size={18} />
-														macOS
-													</th>
-												</tr>
-											</thead>
-											<tbody>
-												{COMPARE.map((row) => (
-													<tr key={row.feature}>
-														<th scope="row">{row.feature}</th>
-														{row.cells.map((cell, i) => (
-															<td key={i} className={typeof cell === "string" ? "text" : undefined}>
-																<Mark cell={cell} />
-															</td>
-														))}
-													</tr>
-												))}
-											</tbody>
-										</table>
-									</div>
-									<p className="fine">
-										Every version is free and comes from the same code. The macOS build has fewer integrations: the parts that drive the PC itself only exist
-										for Windows and Linux so far.
-									</p>
-								</div>
-							)}
+							{g.id === "versions" && !searching && <Compare />}
 						</section>
 					))}
 
+					{searching && !found && (
+						<div className="faq-none">
+							<h2>{t("docs-faq.nothing_here_about", query.trim())}</h2>
+							<p>{t("docs-faq.try_one_word_such_as_the")}</p>
+							<button type="button" className="btn" onClick={clear}>
+								{t("docs-faq.clear_the_search")}
+							</button>
+						</div>
+					)}
+
 					<aside className="faq-more">
-						<h2>Still stuck?</h2>
-						<p>Open an issue and describe what you see. Say which system and which screen you use, so the first reply can already help.</p>
+						<div>
+							<h2>{t("docs-faq.didnt_find_it")}</h2>
+							<p>{t("docs-faq.ask_on_discord_or_open_an")}</p>
+						</div>
 						<div className="actions">
-							<a className="btn primary" href={`${REPO}/issues`}>
-								Open an issue on GitHub
+							<a className="btn primary" href={DISCORD} target="_blank" rel="noopener">
+								<Icon name="discord" size={18} />
+								{t("docs-faq.ask_on_discord")}
 							</a>
-							<Link className="btn" to="/download">
-								Download DashHub
-							</Link>
+							<a className="btn" href={`${REPO}/issues`}>
+								<Icon name="github" size={18} />
+								{t("docs-faq.open_an_issue")}
+							</a>
 						</div>
 					</aside>
 				</div>

@@ -1,9 +1,11 @@
 import type { ComponentChildren } from "preact";
+import { createPortal } from "preact/compat";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ANCHORS, POPOVERS } from "../core/engine";
-import { t } from "../core/i18n";
+import { clockTime, t } from "../core/i18n";
+import { TimeSelect } from "./Fields";
 import { Icon } from "../core/icons";
-import { hush, toast, toastActions } from "../core/store";
+import { hush, practicing, toast, toastActions } from "../core/store";
 import type { Theme } from "../core/theme";
 
 export function Toast() {
@@ -28,7 +30,7 @@ export function Toast() {
 	);
 }
 
-export type Option = { value: string; label: string; group?: string; icon?: string; hint?: string; full?: string; sub?: string };
+export type Option = { value: string; label: string; group?: string; icon?: string; hint?: string; full?: string; sub?: string; sets?: Record<string, unknown> };
 
 type SelectProps = {
 	value: string;
@@ -168,7 +170,10 @@ export function Select(props: SelectProps) {
 	const current = options.find((o) => o.value === value) ?? (value ? props.selected : undefined);
 	const shown = useMemo(() => {
 		const q = query.trim().toLowerCase();
-		return q && !props.onQuery ? options.filter((o) => `${o.label} ${o.group ?? ""} ${o.value}`.toLowerCase().includes(q)) : options;
+		if (!q || props.onQuery) return options;
+		const found = options.filter((o) => `${o.label} ${o.group ?? ""} ${o.value}`.toLowerCase().includes(q));
+		const starts = (o: Option) => Number(o.label.toLowerCase().startsWith(q));
+		return found.some((o) => o.group) ? found : found.sort((a, b) => starts(b) - starts(a));
 	}, [options, query]);
 	const extra = props.custom && query.trim() && !options.some((o) => o.value === query.trim()) ? query.trim() : null;
 
@@ -362,6 +367,38 @@ export function Menu({ label, icon, text, items, class: extra }: { label: string
 	);
 }
 
+/** A small menu opened at a point, by a right click or a "more" button. */
+export function PointMenu({ at, label, class: cls, onClose, children }: { at: { x: number; y: number }; label: string; class?: string; onClose: () => void; children: (close: () => void) => ComponentChildren }) {
+	const el = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		const pop = el.current!;
+		pop.showPopover();
+		const r = pop.getBoundingClientRect();
+		pop.style.left = `${Math.max(8, Math.min(at.x, innerWidth - r.width - 8))}px`;
+		pop.style.top = `${Math.max(8, Math.min(at.y, innerHeight - r.height - 8))}px`;
+		pop.querySelector("button")?.focus();
+	}, [at]);
+	return (
+		<div
+			ref={el}
+			popover="auto"
+			role="menu"
+			class={`select-pop tile-menu${cls ? ` ${cls}` : ""}`}
+			aria-label={label}
+			onToggle={(e) => e.newState === "closed" && onClose()}
+			onContextMenu={(e) => e.preventDefault()}
+			onKeyDown={(e) => {
+				const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+				if (!step) return;
+				e.preventDefault();
+				const all = Array.from(el.current!.querySelectorAll<HTMLButtonElement>("button"));
+				all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus();
+			}}>
+			{children(() => el.current?.hidePopover())}
+		</div>
+	);
+}
+
 export function Modal(props: {
 	title: string;
 	onClose: () => void;
@@ -377,12 +414,13 @@ export function Modal(props: {
 		const el = ref.current;
 		if (!el || el.open) return;
 		try {
-			el.showModal();
+			if (practicing) el.show();
+			else el.showModal();
 		} catch {
 			el.setAttribute("open", "");
 		}
 	}, []);
-	return (
+	const box = (
 		<dialog
 			ref={ref}
 			class={`modal${props.wide ? " wide" : ""}${props.class ? ` ${props.class}` : ""}`}
@@ -403,6 +441,8 @@ export function Modal(props: {
 			{props.footer && <footer class="modal-foot">{props.footer}</footer>}
 		</dialog>
 	);
+	// A modal dialog would freeze the tutorial, so there it is a plain box laid over the editor.
+	return practicing ? createPortal(box, document.querySelector(".ed, .studio") ?? document.body) : box;
 }
 
 export function Info({ text }: { text: string }) {
@@ -416,6 +456,55 @@ export function Info({ text }: { text: string }) {
 				{text}
 			</div>
 		</>
+	);
+}
+
+/** Opens under the mouse, and with a click or a key like any other. A click under the mouse keeps it open. */
+export function HoverInfo({ label, children }: { label: string; children: ComponentChildren }) {
+	const uid = useId().replace(/[^a-z0-9]/gi, "");
+	const pop = useRef<HTMLDivElement>(null);
+	const shown = useRef(false);
+	const hovered = useRef(false);
+	const leaving = useRef(0);
+	useEffect(() => () => clearTimeout(leaving.current), []);
+	return (
+		<span
+			class="hover-info"
+			onPointerEnter={(e) => {
+				clearTimeout(leaving.current);
+				if (e.pointerType !== "mouse" || shown.current) return;
+				hovered.current = true;
+				pop.current?.showPopover();
+			}}
+			onPointerLeave={() => {
+				// Time to cross the gap between the button and the text.
+				if (hovered.current) leaving.current = window.setTimeout(() => shown.current && pop.current?.hidePopover(), 150);
+			}}>
+			<button
+				type="button"
+				class="mini"
+				aria-label={label}
+				popovertarget={`info-${uid}`}
+				style={{ anchorName: `--info-${uid}` }}
+				onClick={(e) => {
+					if (hovered.current && shown.current) e.preventDefault();
+					hovered.current = false;
+				}}>
+				<Icon name="info" size={16} />
+			</button>
+			<div
+				ref={pop}
+				id={`info-${uid}`}
+				popover="auto"
+				class="select-pop info-pop"
+				style={{ positionAnchor: `--info-${uid}` }}
+				onToggle={(e) => {
+					shown.current = e.newState === "open";
+					if (!shown.current) hovered.current = false;
+				}}>
+				{children}
+			</div>
+		</span>
 	);
 }
 
@@ -436,17 +525,51 @@ export function Setting({ id, label, hint, info, for: target, stack, children }:
 	);
 }
 
-export function Group({ id, title, hint, children }: { id?: string; title?: string; hint?: string; children: ComponentChildren }) {
+export function Group({ id, icon, title, hint, children }: { id?: string; icon?: string; title?: string; hint?: string; children: ComponentChildren }) {
 	return (
 		<section class="set-group" id={id && `set-${id}`}>
 			{title && (
 				<header>
-					<h4>{title}</h4>
+					<h4>
+						{icon && <Icon name={icon} size={18} />}
+						{title}
+					</h4>
 					{hint && <p class="hint">{hint}</p>}
 				</header>
 			)}
 			{children}
 		</section>
+	);
+}
+
+export function PathStep({ title, hint, state, children }: { title: string; hint?: string; state?: "done" | "now"; children?: ComponentChildren }) {
+	return (
+		<li class={`path-step${state ? ` ${state}` : ""}`} aria-current={state === "now" ? "step" : undefined}>
+			<span class="path-mark" aria-hidden="true">
+				{state === "done" && <Icon name="check" size={16} />}
+			</span>
+			<div class="path-body">
+				<strong class="path-title">{title}</strong>
+				{hint && <span class="hint">{hint}</span>}
+				{children}
+			</div>
+		</li>
+	);
+}
+
+export function Waiting({ title, hint }: { title: string; hint: string }) {
+	return (
+		<div class="waiting-slot">
+			<span class="waiting-radar" aria-hidden="true">
+				<i />
+				<i />
+				<Icon name="smartphone" size={20} />
+			</span>
+			<span class="waiting-text">
+				<strong role="status">{title}</strong>
+				<span>{hint}</span>
+			</span>
+		</div>
 	);
 }
 
@@ -459,14 +582,15 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
 	);
 }
 
-type TrackProps = { value: number; min: number; max: number; step?: number; onChange: (v: number) => void; label: string; background?: string };
+type TrackProps = { value: number; min: number; max: number; step?: number; onChange: (v: number) => void; label: string; text?: string; background?: string; origin?: number };
 
-export function Track({ value, min, max, step = (max - min) / 20, onChange, label, background }: TrackProps) {
+export function Track({ value, min, max, step = (max - min) / 20, onChange, label, text, background, origin = min }: TrackProps) {
 	const at = (e: PointerEvent) => {
 		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
 		return min + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (max - min);
 	};
-	const ratio = `${((Math.min(max, Math.max(min, value)) - min) / (max - min)) * 100}%`;
+	const place = (v: number) => ((Math.min(max, Math.max(min, v)) - min) / (max - min)) * 100;
+	const [ratio, zero] = [place(value), place(origin)];
 	return (
 		<div
 			class={`ed-track${background ? " strip" : ""}`}
@@ -476,6 +600,7 @@ export function Track({ value, min, max, step = (max - min) / 20, onChange, labe
 			aria-valuemin={min}
 			aria-valuemax={max}
 			aria-valuenow={Math.round(value * 100) / 100}
+			aria-valuetext={text}
 			style={background ? { background } : undefined}
 			onPointerDown={(e) => {
 				e.currentTarget.setPointerCapture(e.pointerId);
@@ -489,30 +614,32 @@ export function Track({ value, min, max, step = (max - min) / 20, onChange, labe
 					onChange(Math.min(max, Math.max(min, value + dir * step)));
 				}
 			}}>
-			{!background && <span class="track-fill" style={{ width: ratio }} />}
-			<span class="track-thumb" style={{ left: ratio }} />
+			{!background && <span class={`track-fill${zero ? " from-zero" : ""}`} style={{ left: `${Math.min(ratio, zero)}%`, width: `${Math.abs(ratio - zero)}%` }} />}
+			{zero > 0 && <span class="track-zero" style={{ left: `${zero}%` }} />}
+			<span class="track-thumb" style={{ left: `${ratio}%` }} />
 		</div>
 	);
 }
 
-export const ACCENTS = ["#6b1a22", "#6b3413", "#5c4a12", "#1c5133", "#145055", "#1c3f6e", "#2f2f7a", "#4c2470", "#6b1d4d"];
+export const ACCENTS = ["#86393f", "#6b1a22", "#6b3413", "#5c4a12", "#1c5133", "#145055", "#1c3f6e", "#2f2f7a", "#4c2470", "#6b1d4d"];
 
-export function AccentPicker({ value, onChange, auto }: { value: string; onChange: (c: string) => void; auto?: { color: string; label: string; icon: string } }) {
-	const custom = !ACCENTS.includes(value) && !(auto && value === "system");
+export function AccentPicker({ value, onChange, autos = [] }: { value: string; onChange: (c: string) => void; autos?: { value: string; color: string; label: string; icon: string }[] }) {
+	const custom = !ACCENTS.includes(value) && !autos.some((a) => a.value === value);
 	return (
 		<span class="swatches accents">
-			{auto && (
+			{autos.map((a) => (
 				<button
 					type="button"
-					class={`swatch auto${value === "system" ? " on" : ""}`}
-					style={{ "--c": auto.color }}
-					aria-label={auto.label}
-					title={auto.label}
-					aria-pressed={value === "system"}
-					onClick={() => onChange("system")}>
-					<Icon name={auto.icon} size={16} />
+					key={a.value}
+					class={`swatch auto${value === a.value ? " on" : ""}`}
+					style={{ "--c": a.color }}
+					aria-label={a.label}
+					title={a.label}
+					aria-pressed={value === a.value}
+					onClick={() => onChange(a.value)}>
+					<Icon name={a.icon} size={16} />
 				</button>
-			)}
+			))}
 			{ACCENTS.map((c) => (
 				<button
 					type="button"
@@ -575,12 +702,12 @@ export function ThemeField({ theme, set }: { theme: Theme; set: (next: Theme) =>
 					{theme.mode === "hours" ? (
 						<div class="row mode-hours">
 							<label for="light-from">{t("editor.theme_light_from")}</label>
-							<input id="light-from" type="time" value={theme.from ?? "09:00"} onInput={(e) => set({ ...theme, from: e.currentTarget.value })} />
+							<TimeSelect id="light-from" label={t("editor.theme_light_from")} value={theme.from ?? "09:00"} onChange={(from) => set({ ...theme, from })} />
 							<label for="light-to">{t("editor.theme_light_to")}</label>
-							<input id="light-to" type="time" value={theme.to ?? "18:00"} onInput={(e) => set({ ...theme, to: e.currentTarget.value })} />
+							<TimeSelect id="light-to" label={t("editor.theme_light_to")} value={theme.to ?? "18:00"} onChange={(to) => set({ ...theme, to })} />
 						</div>
 					) : (
-						theme.mode === "sun" && <span class="hint">{t("editor.theme_sun_hint", { from: theme.from ?? "09:00", to: theme.to ?? "18:00" })}</span>
+						theme.mode === "sun" && <span class="hint">{t("editor.theme_sun_hint", { from: clockTime(theme.from ?? "09:00"), to: clockTime(theme.to ?? "18:00") })}</span>
 					)}
 				</>
 			)}
@@ -611,9 +738,10 @@ function toHex([h, s, v]: Hsv) {
 	return `#${f(5)}${f(3)}${f(1)}`;
 }
 
-type ColorProps = { value: string; onChange: (v: string) => void; active: boolean; label: string };
+/** `none` is the way to have no colour of its own, under the code: transparent, or the colour of something else. `card` shows the name and the colour next to the swatch. */
+type ColorProps = { value: string; onChange: (v: string) => void; active: boolean; label: string; card?: boolean; none?: { label: string; icon?: string; on: boolean; pick: () => void } };
 
-export function ColorPop({ value, onChange, active, label }: ColorProps) {
+export function ColorPop({ value, onChange, active, label, card, none }: ColorProps) {
 	const uid = useId().replace(/[^a-z0-9]/gi, "");
 	const [hsv, setHsv] = useState<Hsv>(() => toHsv(value || "#c0392b"));
 	const [text, setText] = useState(value);
@@ -637,17 +765,29 @@ export function ColorPop({ value, onChange, active, label }: ColorProps) {
 		const unit = (n: number) => Math.min(1, Math.max(0, n));
 		emit([h, unit((e.clientX - r.left) / r.width), 1 - unit((e.clientY - r.top) / r.height)]);
 	};
+	const clear = none?.on && !none.icon;
+	const fill = clear ? undefined : { background: value, "--c": value };
 	return (
 		<>
-			<button
-				type="button"
-				class={`swatch pick${active ? " on" : ""}`}
-				title={label}
-				aria-label={label}
-				popovertarget={`col-${uid}`}
-				style={{ anchorName: `--col-${uid}`, ...(active ? { background: value, "--c": value } : {}) }}>
-				{!active && <Icon name="plus" size={14} />}
-			</button>
+			{card ? (
+				<button type="button" class="color-card" popovertarget={`col-${uid}`} style={{ anchorName: `--col-${uid}` }}>
+					<span class={`swatch${clear ? " clear" : ""}`} style={fill} />
+					<span class="color-card-text">
+						<span>{label}</span>
+						<span class="color-card-value">{none?.on ? none.label : value}</span>
+					</span>
+				</button>
+			) : (
+				<button
+					type="button"
+					class={`swatch pick${active ? " on" : ""}${clear ? " clear" : ""}`}
+					title={label}
+					aria-label={label}
+					popovertarget={`col-${uid}`}
+					style={{ anchorName: `--col-${uid}`, ...(active ? fill : {}) }}>
+					{!active && <Icon name="plus" size={14} />}
+				</button>
+			)}
 			<div id={`col-${uid}`} popover="auto" class="select-pop color-pop" style={{ positionAnchor: `--col-${uid}` }}>
 				<div
 					class="color-area"
@@ -693,6 +833,12 @@ export function ColorPop({ value, onChange, active, label }: ColorProps) {
 						onChange(next);
 					}}
 				/>
+				{none && (
+					<button type="button" class={`btn small color-none${none.on ? " on" : ""}`} aria-pressed={none.on} onClick={none.pick}>
+						{none.icon ? <Icon name={none.icon} size={14} /> : <span class="swatch clear" />}
+						{none.label}
+					</button>
+				)}
 			</div>
 		</>
 	);

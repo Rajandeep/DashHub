@@ -11,8 +11,9 @@ sys.path.insert(0, str(HERE))
 
 from aiohttp import web  # noqa: E402
 
-from dashhub import screens  # noqa: E402
+from dashhub import devices, screens  # noqa: E402
 from dashhub.builtin.flow import Flow  # noqa: E402
+from dashhub.host import Host as RealHost  # noqa: E402
 from dashhub.web import screen_report  # noqa: E402
 
 flow = Flow.__new__(Flow)
@@ -26,12 +27,13 @@ from dashhub import themes  # noqa: E402
 assert len(themes.BUILTIN) >= 4 and all(t["dashhub_theme"] == 1 and t["dark"] and t["light"] for t in themes.BUILTIN)
 mine = {"dashhub_theme": 1, "id": "arcade-night-432197", "name": "Arcade", "accent": "#ff3366"}
 published = []
-flow.host = SimpleNamespace(deck={"themes": [mine, {"id": "ink", "name": "Fake ink"}, "junk"]}, set_state=lambda k, v: published.append((k, v)))
+flow.host = SimpleNamespace(deck={"themes": [mine, {"id": "dashhub-ocean", "name": "Fake ocean"}, "junk"]}, set_state=lambda k, v: published.append((k, v)))
 flow.theme("arcade-night-432197")
-flow.theme("ink")
+flow.theme("dashhub-ocean")
 flow.theme("usual")
-assert published == [("flow_theme", mine), ("flow_theme", themes.find({}, "ink")), ("flow_theme", None)], published
-assert published[1][1]["name"] == "Ink", "a saved theme never shadows a built-in one"
+assert published == [("flow_theme", mine), ("flow_theme", themes.find({}, "dashhub-ocean")), ("flow_theme", None)], published
+assert published[1][1]["name"] == "Ocean", "a saved theme never shadows a built-in one"
+assert themes.find({}, "ink")["name"] == "Ink" and "ink" not in {t["id"] for t in themes.every({})}, "a removed theme still works in an automation"
 try:
     flow.theme("gone-theme-918273")
     raise AssertionError("a missing theme is refused")
@@ -55,8 +57,14 @@ for bad in (None, [], {"page": "p1", "profile": None}, {"page": "p1", "profile":
 
 
 class Host:
+    page_hidden, seen = RealHost.page_hidden, RealHost.seen
+
     def __init__(self):
         self.state, self.deck, self.hub = {}, DECK, None
+        self.woken = []
+        self.kick = lambda: self.woken.append(1)
+        self.plugins = {"system": SimpleNamespace(focus_wake=asyncio.Event())}
+        self.clients = []
 
     def set_state(self, key, value):
         self.state[key] = value
@@ -88,7 +96,7 @@ def request(remote, body):
         if body is ValueError:
             raise ValueError("not json")
         return body
-    app = {"host": Host(), "screens_seen": {}, "settings": {"casts": [], "clients": [{"ip": "10.0.0.5", "name": "Desk", "can": "view"}]}}
+    app = {"host": Host(), "screens_seen": {}, "sizes": devices.Sizes(Path(tempfile.mkdtemp()) / "sizes.json"), "settings": {"casts": [], "clients": [{"ip": "10.0.0.5", "name": "Desk", "can": "view"}]}}
     return SimpleNamespace(app=app, remote=remote, headers={}, json=json)
 
 
@@ -112,5 +120,29 @@ async def check_route():
         raise AssertionError(f"accepted {body!r}")
 
 
+async def check_hidden():
+    req = request("10.0.0.5", None)
+    host = req.app["host"]
+    mine, other = (SimpleNamespace(ip="10.0.0.5", tab=tab, hidden=False) for tab in ("a1", "b2"))
+    host.clients = [mine, other]
+
+    async def report(unseen, tab="a1", ip="10.0.0.5"):
+        req.json = lambda: asyncio.sleep(0, {"page": "p1", "profile": None, "asleep": False, "hidden": unseen, "unseen": unseen, "tab": tab})
+        req.remote = ip
+        await screen_report(req)
+
+    await report(True)
+    assert mine.hidden and not other.hidden and host.seen() and not host.woken, "only the page that said so"
+    await report(True, tab="b2", ip="10.0.0.9")
+    assert host.seen(), "a page speaks for itself, not for another device"
+    await report(True, tab="b2")
+    assert not host.seen()
+    await report(False)
+    assert host.seen() and host.woken == [1] and host.plugins["system"].focus_wake.is_set(), "a page shown again gets fresh values at once"
+    await report(False)
+    assert host.woken == [1]
+
+
 asyncio.run(check_route())
+asyncio.run(check_hidden())
 print("screens: ok")

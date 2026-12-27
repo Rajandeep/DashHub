@@ -105,7 +105,7 @@ async def mac_notifications():
             con.execute("INSERT INTO record VALUES (5, 1, ?, 700000010.0)", (plistlib.dumps({"req": {"titl": "New mail"}}, fmt=plistlib.FMT_BINARY),))
             con.commit()
             con.close()
-            p.read_at = 0
+            p.read_at -= mod.RECHECK
             p.config["open_app"] = True
             await p._poll_mac()
             assert host.sent[-1][0] == "notify" and host.sent[-1][1]["title"] == "New mail" and p.mac_after == 5
@@ -154,8 +154,10 @@ async def main():
     listener = SimpleNamespace(request_access_async=mock.AsyncMock(), get_notifications_async=toasts)
     item = lambda n: {"id": n.id, "app": "App", "title": str(n.id), "body": "", "time": n.id}
     with mock.patch.object(mod.sys, "platform", "win32"), mock.patch.object(mod, "_stamp", lambda: stamp[0]), \
-            mock.patch.object(mod, "UserNotificationListener", SimpleNamespace(current=listener), create=True), \
-            mock.patch.object(mod, "NotificationKinds", SimpleNamespace(TOAST=1), create=True), mock.patch.object(win, "_read", item):
+            mock.patch.dict(sys.modules, {
+                "winsdk.windows.ui.notifications": SimpleNamespace(NotificationKinds=SimpleNamespace(TOAST=1)),
+                "winsdk.windows.ui.notifications.management": SimpleNamespace(UserNotificationListener=SimpleNamespace(current=listener)),
+            }), mock.patch.object(win, "_read", item):
         await win.poll()
         await win.poll()
         assert len(reads) == 1

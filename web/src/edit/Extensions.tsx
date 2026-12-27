@@ -1,18 +1,19 @@
+import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { locale, t } from "../core/i18n";
 import { Icon } from "../core/icons";
-import { restartAndOpen } from "../core/server";
-import { api, editingServer, hosting, plugins, say, state, type PluginInfo } from "../core/store";
+import { api, editingServer, hosting, plugins, practicing, say, state, type Field, type PluginInfo } from "../core/store";
 import { ActivityHistory } from "./ActivityHistory";
 import { AgentHooks } from "./AgentHooks";
 import { AgentPlaces } from "./AgentPlaces";
-import { computerBrightness, editorPlugins } from "./catalog";
-import { extensionUpdates, shareUpdates, UpdatesPane, type ExtensionUpdate } from "./ExtensionUpdates";
+import { DiscordGuide } from "./DiscordGuide";
+import { LOCAL_BASE, SERVER_BASE, useExtensionMenu, type ServerSide } from "./ExtensionMenu";
+import { ExtensionUpdate, updateCount, UpdatesPane } from "./ExtensionUpdates";
 import { Fields } from "./Fields";
-import { groupByCategory, type Grouped } from "./groups";
+import { alphabetical, groupByCategory, type Grouped } from "./groups";
 import { loadSetup, setupView } from "./machines";
 import { Market } from "./Market";
-import { dialog, machineList, relayedOf } from "./model";
+import { dialog, machineList, onThisPc, relayedOf } from "./model";
 import { fuzzy } from "./search";
 import { SoundManager } from "./SoundManager";
 import { openStreamDeck } from "./StreamDeck";
@@ -20,80 +21,8 @@ import { Modal, Switch } from "./ui";
 import { themesWanted } from "./Themes";
 import { ExtensionVision } from "./Vision";
 
-const LOCAL_BASE = "/api/admin/plugin";
-const SERVER_BASE = "/api/admin/server-plugins";
-// The server's extensions: read-only unless this PC is an Admin there, and reloaded after each change since no event says so.
-type ServerSide = { admin: boolean; reload: () => void };
 
-function UpdateCheck({ p }: { p: PluginInfo }) {
-	const [busy, setBusy] = useState(false);
-	const [checked, setChecked] = useState(false);
-	const [installed, setInstalled] = useState(false);
-	const found = ((state.value.extension_updates ?? []) as ExtensionUpdate[]).find((u) => u.slug === p.id);
-	const run = async (job: () => Promise<unknown>, failed: string) => {
-		setBusy(true);
-		try {
-			await job();
-		} catch {
-			say(t(failed));
-		} finally {
-			setBusy(false);
-		}
-	};
-	if (installed)
-		return (
-			<div class="ext-update">
-				<p role="status">{t("editor.ext_updates_done")}</p>
-				<button type="button" class="btn primary" onClick={() => restartAndOpen("/edit").catch((e) => say(e.message))}>
-					{t("editor.market_restart")}
-				</button>
-			</div>
-		);
-	if (found)
-		return (
-			<div class="ext-update">
-				<p>{t("editor.ext_update_available", { version: found.to.version })}</p>
-				<button
-					type="button"
-					class="btn primary"
-					disabled={busy}
-					onClick={() =>
-						run(async () => {
-							await api("POST", "/api/admin/market/install", { slug: p.id, tag: found.to.tag });
-							setInstalled(true);
-						}, "editor.ext_updates_failed_one")
-					}>
-					{t(busy ? "editor.ext_updates_updating" : "editor.ext_update_install")}
-				</button>
-				<p class="hint warn" role="note">
-					{t("editor.ext_updates_disclaimer")}
-				</p>
-			</div>
-		);
-	return (
-		<div class="ext-update">
-			{checked && (
-				<p class="hint" role="status">
-					{t("editor.ext_up_to_date")}
-				</p>
-			)}
-			<button
-				type="button"
-				class="btn"
-				disabled={busy}
-				onClick={() =>
-					run(async () => {
-						await api("POST", "/api/admin/market/updates", { slug: p.id });
-						setChecked(true);
-					}, "editor.ext_check_failed")
-				}>
-				{t(busy ? "editor.ext_checking" : "editor.ext_check_updates")}
-			</button>
-		</div>
-	);
-}
-
-const linked = (text: string) =>
+export const linked = (text: string) =>
 	text.split(/(https?:\/\/[^\s"<>]+[^\s"<>.,;:!?)])/).map((part, i) =>
 		i % 2 ? (
 			<a key={i} href={part} target="_blank" rel="noopener noreferrer">
@@ -110,11 +39,16 @@ function useAutosave(p: PluginInfo, base = LOCAL_BASE, onSaved?: () => void) {
 	const [error, setError] = useState("");
 	const timer = useRef(0);
 	const latest = useRef(draft);
+	const unsaved = useRef<Record<string, any>>({});
+	const typedSecrets = () => Object.fromEntries((p.settings ?? []).filter((f) => f.kind === "secret" && latest.current[f.key]).map((f) => [f.key, latest.current[f.key]]));
 	const flush = () => {
 		if (!timer.current) return;
 		clearTimeout(timer.current);
-		api<{ cleared?: string[] }>("PUT", `${base}/${p.id}`, { config: latest.current })
+		// Only what changed here, so a setting changed elsewhere in the meantime stays.
+		const sent = unsaved.current;
+		api<{ cleared?: string[] }>("PUT", `${base}/${p.id}`, { config: { ...typedSecrets(), ...sent } })
 			.then((out) => {
+				unsaved.current = Object.fromEntries(Object.entries(unsaved.current).filter(([key, value]) => sent[key] !== value));
 				setSaved(true);
 				setError(
 					out?.cleared?.length
@@ -138,10 +72,8 @@ function useAutosave(p: PluginInfo, base = LOCAL_BASE, onSaved?: () => void) {
 	};
 	const config = JSON.stringify(p.config ?? {});
 	useEffect(() => {
-		if (timer.current) return;
 		// The server never sends secrets back, so a secret being typed stays in the draft.
-		const next = JSON.parse(config);
-		for (const f of p.settings ?? []) if (f.kind === "secret" && latest.current[f.key]) next[f.key] = latest.current[f.key];
+		const next = { ...JSON.parse(config), ...typedSecrets(), ...unsaved.current };
 		latest.current = next;
 		setDraft(next);
 	}, [config]);
@@ -149,6 +81,7 @@ function useAutosave(p: PluginInfo, base = LOCAL_BASE, onSaved?: () => void) {
 	const change = (patch: Record<string, any>) => {
 		const next = { ...latest.current, ...patch };
 		latest.current = next;
+		unsaved.current = { ...unsaved.current, ...patch };
 		setDraft(next);
 		setSaved(false);
 		clearTimeout(timer.current);
@@ -215,15 +148,18 @@ function RelayedDetail({ p, provides, onStore }: { p: PluginInfo; provides: stri
 }
 
 function Detail({ p, server, onStore }: { p: PluginInfo; server?: ServerSide; onStore?: (id: string) => void }) {
+	// The steps stay on screen after the ID is pasted: the last one happens in Discord.
+	const [guided] = useState(() => p.id === "discord" && !p.config?.client_id);
 	const local = !server;
 	const { draft, change, saved, error } = useAutosave(p, local ? LOCAL_BASE : SERVER_BASE, server?.reload);
 	const toggle = (on: boolean) =>
 		api("PUT", `${local ? LOCAL_BASE : SERVER_BASE}/${p.id}`, { enabled: on })
 			.then(server?.reload)
 			.catch((e) => say(e.message));
-	const brightness = local && p.id === "windows" ? computerBrightness.value : undefined;
-	const here = (p.settings ?? []).filter((f) => local || !f.server_only).map((f) => (local || (f.kind !== "remote" && f.kind !== "devices") ? f : { ...f, url: SERVER_BASE + f.url }));
-	const elsewhere = local ? [] : (p.settings ?? []).filter((f) => f.server_only);
+	const here = (p.settings ?? []).filter((f) => local || (!f.server_only && f.kind !== "installs" && f.kind !== "manager")).map((f) => (local || !["remote", "devices", "levels", "screens"].includes(f.kind) ? f : { ...f, url: SERVER_BASE + f.url }));
+	// These ask the extension itself: off, it has nothing to answer.
+	const asks = (f: Field) => f.kind === "correction" || (!!f.url && !(local && f.kind === "remote"));
+	const elsewhere = local ? [] : (p.settings ?? []).filter((f) => f.server_only || f.kind === "manager");
 	const { widgets, presets, actions, controls } = p.adds;
 	const provides = [
 		widgets && (widgets > 1 ? t("editor.n_widgets", { n: widgets }) : t("editor.n_widget", { n: widgets })),
@@ -253,15 +189,16 @@ function Detail({ p, server, onStore }: { p: PluginInfo; server?: ServerSide; on
 						{p.name}
 						{p.version && <span class="ext-version">v{p.version.replace(/^v/, "")}</span>}
 					</h3>
+					{p.experimental && <span class="tag ext-experimental">{t("editor.experimental")}</span>}
 					<p>{p.description}</p>
 				</div>
-				{p.builtin ? (
+				{p.id.startsWith("pc-") ? (
 					<span class="tag">{t("editor.always_on")}</span>
 				) : (
 					(local || server.admin) && <Switch checked={p.enabled} label={t("editor.turn_on_name", { name: p.name })} onChange={toggle} />
 				)}
 			</header>
-			{local && p.version && <UpdateCheck key={p.id} p={p} />}
+			{local && p.version && <ExtensionUpdate key={p.id} slug={p.id} />}
 			{p.enabled ? (
 				p.status && (
 					<p class={`plugin-status${p.status_level ? ` st-${p.status_level}` : ""}`}>
@@ -326,17 +263,13 @@ function Detail({ p, server, onStore }: { p: PluginInfo; server?: ServerSide; on
 					</p>
 				)}
 			</section>
-			{brightness && (
-				<section>
-					<h4>{brightness.name}</h4>
-					<p class="hint">{brightness.description}</p>
-				</section>
-			)}
 			{local && p.id === "activity" && p.enabled && <ActivityHistory />}
 			{(local || server.admin) && (
 				<section>
 					<h4>{t("editor.settings")}</h4>
-					{p.setup_help && <p class="hint">{p.setup_help}</p>}
+					{p.experimental && <p class="hint">{t("editor.experimental_hint")}</p>}
+					{local && guided && <DiscordGuide />}
+					{p.setup_help && !(local && p.id === "discord") && !here.some((f) => f.help === p.setup_help) && <p class="hint">{p.setup_help}</p>}
 					{!p.settings?.length ? (
 						!p.setup_help && <p class="hint">{t("editor.this_extension_has_no_settings")}</p>
 					) : (
@@ -347,7 +280,7 @@ function Detail({ p, server, onStore }: { p: PluginInfo; server?: ServerSide; on
 								</p>
 							))}
 							<Fields
-								fields={here.map((f) => (f.key === p.status_field && p.status_level === "error" && p.status ? { ...f, error: p.status } : f))}
+								fields={here.filter((f) => p.enabled || !asks(f)).map((f) => ({ ...f, saved: p.secrets_set?.includes(f.key), ...(f.key === p.status_field && p.status_level === "error" && p.status ? { error: p.status } : {}) }))}
 								values={draft}
 								onChange={change}
 							/>
@@ -411,20 +344,32 @@ function OnCall({ p }: { p: PluginInfo }) {
 }
 
 type Group = Grouped<PluginInfo>;
-type Sections = { mine: Group[]; relayed: Group[]; system: Group[] };
+type Sections = { favorites: Group[]; system: Group[]; mine: Group[]; relayed: Group[]; off: Group[] };
 
-const isSystem = (p: PluginInfo) => (p.builtin || p.system) && !relayedOf(p);
+// An extension that starts when a page uses it is not off, and one that failed to load stays in sight.
+const isOff = (p: PluginInfo) => !p.enabled && !p.load_error && !(p.on_call && !p.turned_off);
+const isOn = (g: Group) => !g.members.every(isOff);
+const byName = (groups: Group[]) => alphabetical(groups.map((g) => ({ g, name: g.head.name, off: !isOn(g) })), locale()).map((x) => x.g);
 
-// One entry per category among the user's extensions and among those a PC shares. DashHub's own keep one entry each.
-function sections(list: PluginInfo[]): Sections {
+// One entry per category, except for the built-in ones. The system ones come first and stay there when they are off, the others go to the end.
+function sections(list: PluginInfo[], favorites: string[]): Sections {
+	const own = list.filter((p) => !relayedOf(p));
+	const builtin = own.filter((p) => p.builtin).map((p) => ({ id: p.id, head: p, members: [p] }));
+	const others = groupByCategory(own.filter((p) => !p.builtin));
+	const liked = (g: Group) => favorites.includes(g.id);
+	const rest = (groups: Group[]) => byName(groups.filter((g) => !liked(g)));
+	const mine = rest(others.filter((g) => !g.head.system));
+	const relayed = groupByCategory(list.filter((p) => relayedOf(p)));
 	return {
-		mine: groupByCategory(list.filter((p) => !isSystem(p) && !relayedOf(p))),
-		relayed: groupByCategory(list.filter((p) => relayedOf(p))),
-		system: list.filter(isSystem).map((p) => ({ id: p.id, head: p, members: [p] })),
+		favorites: byName([...builtin, ...others, ...relayed].filter(liked)),
+		system: rest([...builtin, ...others.filter((g) => g.head.system)]),
+		mine: mine.filter(isOn),
+		relayed: rest(relayed),
+		off: mine.filter((g) => !isOn(g)),
 	};
 }
 
-const everyGroup = (s: Sections) => [...s.mine, ...s.relayed, ...s.system];
+const everyGroup = (s: Sections) => [...s.favorites, ...s.system, ...s.mine, ...s.relayed, ...s.off];
 const groupOf = (s: Sections, id?: string) => everyGroup(s).find((g) => g.members.some((p) => p.id === id));
 
 // A merged entry looks on while one of its extensions is, and carries the worst of their statuses.
@@ -435,13 +380,16 @@ function summary(g: Group): PluginInfo {
 	return { ...g.head, enabled: on.length > 0, status: worst?.status ?? null, status_level: worst?.status_level ?? null, load_error: undefined, on_call: false };
 }
 
-function Row({ g, on, pick }: { g: Group; on: boolean; pick: (g: Group) => void }) {
+function Row({ g, on, pick, menu }: { g: Group; on: boolean; pick: (g: Group) => void; menu: ReturnType<typeof useExtensionMenu>["open"] }) {
 	const p = summary(g);
 	return (
 		<li>
-			<button type="button" aria-current={on ? "true" : undefined} class={`ext-row${on ? " on" : ""}${p.enabled ? "" : " off"}`} onClick={() => pick(g)}>
+			<button type="button" data-ids={g.members.map((m) => m.id).join(" ")} aria-current={on ? "true" : undefined} class={`ext-row${on ? " on" : ""}${p.enabled ? "" : " off"}`} onClick={() => pick(g)} onContextMenu={(e) => menu(e, { id: g.id, name: g.head.name, members: g.members })}>
 				<Icon name={p.icon} size={18} />
-				<span class="ext-name">{p.name}</span>
+				<span class="ext-name">
+					{p.name}
+					{p.experimental && <span class="tag ext-experimental">{t("editor.experimental")}</span>}
+				</span>
 				{p.enabled && p.status_level && p.status_level !== "ok" && <span class={`st-dot st-${p.status_level}`} role="img" aria-label={p.status ?? ""} />}
 				{relayedOf(p)?.needs_install && <span class="st-dot st-warn" role="img" aria-label={t("editor.ext_install_on_server")} />}
 				{!p.enabled && (
@@ -472,28 +420,31 @@ function GroupDetail({ g, focus, server, onStore }: { g: Group; focus?: string; 
 	);
 }
 
-function Groups({ list: { mine, relayed, system }, row }: { list: Sections; row: (g: Group) => any }) {
+const HEADS = [["favorites", "editor.favorites"], ["system", "editor.ext_group_system"], ["mine", "editor.ext_tab_installed"], ["relayed", "editor.ext_group_relayed"], ["off", "editor.ext_group_off"]] as const;
+
+function Groups({ list, row }: { list: Sections; row: (g: Group) => any }) {
 	return (
 		<>
-			{mine.map(row)}
-			{relayed.length > 0 && (
-				<li class="ext-group">
-					<h4>{t("editor.ext_group_relayed")}</h4>
-				</li>
-			)}
-			{relayed.map(row)}
-			{system.length > 0 && (
-				<li class="ext-group">
-					<h4>{t("editor.ext_group_system")}</h4>
-				</li>
-			)}
-			{system.map(row)}
+			{HEADS.filter(([id]) => list[id].length).map(([id, label]) => (
+				<Fragment key={id}>
+					<li class="ext-group">
+						<h4>{t(label)}</h4>
+					</li>
+					{list[id].map(row)}
+					{id === "favorites" && (
+						<li class="ext-line" role="presentation">
+							<hr />
+						</li>
+					)}
+				</Fragment>
+			))}
 		</>
 	);
 }
 
 function ServerExtensions({ list, offline, reload }: { list: ServerList | null; offline: boolean; reload: () => void }) {
 	const [current, setCurrent] = useState<string>();
+	const { favorites, menu, open } = useExtensionMenu({ admin: !!list?.admin, reload });
 	if (offline)
 		return (
 			<div class="ext-pane">
@@ -515,9 +466,9 @@ function ServerExtensions({ list, offline, reload }: { list: ServerList | null; 
 				</p>
 			</div>
 		);
-	const all = sections(list.plugins);
+	const all = sections(list.plugins, favorites);
 	const selected = groupOf(all, current) ?? all.mine[0] ?? everyGroup(all)[0];
-	const row = (g: Group) => <Row key={g.id} g={g} on={g === selected} pick={(g) => setCurrent(g.head.id)} />;
+	const row = (g: Group) => <Row key={g.id} g={g} on={g === selected} pick={(g) => setCurrent(g.head.id)} menu={open} />;
 	return (
 		<div class="ext">
 			<div class="settings-side ext-side">
@@ -529,6 +480,7 @@ function ServerExtensions({ list, offline, reload }: { list: ServerList | null; 
 				<ul class="ext-list" aria-label={list.server}>
 					<Groups list={all} row={row} />
 				</ul>
+				{menu}
 			</div>
 			{selected && <GroupDetail key={selected.id} g={selected} server={{ admin: list.admin, reload }} />}
 		</div>
@@ -584,7 +536,7 @@ export const LAST_EXTENSION = "dashhub.editor.lastExtension";
 type Tab = "installed" | "store" | "updates";
 
 export function Extensions({ onClose, install }: { onClose: () => void; install?: string }) {
-	const catalog = editorPlugins.value.map((p) => (p.blocked ? { ...p, enabled: false, relayed: false } : editingServer && p.relayed ? { ...p, relayed: false } : p));
+	const catalog = onThisPc(plugins.value);
 	const [tab, setTab] = useState<Tab>(install || themesWanted.peek() ? "store" : "installed");
 	const [wanted, setWanted] = useState(install);
 	const openStore =
@@ -612,13 +564,13 @@ export function Extensions({ onClose, install }: { onClose: () => void; install?
 		}
 	};
 	const [query, setQuery] = useState("");
-	const all = sections(catalog);
+	const { favorites, menu, open } = useExtensionMenu();
+	const all = sections(catalog, favorites);
 	const selected = groupOf(all, current) ?? groupOf(all, catalog[0]?.id);
-	const updates = extensionUpdates().length + shareUpdates().length;
+	const updates = updateCount();
 	const searching = query.trim() !== "";
-	const brightnessName = computerBrightness.value?.name ?? "";
 	const scoreOf = (p: PluginInfo) =>
-		fuzzy(query, `${p.name} ${p.description ?? ""} ${p.id} ${(p.settings ?? []).map((f) => f.label).join(" ")}`) + fuzzy(query, p.name) + (p.id === "windows" ? fuzzy(query, brightnessName) : 0);
+		fuzzy(query, `${p.name} ${p.keywords?.join(" ") ?? ""} ${p.description ?? ""} ${p.id} ${(p.settings ?? []).map((f) => f.label).join(" ")}`) + fuzzy(query, p.name);
 	// A merged entry is found by any of its extensions, and opens on the one that matches best.
 	const hits = new Map<Group, { id: string; score: number }>();
 	if (searching)
@@ -627,12 +579,12 @@ export function Extensions({ onClose, install }: { onClose: () => void; install?
 			if (best.score > 0) hits.set(g, best);
 		}
 	const found = (groups: Group[]) => (searching ? groups.filter((g) => hits.has(g)).sort((a, b) => hits.get(b)!.score - hits.get(a)!.score) : groups);
-	const shown: Sections = { mine: found(all.mine), relayed: found(all.relayed), system: found(all.system) };
+	const shown: Sections = { favorites: found(all.favorites), system: found(all.system), mine: found(all.mine), relayed: found(all.relayed), off: found(all.off) };
 	const first = [...hits.values()].sort((a, b) => b.score - a.score)[0];
-	const row = (g: Group) => <Row key={g.id} g={g} on={g === selected} pick={(g) => selectExtension(hits.get(g)?.id ?? g.head.id)} />;
+	const row = (g: Group) => <Row key={g.id} g={g} on={g === selected} pick={(g) => selectExtension(hits.get(g)?.id ?? g.head.id)} menu={open} />;
 	const view = setupView.value;
 	const linkedPc = editingServer || (view?.mode === "local" && view.link.linked);
-	const [scope, setScope] = useState<"pc" | "server">(editingServer && !install ? "server" : "pc");
+	const [scope, setScope] = useState<"pc" | "server">(editingServer && !install && !practicing ? "server" : "pc");
 	const [serverList, setServerList] = useState<ServerList | null>(null);
 	const [offline, setOffline] = useState(false);
 	const loadServer = () => {
@@ -732,6 +684,7 @@ export function Extensions({ onClose, install }: { onClose: () => void; install?
 											</li>
 										)}
 									</ul>
+									{menu}
 								</div>
 								{selected && <GroupDetail key={selected.id} g={selected} focus={current} onStore={openStore} />}
 							</>
@@ -765,7 +718,8 @@ export function QuickSettings({ p, only, bare }: { p: PluginInfo; only?: string[
 		.filter((f) => (only ? only.includes(f.key) : f.quick))
 		.map((f) => (only && f.key === p.status_field && p.status_level && p.status_level !== "ok" && p.status ? { ...f, error: p.status } : f))
 		.map((f) => (bare ? { ...f, help: undefined } : f))
-		.map((f) => (p.missing?.includes(f.key) ? { ...f, advanced: false } : f));
+		.map((f) => ({ ...f, saved: p.secrets_set?.includes(f.key) }))
+		.map((f) => (p.missing?.includes(f.key) || (only && f.error) ? { ...f, advanced: false } : f));
 	const { draft, change, error } = useAutosave(p);
 	if (!fields.length) return null;
 	return (

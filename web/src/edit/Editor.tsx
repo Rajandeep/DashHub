@@ -1,4 +1,5 @@
 import { signal } from "@preact/signals";
+import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { lang, locale, t } from "../core/i18n";
 import { Icon } from "../core/icons";
@@ -19,6 +20,7 @@ import {
 	machineFor,
 	pageIndex,
 	plugins,
+	practicing,
 	readings,
 	say,
 	scoped,
@@ -31,21 +33,27 @@ import { isShown, Missing, place, tileStyle, useTheme } from "../deck/Deck";
 import { editedChild } from "../widgets/Stack";
 import { cpuTemperatureSetup } from "../widgets/cpuTemperature";
 import { AccessAsks } from "./Access";
+import { Assistant } from "./Assistant";
 import { AutomationStudio, studioStart } from "./Automations";
 import { actionLabels } from "./catalog";
 import { PagesFromCatalogue } from "./Catalogue";
 import { openPalette, paletteKeys } from "./CommandPalette";
 import { Extensions, QuickSettings } from "./Extensions";
 import { ExtensionUpdates } from "./ExtensionUpdates";
-import { FeedbackBadge } from "./FeedbackInbox";
-import { Fields } from "./Fields";
+import { FeedbackBadge, inboxAsked } from "./FeedbackInbox";
+import { Fields, visibleFields } from "./Fields";
 import { Library } from "./Library";
+import { ScreenPick } from "./ScreenPick";
 import { condsText, Gestures, States } from "./Logic";
 import { autoLine } from "./machines";
 import {
 	addPage,
 	addToStack,
 	aimTile,
+	arrangePage,
+	canvas,
+	canvasNav,
+	canvasIsPhone,
 	carried,
 	copied,
 	copyWidget,
@@ -70,9 +78,11 @@ import {
 	moveWidget,
 	mutate,
 	onSurface,
+	pageOn,
 	panels,
 	pasteWidget,
 	patchWidget,
+	placeWidget,
 	redo,
 	relayedMachines,
 	relayedOf,
@@ -88,14 +98,16 @@ import {
 	stepOf,
 	steps,
 	storeSlug,
+	swapWidgets,
 	surface,
 	tilesOf,
 	undo,
 } from "./model";
 import { Profiles } from "./Profiles";
-import { reopen as openDialog, Settings } from "./Settings";
+import { reopen as openDialog, Settings, settingsJump } from "./Settings";
 import { DeckLink, DeckPanel, DeckSetup, DeckStatus, firstPage, KeyShots, levelOf, marks, marksOf, noteOf, openScreens, openStreamDeck, presets } from "./StreamDeck";
-import { Menu, Select, Toast, type MenuItem, type Option } from "./ui";
+import { viewOf } from "../deck/layout";
+import { Menu, Select, Switch, Toast, type MenuItem, type Option } from "./ui";
 import { WhatsNew } from "./WhatsNew";
 import { ThemeButton, ThemeEditor } from "./Themes";
 import { missingFields, WidgetSetup } from "./WidgetSetup";
@@ -196,7 +208,7 @@ const EDGES: Record<string, [number, number, number, number]> = {
 	se: [0, 0, 1, 1],
 };
 
-type Ghost = { id: string; x: number; y: number; w: number; h: number; ok: boolean };
+type Ghost = { id: string; x: number; y: number; w: number; h: number; ok: boolean; swap?: Widget };
 
 const nameOf = (w: Widget) =>
 	w.label ||
@@ -204,9 +216,121 @@ const nameOf = (w: Widget) =>
 	allWidgets().find((m) => m.type === w.type)?.label ||
 	t("editor.extension_turned_off");
 
-function Stage({ page }: { page: Page }) {
+/** Drags a page along the row or the column that lists them. `order` holds the place of each one in the deck, `scale` how much the preview is shrunk. */
+function sortPages(e: PointerEvent, el: HTMLElement, selector: string, from: number, order: number[], scale = 1) {
+	if (e.button) return;
+	const row = getComputedStyle(el).flexDirection === "row";
+	const at = (ev: PointerEvent) => (row ? ev.clientX : ev.clientY);
+	const span = (x: HTMLElement) => {
+		const r = x.getBoundingClientRect();
+		return row ? { from: r.left, to: r.right } : { from: r.top, to: r.bottom };
+	};
+	const scrolled = () => (row ? el.scrollLeft : el.scrollTop) * scale;
+	const all = Array.from(el.querySelectorAll<HTMLElement>(selector));
+	const boxes = all.map(span);
+	const start = at(e);
+	const scroll0 = scrolled();
+	const step = boxes[from].to - boxes[from].from + (parseFloat(getComputedStyle(el).columnGap) || 0) * scale;
+	let to = -1;
+	let last = start;
+	let frame = 0;
+	const draw = () => {
+		const edge = span(el);
+		const by = last < edge.from + 28 ? -8 : last > edge.to - 28 ? 8 : 0;
+		if (by) el.scrollBy(row ? { left: by } : { top: by });
+		const d = last - start + scrolled() - scroll0;
+		to = from;
+		all.forEach((tab, i) => {
+			const middle = (boxes[i].from + boxes[i].to) / 2;
+			const shift = i === from ? d : i > from && boxes[from].to + d > middle ? -step : i < from && boxes[from].from + d < middle ? step : 0;
+			if (i !== from && shift) to += shift < 0 ? 1 : -1;
+			tab.style.transform = shift ? `translate${row ? "X" : "Y"}(${shift / scale}px)` : "";
+		});
+		frame = requestAnimationFrame(draw);
+	};
+	const onMove = (ev: PointerEvent) => {
+		last = at(ev);
+		if (frame || Math.abs(last - start) < 6) return;
+		el.classList.add("sorting");
+		all[from].classList.add("dragging");
+		draw();
+	};
+	const onUp = (ev: Event) => {
+		window.removeEventListener("pointermove", onMove);
+		window.removeEventListener("pointerup", onUp);
+		window.removeEventListener("pointercancel", onUp);
+		window.removeEventListener("keydown", onKey, true);
+		cancelAnimationFrame(frame);
+		el.classList.remove("sorting");
+		all[from].classList.remove("dragging");
+		for (const tab of all) tab.style.transform = "";
+		if (to < 0) return;
+		// The click that ends a drag must not also select the tab under the pointer.
+		const swallow = (c: Event) => c.stopPropagation();
+		window.addEventListener("click", swallow, { capture: true, once: true });
+		setTimeout(() => window.removeEventListener("click", swallow, true));
+		if (ev.type === "pointerup") movePage(order[from], order[to] - order[from]);
+	};
+	const onKey = (ev: KeyboardEvent) => {
+		if (ev.key === "Escape") onUp(ev);
+	};
+	window.addEventListener("pointermove", onMove);
+	window.addEventListener("pointerup", onUp);
+	window.addEventListener("pointercancel", onUp);
+	window.addEventListener("keydown", onKey, true);
+}
+
+function StageRail({ scale }: { scale: number }) {
+	const rail = useRef<HTMLElement>(null);
+	const pages = deck.value!.pages.map((p, i) => ({ p, i })).filter(({ p }) => !p.target);
+	const here = deck.value!.pages[pageIndex.value]?.id;
+	useEffect(() => {
+		const bar = rail.current;
+		const on = bar?.querySelector(".rail-btn.on")?.getBoundingClientRect();
+		if (!bar || !on) return;
+		// Not scrollIntoView: it would scroll the editor too.
+		const box = bar.getBoundingClientRect();
+		const by = (start: number, stop: number, from: number, to: number) => (stop > to - 12 ? stop - to + 12 : Math.min(0, start - from - 12)) / scale;
+		bar.scrollBy({ left: by(on.left, on.right, box.left, box.right), top: by(on.top, on.bottom, box.top, box.bottom) });
+	}, [here, scale]);
+	return (
+		<nav
+			class="rail"
+			ref={rail}
+			aria-label={t("editor.pages")}
+			onWheel={(e) => {
+				const bar = e.currentTarget;
+				if (e.deltaX || bar.scrollWidth <= bar.clientWidth) return;
+				e.preventDefault();
+				bar.scrollLeft += e.deltaY;
+			}}>
+			{pages.map(({ p, i }, n) => (
+				<button
+					type="button"
+					key={p.id}
+					class={`rail-btn${i === pageIndex.value ? " on" : ""}`}
+					aria-label={p.name}
+					title={p.name}
+					aria-current={i === pageIndex.value ? "page" : undefined}
+					onPointerDown={(e) => sortPages(e, rail.current!, ".rail-btn", n, pages.map((x) => x.i), scale)}
+					onClick={() => {
+						pageIndex.value = i;
+						selected.value = null;
+					}}>
+					<Icon name={p.icon} size={24} />
+				</button>
+			))}
+		</nav>
+	);
+}
+
+function Stage({ page }: { page: Page & { left?: Widget[] } }) {
 	const keys = page.target === "streamdeck";
-	const frame = keys ? { w: page.cols * KEY + CASE * 2, h: page.rows * KEY + CASE * 2 } : HUB;
+	const frame = keys ? { w: page.cols * KEY + CASE * 2, h: page.rows * KEY + CASE * 2 } : (canvas.value ?? HUB);
+	const phone = !keys && canvasIsPhone();
+	const view = keys ? undefined : viewOf(page);
+	const nav = canvasNav();
+	const bare = !keys && nav.bar !== "show";
 	const gap = keys ? 0 : 8,
 		step = stepOf(page);
 	const snap = (n: number) => Math.round(n / step) * step;
@@ -218,7 +342,7 @@ function Stage({ page }: { page: Page }) {
 
 	useLayoutEffect(() => {
 		const el = wrap.current!;
-		const fit = () => setScale(Math.max(0, Math.min(1.25, (el.clientWidth - 56) / frame.w, (el.clientHeight - (keys ? 250 : 96)) / frame.h)));
+		const fit = () => setScale(Math.max(0, Math.min(1.25, (el.clientWidth - 56) / frame.w, (el.clientHeight - (keys ? 250 : 150)) / frame.h)));
 		fit();
 		const observer = new ResizeObserver(fit);
 		observer.observe(el);
@@ -227,7 +351,9 @@ function Stage({ page }: { page: Page }) {
 
 	const spotAt = (px: number, py: number, wide: number, high: number) => {
 		const r = grid.current?.getBoundingClientRect();
-		if (!r || px < r.left || px > r.right || py < r.top || py > r.bottom) return null;
+		// A page that scrolls is taller than its frame.
+		const seen = grid.current?.parentElement?.getBoundingClientRect();
+		if (!r || !seen || px < r.left || px > r.right || py < Math.max(r.top, seen.top) || py > Math.min(r.bottom, seen.bottom)) return null;
 		const { w, h } = keySized(page, { w: wide, h: high });
 		const stepX = (r.width + gap * scale) / (page.cols * 2),
 			stepY = (r.height + gap * scale) / (page.rows * 2);
@@ -264,6 +390,7 @@ function Stage({ page }: { page: Page }) {
 			const dx = snap((ev.clientX - from.x) / stepX),
 				dy = snap((ev.clientY - from.y) / stepY);
 			let box = { x: w.x + dx, y: w.y + dy, w: w.w, h: w.h };
+			let swap: Widget | undefined;
 			if (edge) {
 				const left = l ? Math.min(dx, w.w - step) : 0,
 					top = u ? Math.min(dy, w.h - step) : 0;
@@ -273,10 +400,13 @@ function Stage({ page }: { page: Page }) {
 				box = seat(page, box);
 				// Let go off the grid and the move is called off, so only aim inside it.
 				const inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
-				const fit = inside && fitAround(page, box, w.id, { x: (ev.clientX - rect.left) / stepX, y: (ev.clientY - rect.top) / stepY });
-				if (fit) box = fit;
+				const mid = { x: (ev.clientX - rect.left) / stepX, y: (ev.clientY - rect.top) / stepY };
+				const strip = dialTop(page);
+				swap = inside && w.y < strip && !fits(page, box, w.id) ? page.widgets.find((o) => o.id !== w.id && o.y < strip && mid.x >= o.x && mid.x < o.x + o.w && mid.y >= o.y && mid.y < o.y + o.h) : undefined;
+				const fit = swap ?? (inside && fitAround(page, box, w.id, mid));
+				if (fit) box = { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
 			}
-			live.current = { id: w.id, ...box, ok: fits(page, box, w.id) };
+			live.current = { id: w.id, ...box, ok: !!swap || fits(page, box, w.id), swap };
 			setGhost(live.current);
 		};
 		const onUp = () => {
@@ -285,7 +415,8 @@ function Stage({ page }: { page: Page }) {
 			const g = live.current;
 			live.current = null;
 			setGhost(null);
-			if (g?.ok && (g.x !== w.x || g.y !== w.y || g.w !== w.w || g.h !== w.h)) patchWidget(w.id, { x: g.x, y: g.y, w: g.w, h: g.h });
+			if (g?.swap) swapWidgets(w.id, g.swap.id);
+			else if (g?.ok && (g.x !== w.x || g.y !== w.y || g.w !== w.w || g.h !== w.h)) placeWidget(w.id, { x: g.x, y: g.y, w: g.w, h: g.h });
 			else if (g && !g.ok) say(t("editor.that_spot_is_taken_or_goes"));
 		};
 		window.addEventListener("pointermove", onMove);
@@ -294,9 +425,9 @@ function Stage({ page }: { page: Page }) {
 
 	const tiles = (
 		<div
-			class={`grid ed-grid${keys ? " sd-grid" : ""}`}
+			class={`grid ed-grid${keys ? " sd-grid" : ""}${view ? " scrolls" : ""}`}
 			ref={grid}
-			style={{ "--cols": page.cols * 2, "--rows": page.rows * 2 }}
+			style={{ "--cols": page.cols * 2, "--rows": page.rows * 2, ...(view && { "--view": view * 2 }) }}
 			onContextMenu={(e) => {
 				e.preventDefault();
 				selected.value = null;
@@ -304,16 +435,19 @@ function Stage({ page }: { page: Page }) {
 			}}>
 			{page.widgets.map((w) => {
 				const g = ghost?.id === w.id ? ghost : null;
+				const away = ghost?.swap?.id === w.id && page.widgets.find((o) => o.id === ghost.id);
+				const at = { ...w, ...(g ?? (away && { x: away.x, y: away.y, w: away.w, h: away.h })) };
 				const Component = widgetFor(w.type);
 				const dial = isDial(w);
 				return (
 					<div
 						key={w.id}
+						data-widget={w.id}
 						role="button"
 						tabIndex={0}
 						aria-label={dial ? t("streamdeck.dial_n", { n: w.x / 2 + 1 }) : t("editor.name_w_by_h", { name: nameOf(w), w: units(w.w), h: units(w.h) })}
 						class={`tile ed-tile${keys ? " sd-tile" : ""}${dial ? " sd-dial" : w.y >= dialTop(page) ? " sd-strip" : ""}${selected.value === w.id ? " sel" : ""}${g && !g.ok ? " bad" : ""}${g ? " moving" : ""}${isShown(w) ? "" : " cond-off"}`}
-						style={{ ...place({ ...w, ...(g ?? {}) }), ...(keys ? {} : tileStyle(w)) }}
+						style={{ ...place(at), ...(keys ? {} : tileStyle(w)) }}
 						onPointerDown={(e) => begin(e, w)}
 						onContextMenu={(e) => {
 							e.preventDefault();
@@ -326,7 +460,7 @@ function Stage({ page }: { page: Page }) {
 							selected.value = w.id;
 							showPanel("right", true);
 						}}>
-						<div class="ed-inner">{keys ? <KeyShots page={page} w={{ ...w, ...(g ?? {}) }} /> : Component ? <Component w={w} /> : <Missing type={w.type} />}</div>
+						<div class="ed-inner">{keys ? <KeyShots page={page} w={at} /> : Component ? <Component w={w} /> : <Missing type={w.type} />}</div>
 						{!dial && Object.keys(EDGES).map((edge) => <span key={edge} class={`ed-edge ed-${edge}`} onPointerDown={(e) => begin(e, w, edge)} />)}
 						{g && (
 							<span class="ed-size">
@@ -368,12 +502,19 @@ function Stage({ page }: { page: Page }) {
 					</button>
 				</p>
 			)}
+			{!keys && !!page.left?.length && (
+				<p class="stage-mirror" role="status">
+					<Icon name="alert" size={16} />
+					{t("editor.layout_no_room", { names: page.left.map(nameOf).join(", ") })}
+				</p>
+			)}
 			{!keys && linkInfo.value?.shown && (
 				<p class={`stage-mirror${editingServer ? " server" : ""}`} role="status">
 					<Icon name={editingServer ? "cloud" : "computer"} size={16} />
 					{mirrorNote(linkInfo.value)}
 				</p>
 			)}
+			{!keys && <ScreenPick page={deck.value!.pages.find((p) => p.id === page.id) ?? page} />}
 			<div
 				class={`hub-frame deck-tint${keys ? " sd-frame" : ""}`}
 				data-light={light.value ? "" : undefined}
@@ -390,28 +531,10 @@ function Stage({ page }: { page: Page }) {
 					</div>
 				) : (
 					<div
-						class={`hub${backdrop(deck.value!.theme) ? " photo" : ""}`}
-						style={{ width: `${HUB.w}px`, height: `${HUB.h}px`, transform: `scale(${scale})`, "--k": scale, ...backdrop(deck.value!.theme) }}>
-						<nav class="rail" aria-label={t("editor.pages")}>
-							{deck.value!.pages.map(
-								(p, i) =>
-									!p.target && (
-										<button
-											type="button"
-											key={p.id}
-											class={`rail-btn${i === pageIndex.value ? " on" : ""}`}
-											aria-label={p.name}
-											title={p.name}
-											aria-current={i === pageIndex.value ? "page" : undefined}
-											onClick={() => {
-												pageIndex.value = i;
-												selected.value = null;
-											}}>
-											<Icon name={p.icon} size={24} />
-										</button>
-									)
-							)}
-						</nav>
+						class={`hub${backdrop(deck.value!.theme) ? " photo" : ""}${phone ? " phone" : ""}${view ? " page-scrolls" : ""}${bare ? " bare" : ""}${nav.slim ? " slim-nav" : ""}${nav.dots ? " dot-nav" : ""}`}
+						data-side={bare ? "bottom" : (nav.side ?? (phone ? "bottom" : "left"))}
+						style={{ width: `${frame.w}px`, height: `${frame.h}px`, "--page-w": `${frame.w}px`, "--rail": `${canvas.value?.rail?.size ?? nav.size}px`, transform: `scale(${scale})`, "--k": scale, ...backdrop(deck.value!.theme) }}>
+						<StageRail scale={scale} />
 						<div class="page">{tiles}</div>
 					</div>
 				)}
@@ -672,12 +795,19 @@ function WidgetPanel({ page, w }: { page: Page; w: Widget }) {
 	const extSection = own && extKeys.length > 0 && (
 		<Section title={t("editor.name_settings", { name: own.name })} closed={!urgent.current && !own.settings!.some((f) => f.quick)}>
 			{gaps.length > 0 && (
-				<p class="hint warn" role="status">
+				<p class={own.setup_help ? "hint" : "hint warn"} role="status">
 					{own.setup_help || t("editor.ext_settings_needed")}
 				</p>
 			)}
 			<QuickSettings p={own} only={extKeys} />
 			<span class="hint">{t("editor.these_settings_apply_to_the_whole")}</span>
+		</Section>
+	);
+	const media = meta?.lyrics && !editingServer ? plugins.value.find((p) => p.id === "media" && p.enabled) : undefined;
+	const timing = media && (
+		<Section title={t("editor.lyrics_timing")}>
+			<QuickSettings p={media} only={["lead"]} />
+			<span class="hint">{t("editor.lyrics_timing_shared")}</span>
 		</Section>
 	);
 	const needsSetup = owner && (!owner.enabled || (!extKeys.length && missingFields(owner, w.type).length > 0));
@@ -693,7 +823,7 @@ function WidgetPanel({ page, w }: { page: Page; w: Widget }) {
 		w.type === "button" ? (actionLabels.value.get(actionId) ?? actionMeta.value.get(actionId)?.label ?? t("editor.button")) : (meta?.label ?? t("editor.extension_turned_off"));
 	const tryBox = (patch: Partial<Widget>) => {
 		const box = { x: w.x, y: w.y, w: w.w, h: w.h, ...patch };
-		if (fits(page, box, w.id)) patchWidget(w.id, patch);
+		if (fits(page, box, w.id)) placeWidget(w.id, patch);
 		else say(t("editor.not_enough_room_there"));
 	};
 	return (
@@ -709,7 +839,7 @@ function WidgetPanel({ page, w }: { page: Page; w: Widget }) {
 				</span>
 				<span class="lib-text">
 					<span>{nameOf(w)}</span>
-					<span class="lib-hint">{what}</span>
+					{what !== nameOf(w) && <span class="lib-hint">{what}</span>}
 				</span>
 				{!stack && !page.target && !isStack && !isDial(w) && (
 					<button type="button" class="mini" title={t("editor.stack_make_hint")} aria-label={t("editor.stack_make")} onClick={() => makeStack(w.id)}>
@@ -787,17 +917,20 @@ function WidgetPanel({ page, w }: { page: Page; w: Widget }) {
 						</Section>
 					</>
 				) : (
-					list.length > 0 && (
-						<Section key={title} title={title}>
-							<Fields fields={list} values={w} onChange={(patch) => patchWidget(w.id, patch)} />
-							{i === 2 && OWN_STYLE.some((k) => w[k] !== undefined && w[k] !== "") && (
-								<button type="button" class="btn small tile-style-reset" onClick={() => patchWidget(w.id, Object.fromEntries(OWN_STYLE.map((k) => [k, undefined])))}>
-									<Icon name="palette" size={14} />
-									{t("editor.style_reset")}
-								</button>
-							)}
-						</Section>
-					)
+					<Fragment key={title}>
+						{i === 1 && timing}
+						{visibleFields(list, w).length > 0 && (
+							<Section title={title}>
+								<Fields fields={list} values={w} onChange={(patch) => patchWidget(w.id, patch)} />
+								{i === 2 && OWN_STYLE.some((k) => w[k] !== undefined && w[k] !== "") && (
+									<button type="button" class="btn small tile-style-reset" onClick={() => patchWidget(w.id, Object.fromEntries(OWN_STYLE.map((k) => [k, undefined])))}>
+										<Icon name="palette" size={14} />
+										{t("editor.style_reset")}
+									</button>
+								)}
+							</Section>
+						)}
+					</Fragment>
 				)
 			)}
 			{!urgent.current && extSection}
@@ -959,7 +1092,13 @@ function PagePanel({ page }: { page: Page }) {
 	const resize = (patch: { cols?: number; rows?: number }) => {
 		const next = { cols: page.cols, rows: page.rows, ...patch };
 		if (page.widgets.some((w) => w.x + w.w > next.cols * 2 || w.y + w.h > next.rows * 2)) return say(t("editor.some_items_wouldnt_fit_move_them"));
-		set(next);
+		arrangePage((p) => Object.assign(p, next));
+	};
+	const scrolls = !!page.view;
+	// Turned on, the page shows as it was, with room to add under it. Turned off, the empty rows under the last item go.
+	const letScroll = (on: boolean) => {
+		const used = Math.max(2, page.view ?? 0, ...page.widgets.map((w) => Math.ceil((w.y + w.h) / 2)));
+		arrangePage((p) => Object.assign(p, on ? { view: page.rows, rows: page.rows + Math.ceil(page.rows / 2) } : { view: undefined, rows: Math.min(used, page.rows) }));
 	};
 	return (
 		<>
@@ -996,9 +1135,17 @@ function PagePanel({ page }: { page: Page }) {
 				<Section title={t("editor.grid")}>
 					<div class="steppers">
 						<Stepper label={t("editor.columns")} value={page.cols} min={2} max={12} text={String(page.cols)} onChange={(v) => resize({ cols: v })} />
-						<Stepper label={t("editor.rows")} value={page.rows} min={2} max={8} text={String(page.rows)} onChange={(v) => resize({ rows: v })} />
+						<Stepper label={t("editor.rows")} value={page.rows} min={2} max={scrolls ? 40 : 12} text={String(page.rows)} onChange={(v) => resize({ rows: v })} />
+						{scrolls && (
+							<Stepper label={t("editor.rows_at_once")} value={page.view!} min={2} max={12} text={String(page.view)} onChange={(v) => arrangePage((p) => void (p.view = v))} />
+						)}
 					</div>
 					<span class="hint">{t("editor.how_many_buttons_fit_across_and")}</span>
+					<label class="row">
+						<Switch label={t("editor.page_scrolls")} checked={scrolls} onChange={letScroll} />
+						<span>{t("editor.page_scrolls")}</span>
+					</label>
+					<span class="hint">{t(scrolls ? "editor.page_scrolls_on" : "editor.page_scrolls_off")}</span>
 				</Section>
 			)}
 			{machines.length > 0 && (
@@ -1098,52 +1245,7 @@ function PageRow({ onCatalogue }: { onCatalogue: () => void }) {
 	}, [here?.id, tabs.length, panels.value, surface.value]);
 
 	const grab = (e: PointerEvent, from: number) => {
-		const el = strip.current;
-		if (e.button || !el) return;
-		const all = Array.from(el.querySelectorAll<HTMLElement>(".pagetab"));
-		const boxes = all.map((x) => x.getBoundingClientRect());
-		const x0 = e.clientX;
-		const scroll0 = el.scrollLeft;
-		const step = boxes[from].width + (parseFloat(getComputedStyle(el).columnGap) || 0);
-		let to = -1;
-		const onMove = (ev: PointerEvent) => {
-			if (to < 0 && Math.abs(ev.clientX - x0) < 6) return;
-			const edge = el.getBoundingClientRect();
-			if (ev.clientX < edge.left + 28) el.scrollLeft -= 14;
-			else if (ev.clientX > edge.right - 28) el.scrollLeft += 14;
-			const dx = ev.clientX - x0 + el.scrollLeft - scroll0;
-			el.classList.add("sorting");
-			all[from].classList.add("dragging");
-			to = from;
-			all.forEach((tab, i) => {
-				const middle = boxes[i].left + boxes[i].width / 2;
-				const shift = i === from ? dx : i > from && boxes[from].right + dx > middle ? -step : i < from && boxes[from].left + dx < middle ? step : 0;
-				if (i !== from && shift) to += shift < 0 ? 1 : -1;
-				tab.style.transform = shift ? `translateX(${shift}px)` : "";
-			});
-		};
-		const onUp = (ev: Event) => {
-			window.removeEventListener("pointermove", onMove);
-			window.removeEventListener("pointerup", onUp);
-			window.removeEventListener("pointercancel", onUp);
-			window.removeEventListener("keydown", onKey, true);
-			el.classList.remove("sorting");
-			all[from].classList.remove("dragging");
-			for (const tab of all) tab.style.transform = "";
-			if (to < 0) return;
-			// The click that ends a drag must not also select the tab under the pointer.
-			const swallow = (c: Event) => c.stopPropagation();
-			window.addEventListener("click", swallow, { capture: true, once: true });
-			setTimeout(() => window.removeEventListener("click", swallow, true));
-			if (ev.type === "pointerup") movePage(tabs[from].i, tabs[to].i - tabs[from].i);
-		};
-		const onKey = (ev: KeyboardEvent) => {
-			if (ev.key === "Escape") onUp(ev);
-		};
-		window.addEventListener("pointermove", onMove);
-		window.addEventListener("pointerup", onUp);
-		window.addEventListener("pointercancel", onUp);
-		window.addEventListener("keydown", onKey, true);
+		if (strip.current) sortPages(e, strip.current, ".pagetab", from, tabs.map((x) => x.i));
 	};
 
 	const blank: MenuItem = { icon: "plus", label: t("streamdeck.blank_page"), run: () => addPage(undefined, profile?.id) };
@@ -1285,6 +1387,18 @@ export function Editor() {
 		openDialog("plugins");
 	}, []);
 	useEffect(() => {
+		const onHash = () => {
+			if (location.hash !== "#feedback") return;
+			history.replaceState(null, "", location.pathname + location.search);
+			settingsJump.value = { tab: "suggest", id: "" };
+			inboxAsked.value = true;
+			openDialog("settings");
+		};
+		onHash();
+		addEventListener("hashchange", onHash);
+		return () => removeEventListener("hashchange", onHash);
+	}, []);
+	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			const el = e.target as HTMLElement;
 			const key = e.key.toLowerCase();
@@ -1303,14 +1417,15 @@ export function Editor() {
 				return;
 			}
 			if (!selected.value) return;
-			const page = currentPage();
-			const w = page && findWidget(deck.value!, selected.value);
+			const base = currentPage();
+			const page = base && pageOn(base);
+			const w = page?.widgets.find((x) => x.id === selected.value) ?? findWidget(deck.value!, selected.value);
 			if (!page || !w) return;
 			const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
 			if (step && page.widgets.includes(w)) {
 				e.preventDefault();
 				const box = { x: w.x + step[0] * stepOf(page), y: w.y + step[1] * stepOf(page), w: w.w, h: w.h };
-				if (!isDial(w) && fits(page, box, w.id)) patchWidget(w.id, { x: box.x, y: box.y });
+				if (!isDial(w) && fits(page, box, w.id)) placeWidget(w.id, { x: box.x, y: box.y });
 			} else if (e.key === "Delete") removeWidget(w.id);
 			else if (e.key === "Escape") selected.value = null;
 			else if (combo && key === "d") {
@@ -1353,13 +1468,18 @@ export function Editor() {
 	}, [here?.id, surface.value, tabsOf.length, keysOn]);
 
 	const top = useRef<HTMLElement>(null);
+	const [narrow, setNarrow] = useState(false);
 	const fit = () => {
 		const el = top.current;
 		if (!el) return;
+		el.removeAttribute("data-narrow");
 		for (const level of ["wide", "menu", "tight"]) {
 			el.dataset.fit = level;
 			if (el.scrollWidth <= el.clientWidth) break;
 		}
+		const over = el.scrollWidth > el.clientWidth;
+		el.toggleAttribute("data-narrow", over);
+		setNarrow(over);
 	};
 	useEffect(() => {
 		const el = top.current;
@@ -1387,9 +1507,9 @@ export function Editor() {
 	}
 	if (!d) return <Boot text={t("editor.loading_your_setup")} />;
 	if (dialog.value === "automations") return <AutomationStudio onClose={() => (dialog.value = null)} />;
-	const page = currentPage()!;
+	const page = pageOn(currentPage()!);
 	const setup = surface.value === "streamdeck" && !page.target;
-	const widget = setup ? undefined : findWidget(d, selected.value);
+	const widget = setup ? undefined : (page.widgets.find((w) => w.id === selected.value) ?? findWidget(d, selected.value));
 	const status = { saved: t("editor.saved"), saving: t("editor.saving"), error: t("editor.not_saved") }[saving.value];
 	const { left, right } = panels.value;
 	const tools: MenuItem[] = [
@@ -1403,6 +1523,11 @@ export function Editor() {
 		},
 		{ icon: "bolt", label: t("automate.studio_title"), run: () => openDialog("automations") },
 		{ icon: "puzzle", label: t("editor.extensions"), run: () => openDialog("plugins") },
+	];
+	// The buttons a narrow bar hides.
+	const hidden: MenuItem[] = [
+		{ icon: "search", label: t("editor.cmdk_open"), run: openPalette },
+		{ icon: "external", label: t("setup.open_dashboard"), run: () => window.open("/", "_blank", "noopener") },
 	];
 	const leftLabel = t(left ? "editor.hide_the_library" : "editor.show_the_library");
 	const rightLabel = t(right ? "editor.hide_the_settings_panel" : "editor.show_the_settings_panel");
@@ -1492,19 +1617,16 @@ export function Editor() {
 						</button>
 					))}
 				</span>
-				<Menu class="ed-more" label={t("editor.more_tools")} icon="menu" items={tools} />
+				<Menu class="ed-more" label={t("editor.more_tools")} icon="menu" items={narrow ? [...tools, ...hidden] : tools} />
 				<ThemeButton />
-				<button type="button" class="btn ed-icon" aria-label={t("editor.settings")} title={t("editor.settings")} onClick={() => openDialog("settings")}>
+				<button type="button" class="btn ed-icon ed-settings" aria-label={t("editor.settings")} title={t("editor.settings")} onClick={() => openDialog("settings")}>
 					<Icon name="settings" size={18} />
 					<FeedbackBadge />
 				</button>
 				<button
 					type="button"
 					class="btn ed-open"
-					disabled={saving.value === "saving"}
-					onClick={() => {
-						location.href = "/";
-					}}
+					onClick={() => window.open("/", "_blank", "noopener")}
 					title={t("setup.open_dashboard")}>
 					<Icon name="external" size={16} />
 					<span>{t("editor.open_hub")}</span>
@@ -1545,9 +1667,10 @@ export function Editor() {
 			{dialog.value === "profiles" && <Profiles onClose={() => (dialog.value = null)} />}
 			{dialog.value === "settings" && <Settings onClose={() => (dialog.value = null)} />}
 			<ThemeEditor />
-			{!dialog.value && !install && <ExtensionUpdates />}
-			{!dialog.value && !install && <WhatsNew />}
-			{!dialog.value && <AccessAsks />}
+			{!practicing && !editingServer && !install && <Assistant />}
+			{!practicing && !dialog.value && !install && <ExtensionUpdates />}
+			{!practicing && !dialog.value && !install && <WhatsNew />}
+			{!practicing && !dialog.value && <AccessAsks />}
 			{menu.value && <TileMenu at={menu.value} />}
 			{pasteCode.value && <PasteCode />}
 			<Toast />

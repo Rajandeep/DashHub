@@ -62,13 +62,13 @@ APPX = '''<?xml version="1.0" encoding="utf-8"?>
 GAME_CONFIG = '''<?xml version="1.0"?><Game configVersion="1"><ShellVisuals DefaultDisplayName="Forza Horizon 5" /></Game>'''
 
 
-def lutris_db(folder):
+def lutris_db(folder, game="/games/supertux"):
     import sqlite3
 
     folder.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(folder / "pga.db")
     con.execute("CREATE TABLE games (id INTEGER, name TEXT, slug TEXT, runner TEXT, installed INTEGER, lastplayed INTEGER, playtime REAL, directory TEXT)")
-    con.executemany("INSERT INTO games VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [(3, "SuperTux", "supertux", "linux", 1, 1700000400, 2.5, "/games/supertux"),
+    con.executemany("INSERT INTO games VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [(3, "SuperTux", "supertux", "linux", 1, 1700000400, 2.5, game),
                                                                         (4, "Removed", "removed", "wine", 0, 0, 0, "")])
     con.commit()
     con.close()
@@ -216,7 +216,7 @@ def parser_tests(home):
     import psutil
     me = Path(psutil.Process().exe())
     running = launchers.find_running({"me": (me, True), "drive": (Path(me.anchor), False), "other": (home / "nothing.exe", True)})
-    assert set(running) == {"me"} and running["me"] <= time.time(), running
+    assert set(running) == {"me"} and running["me"] <= psutil.Process().create_time() + 0.1, running
     placed = launchers.drives([(big, 1.5), (big / "a", 2.0)])
     assert len(placed) == 1 and placed[0]["games"] == 2 and placed[0]["games_gb"] == 3.5 and placed[0]["total_gb"] > 0, placed
     lib = home / "limits"
@@ -322,7 +322,7 @@ def make_pc(home):
     os.symlink(home / "secret.png", config / "grid" / "301p.png")
 
     epic = home / "Epic" / "Manifests"
-    write(epic / "A.item", epic_item("Fortnite", "Fortnite"))
+    write(epic / "A.item", epic_item("Fortnite", "Fortnite", InstallLocation=str(home / "Fortnite")))
     write(epic / "B.item", epic_item("Sugar", "Hades II", InstallLocation=str(home / "Hades II")))
     write(epic / "C.item", epic_item("Dlc", "Hades II Pack", MainGameAppName="Sugar"))
 
@@ -356,6 +356,8 @@ async def main():
     launchers.eglv2_roots = lambda: []
     launchers.gog_registry = lambda: gog
     launchers.xbox_folders = lambda: [xbox]
+    launchers.uninstall_entries, launchers.registry_tree = dict, lambda *a: {}
+    launchers.riot_folders = launchers.amazon_folders = launchers.itch_folders = list
     opened, programs, appx = [], [], []
     steam.open_url = opened.append
     steam.start_appx = appx.append
@@ -365,7 +367,9 @@ async def main():
     heroic = home / "heroic"
     write(heroic / "legendaryConfig" / "legendary" / "installed.json", json.dumps({"Quail": {"title": "Rocket League", "install_path": str(home / "rl")}}))
     lutris = home / "lutris"
-    lutris_db(lutris)
+    lutris_db(lutris, str(home / "supertux"))
+    for folder in ("rl", "supertux", "Hades II", "Fortnite"):
+        (home / folder).mkdir()
     write(lutris / "coverart" / "supertux.jpg", b"tux")
     write(heroic / "store" / "timestamp.json", json.dumps({"Quail": {"lastPlayed": "2023-11-14T22:14:20.000Z", "totalPlayed": 42}}))
     galaxy = home / "galaxy-2.0.db"
@@ -415,6 +419,12 @@ async def main():
     assert (plugin._covers / photo).read_bytes() == PNG + b"own"
     photos.find(photo).unlink()
     assert json.loads((await plugin._libraries_route(Req(role="admin"))).body)["libraries"] == sent
+    docked = [{"id": "app:0", "name": "Zed", "path": "C:\\Zed.lnk", "process": "Zed.exe"}, {"id": "app:1", "name": "Portal 2", "path": "C:\\Portal2.exe", "process": ""}]
+    mine = await plugin.library_for("My apps", docked)
+    assert mine and mine == await plugin.library_for("My apps", docked) and len(plugin.libraries) == 3, "the same apps share one library"
+    assert [g["name"] for g in plugin.games_of({"type": "games.programs", "libraries": [mine]})] == ["Zed", "Portal 2"], "in the order they were picked"
+    assert (await plugin._cover(Req(id=f"custom:{plugin.libraries[-1]['programs'][1]['id']}", icon="1"))).body == b"\x89PNGicon"
+    await plugin._save_libraries(Req(role="admin", body={"libraries": sent}))
     assert host.state["games_libraries"] == [
         {"id": "0123abcd", "name": "Mix", "sources": ["steam", "epic", "heroic"], "hidden": ["epic:Sugar"], "programs": ["custom:aaaaaaaaaaaa", "custom:bbbbbbbbbbbb"]},
         {"id": "4567cdef", "name": "Programs", "sources": [], "hidden": [], "programs": ["custom:cccccccccccc"]}]
@@ -466,19 +476,19 @@ async def main():
     async def slow_poll():
         await asyncio.sleep(0)
         plugin.games = found
-    plugin.games, plugin.poll, plugin.random_at = [], slow_poll, 0.0
+    plugin.games, plugin.poll, plugin.random_at = [], slow_poll, float("-inf")
     await asyncio.gather(plugin.random_game(), plugin.random_game())
     plugin.poll = real_poll
     assert len(picked) == 2, "two presses while the library loads must start one game"
     for _ in range(20):
-        plugin.random_at = 0.0
+        plugin.random_at = float("-inf")
         await plugin.random_game()
     assert not any(g.startswith("custom:") for g in picked) and len(set(picked)) > 1, picked
     picked.clear()
-    plugin.random_at = 0.0
+    plugin.random_at = float("-inf")
     await plugin.random_game(show="coop")
     assert picked == ["gog:1207658924"]
-    plugin.random_at = 0.0
+    plugin.random_at = float("-inf")
     await refused(plugin.random_game(show="coop", launcher="epic"), "")
     plugin.launch = real_launch
     opened.clear()
@@ -492,7 +502,7 @@ async def main():
     assert ids({"type": "games.library", "launcher": "epic", "mine": True}) == ids({"type": "games.library", "mine": True}), "my libraries win"
     assert ids({"type": "games.library", "mine": True, "libraries": ["0123abcd"]}) == ["620", "heroic:legendary.Quail", minecraft, solitaire]
     assert ids({"type": "games.library", "mine": True}) == ["620", "heroic:legendary.Quail", minecraft, portal, solitaire]
-    assert ids({"type": "games.programs"}) == [minecraft, portal, solitaire]
+    assert ids({"type": "games.programs"}) == [solitaire, minecraft, portal]
     assert ids({"type": "games.programs", "libraries": ["4567cdef"]}) == [portal]
     faces = plugin.stream_deck({"type": "games.programs", "libraries": ["4567cdef"]}, 2, 1)["faces"]
     assert len(faces) == 1 and faces[0]["do"] == [{"do": "games.launch", "game": portal}]

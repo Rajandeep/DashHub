@@ -49,5 +49,16 @@
   "updates.feedback_waiting": "In attesa di una risposta",
   "updates.feedback_available": "Già disponibile",
   "updates.feedback_image": "Immagine del team di DashHub",
-  "updates.feedback_privacy": "Puoi leggere le risposte in I miei feedback su questa installazione, senza un account. Il ticket scade dopo 90 giorni."
+  "updates.feedback_talk": "Preferisci parlarne in chat? Passa a trovarci su Discord o Reddit.",
+  "updates.feedback_reply_label": "La tua risposta",
+  "updates.feedback_closed": "Chiuso",
+  "updates.feedback_closed_hint": "Questa conversazione è chiusa. Se hai altro da dire, invia un nuovo feedback.",
+  "updates.feedback_closes": "Questa conversazione si chiude il {date} se non rispondi.",
+  "updates.feedback_number": "Feedback {number}",
+  "updates.feedback_yours": "Il tuo messaggio",
+  "updates.feedback_privacy": "Puoi leggere le risposte in I miei feedback su questa installazione, senza un account. Il ticket scade dopo 90 giorni.",
+  "updates.star_title": "Ti piace DashHub?",
+  "updates.report_send": "Invia allo sviluppatore",
+  "updates.report_text": "Cosa viene inviato",
+  "updates.report_hint": "Invia il testo qui sopra con la tua versione di DashHub, il tuo sistema e la tua lingua."
 }

@@ -24,11 +24,12 @@ import {
 	playSound,
 	say,
 	send,
-	state,
+	live as state,
 	textInk,
 	type Rule,
 } from "../core/store";
 import { plainColor } from "../core/theme";
+import { swipeFrom } from "../deck/Deck";
 import { inWords, wallTime, zoneOk, ZONES } from "./clocks";
 import { cpuTemperatureSetup } from "./cpuTemperature";
 import { readManifest, settingValues, sharedPaths } from "./htmlManifest";
@@ -227,14 +228,16 @@ function Button({ w, data }: WidgetProps) {
 			: undefined;
 	const button = (
 		<Key
+			class="tile-key"
 			active={active}
 			background={background}
 			style={tint}
 			label={what}
 			holdMs={(Number(w.holdTime) || HOLD_MS / 1000) * 1000}
 			onPress={() => {
-				const done = run("tap", w.confirm);
-				if (meta?.active && !w.cycle && (w.confirm ?? "none") === "none") guess(pathOf(meta.active, args), meta.select || !on, done);
+				const confirm = rule?.confirm ?? w.confirm ?? "none";
+				const done = run("tap", confirm);
+				if (meta?.active && meta.guess !== false && !w.cycle && confirm === "none") guess(pathOf(meta.active, args), meta.select || !on, done);
 			}}
 			onHold={onHold}
 			onOpenSlider={slider ? () => setShowSlider(true) : undefined}
@@ -324,6 +327,11 @@ function othersSkip(wid: string): string[] {
 	return [];
 }
 
+// A knob turns with a finger that goes up or down, as in music software: this many pixels take it from one end to the other.
+const KNOB_TRAVEL = 180;
+// Three quarters of a circle of radius 42, open at the bottom.
+const KNOB_ARC = "M-29.7 29.7A42 42 0 1 1 29.7 29.7";
+
 function Slider({ w, data, popup }: WidgetProps & { popup?: boolean }) {
 	const meta = controlMeta.value.get(aimedId(w.control, w)!) ?? controlMeta.value.get(w.control);
 	const s = data ?? state.value;
@@ -361,7 +369,8 @@ function Slider({ w, data, popup }: WidgetProps & { popup?: boolean }) {
 	const drag = useRef<{ from: number; value: number; moved: boolean; x: number; y: number } | null>(null);
 	const flight = useRef<{ busy: boolean; next: number | null }>({ busy: false, next: null });
 	const hold = useRef(0);
-	const vertical = w.direction === "v" || (w.direction !== "h" && w.h >= w.w);
+	const knob = w.design === "knob";
+	const vertical = knob || w.direction === "v" || (w.direction !== "h" && w.h >= w.w);
 	const swipes = vertical && w.swipePages !== false;
 	const value = local ?? remote;
 
@@ -405,6 +414,7 @@ function Slider({ w, data, popup }: WidgetProps & { popup?: boolean }) {
 	const at = (e: PointerEvent) => (vertical ? -e.clientY : e.clientX);
 	const design = w.design || "fill";
 	const length = (el: HTMLElement) => {
+		if (knob) return KNOB_TRAVEL;
 		const rail = el.querySelector<HTMLElement>(".slider-rail");
 		if (rail) return Math.max(40, vertical ? rail.clientHeight : rail.clientWidth);
 		return Math.max(40, (vertical ? el.clientHeight : el.clientWidth) - 24);
@@ -413,7 +423,7 @@ function Slider({ w, data, popup }: WidgetProps & { popup?: boolean }) {
 
 	return (
 		<div
-			class={`slider ${vertical ? "v" : "h"}${design === "fill" ? "" : ` rail d-${design}`}${muted ? " muted" : ""}`}
+			class={`slider ${knob ? "" : vertical ? "v" : "h"}${design === "fill" ? "" : ` rail d-${design}`}${muted ? " muted" : ""}`}
 			style={{ "--v": `${value * 100}%` }}
 			data-noswipe={!swipes || undefined}
 			role="slider"
@@ -465,6 +475,13 @@ function Slider({ w, data, popup }: WidgetProps & { popup?: boolean }) {
 			}}>
 			{design === "fill" ? (
 				<div class="slider-fill" style={vertical ? { height: `${value * 100}%` } : { width: `${value * 100}%` }} />
+			) : knob ? (
+				<svg class="slider-dial" viewBox="-50 -50 100 100" aria-hidden="true">
+					<path class="slider-dial-track" d={KNOB_ARC} />
+					{value > 0 && <path class="slider-dial-fill" d={KNOB_ARC} pathLength={100} stroke-dasharray={`${value * 100} 200`} />}
+					<circle r="31" />
+					<line y1="-28" y2={w.showValue !== false || muted ? -24 : -14} transform={`rotate(${value * 270 - 135})`} />
+				</svg>
 			) : (
 				<div class="slider-rail">
 					<i class="slider-rail-fill" />
@@ -478,7 +495,6 @@ function Slider({ w, data, popup }: WidgetProps & { popup?: boolean }) {
 			)}
 			<button
 				class="slider-tap"
-				data-noswipe
 				aria-label={t(muted ? "hub.unmute_name" : "hub.mute_name", { name: w.label ?? "" })}
 				aria-pressed={muted}
 				disabled={popup || !meta?.tap || many}
@@ -519,8 +535,9 @@ function Clock({ w }: WidgetProps) {
 	const now = useNow(Boolean(w.seconds) && ["digital", "analog", "binary"].includes(design));
 	const zone = zoneOk(w.zone);
 	const wall = wallTime(now, zone);
-	const h12 = w.hours === "12";
-	const time = now.toLocaleTimeString(locale(), { timeZone: zone, hour: "2-digit", minute: "2-digit", second: w.seconds ? "2-digit" : undefined, hour12: h12 });
+	const hour12 = w.hours ? w.hours === "12" : undefined;
+	const h12 = hour12 ?? new Intl.DateTimeFormat(locale(), { hour: "numeric" }).resolvedOptions().hour12;
+	const time = now.toLocaleTimeString(locale(), { timeZone: zone, hour: "2-digit", minute: "2-digit", second: w.seconds ? "2-digit" : undefined, hour12 });
 	const date = (long: boolean) => now.toLocaleDateString(locale(), { timeZone: zone, weekday: long ? "long" : "short", day: "numeric", month: long ? "long" : "short" });
 	const place = w.label || (zone ? cityOf(zone) : "");
 	const foot = (place || w.date !== false) && (
@@ -553,7 +570,7 @@ function Clock({ w }: WidgetProps) {
 		);
 	}
 	if (design === "hour") {
-		const hour = now.toLocaleTimeString(locale(), { timeZone: zone, hour: "numeric", hour12: h12 });
+		const hour = now.toLocaleTimeString(locale(), { timeZone: zone, hour: "numeric", hour12 });
 		return (
 			<div class="clock hour">
 				<span class="clock-time" aria-label={time} data-fit>
@@ -633,7 +650,7 @@ function WorldClock({ w }: WidgetProps) {
 							<small>{[days ? t(days > 0 ? "hub.tomorrow" : "hub.yesterday") : "", shift].filter(Boolean).join(", ")}</small>
 						</span>
 						<span class="world-time" data-fit>
-							{now.toLocaleTimeString(locale(), { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: w.hours === "12" })}
+							{now.toLocaleTimeString(locale(), { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: w.hours ? w.hours === "12" : undefined })}
 						</span>
 					</div>
 				);
@@ -877,7 +894,7 @@ export function Bar({ label, text, short, ratio, alert = 0.85 }: { label: string
 				{short && <span class="short">{short}</span>}
 			</span>
 			<span class="bar-track">
-				<span class="bar-fill" style={{ width: `${r * 100}%` }} />
+				<span class="bar-fill" style={{ transform: `translateX(${r * 100 - 100}%)` }} />
 			</span>
 		</div>
 	);
@@ -922,8 +939,10 @@ function Graph({ w, data }: WidgetProps) {
 	const from = useRef(data);
 	from.current = data;
 	useEffect(() => {
-		setPoints([]);
-		const sample = () => setPoints((p) => [...p.slice(-59), Number(resolve(from.current ?? state.peek(), w.path ?? "")) || 0]);
+		const read = () => Number(resolve(from.current ?? state.peek(), w.path ?? "")) || 0;
+		// The catalogue shows what the graph becomes after two minutes on a page.
+		setPoints(w.example ? Array.from({ length: 59 }, (_, i) => (read() || max / 3) * (0.8 + 0.3 * Math.sin(i / 5) * Math.cos(i / 11))) : []);
+		const sample = () => setPoints((p) => [...p.slice(-59), read()]);
 		sample();
 		const id = setInterval(sample, 2000);
 		return () => clearInterval(id);
@@ -1043,6 +1062,35 @@ const bridge = (settings: string, theme: string, tile: string, up: string) => `<
       d.tile = m.tile;
       tell();
     });
+
+    // The deck never sees a touch made in this frame, so a swipe nothing here uses is passed on to change the page.
+    var from = null;
+
+    addEventListener("touchstart", function (e) {
+      var t = e.touches[0];
+      from = e.touches.length > 1 ? null : { x: t.clientX, y: t.clientY, el: e.target };
+    }, { passive: true });
+
+    addEventListener("touchmove", function (e) {
+      if (e.defaultPrevented) from = null;
+    }, { passive: true });
+
+    addEventListener("touchend", function (e) {
+      var s = from, t = e.changedTouches[0];
+      from = null;
+      if (!s || e.defaultPrevented) return;
+
+      var x = t.clientX - s.x, y = t.clientY - s.y, tall = Math.abs(y) > Math.abs(x);
+      for (var n = s.el; n && n.nodeType === 1; n = n.parentElement) {
+        var c = getComputedStyle(n), flow = tall ? c.overflowY : c.overflowX;
+        if (c.touchAction === "none" || n.matches("input[type=range]")) return;
+        if ((n === document.documentElement ? flow !== "hidden" : /auto|scroll/.test(flow)) &&
+          (tall ? n.scrollHeight > n.clientHeight + 1 : n.scrollWidth > n.clientWidth + 1)) return;
+      }
+      ${up}.postMessage({ dashhub: "swipe", x: x, y: y }, "*");
+    }, { passive: true });
+
+    ${up}.postMessage({ dashhub: "ready" }, "*");
   })();
 </script>`;
 
@@ -1365,6 +1413,11 @@ function CustomHtml({ w }: WidgetProps) {
 	const json = JSON.stringify([values, settings, tile]);
 	const post = () => inner()?.postMessage({ dashhub: "state", state: values, settings, tile, now: clockNow() * 1000 }, "*");
 	useEffect(post, [json]);
+	const greet = useRef(post);
+	greet.current = () => {
+		paint();
+		post();
+	};
 	const pressable = (w.actions ?? []).length > 0;
 	// Before the frame loads: shared code can be refused something in its first instant, and that report must not be lost.
 	useLayoutEffect(() => {
@@ -1375,6 +1428,9 @@ function CustomHtml({ w }: WidgetProps) {
 				if (/^(?:https?|wss?):/i.test(url) && !seen.includes(url) && seen.length < 50) blockedBy.value = { ...blockedBy.peek(), [w.id]: [...seen, url] };
 				return;
 			}
+			// The load event waits for every image and script of the page, so the page asks for its values as soon as it can take them.
+			if (e.source === inner() && e.data?.dashhub === "ready") return greet.current();
+			if (e.source === inner() && e.data?.dashhub === "swipe") return swipeFrom(frame.current!, e.data.x, e.data.y);
 			if (e.source !== inner() || e.data?.dashhub !== "press" || editing.value || !pressable) return;
 			const only = Number.isInteger(e.data.only) && e.data.only > 0 ? `?only=${e.data.only}` : "";
 			void send(`/api/press/${encodeURIComponent(w.id)}${only}`, undefined, w.label || t("hub.custom_html"));
@@ -1384,12 +1440,14 @@ function CustomHtml({ w }: WidgetProps) {
 	}, [w.id, pressable, w.shared]);
 	// A changed list of approved origins is a new policy: the page reloads under it.
 	const allowKey = Array.isArray(w.allow) ? w.allow.join(" ") : "";
-	if (!code.trim()) return <Empty icon="window" title={t("hub.custom_html")} hint={t("hub.write_some_html")} />;
 	const lock = !!w.shared && !(asks.includes("webrtc") && Array.isArray(w.grants) && w.grants.includes("webrtc"));
-	const plain = `<!doctype html><html><head>${w.shared ? sharedPolicy(w.allow, lock) + reporter("parent.parent") + (lock ? RTC_LOCK : "") : ""}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+	const doc = useMemo(() => {
+		const plain = `<!doctype html><html><head>${w.shared ? sharedPolicy(w.allow, lock) + reporter("parent.parent") + (lock ? RTC_LOCK : "") : ""}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>:root{${colours}}html,body{margin:0;height:100%;background:transparent;color:var(--text);font-family:system-ui,sans-serif}</style>${bridge(first, JSON.stringify(firstTheme).replace(/</g, "\\u003c"), firstTile, w.shared ? "parent.parent" : "parent")}</head><body>${lock ? noDeclarativeRoots(code) : code}</body></html>`;
-	const page = lock ? nonced(plain) : plain;
-	const doc = w.shared ? sharedShell(page, colours, sharedPolicy(w.allow)) : page;
+		const page = lock ? nonced(plain) : plain;
+		return w.shared ? sharedShell(page, colours, sharedPolicy(w.allow)) : page;
+	}, [code, first, firstTile, allowKey, lock, w.shared]);
+	if (!code.trim()) return <Empty icon="window" title={t("hub.custom_html")} hint={t("hub.write_some_html")} />;
 	return (
 		<iframe
 			ref={frame}
@@ -1398,10 +1456,7 @@ function CustomHtml({ w }: WidgetProps) {
 			srcdoc={doc}
 			title={w.label || t("hub.custom_html")}
 			sandbox="allow-scripts"
-			onLoad={() => {
-				paint();
-				post();
-			}}
+			onLoad={() => greet.current()}
 		/>
 	);
 }
@@ -1439,6 +1494,18 @@ function useBox(on: boolean) {
 	return [ref, size] as const;
 }
 
+// Every frame of an arc's glide draws the page again, so its length follows the distance. One still running keeps the time it has left.
+function RingFill({ path, v }: { path: string; v: number }) {
+	const last = useRef({ v, ms: 0, end: 0 }).current;
+	if (v !== last.v) {
+		const now = performance.now();
+		last.ms = Math.round(Math.max(Math.min(600, Math.abs(v - last.v) * 50), last.end - now));
+		last.end = now + last.ms;
+		last.v = v;
+	}
+	return <path class="ring-fill" d={path} pathLength="100" stroke-dasharray={`${v} 100`} style={{ "--glide": `${last.ms}ms` }} />;
+}
+
 function Rings({ w, data }: WidgetProps) {
 	const rings = chosen(data ?? state.value, w.metrics?.length ? w.metrics : DEFAULT_METRICS, w.device);
 	const [box, size] = useBox(rings.length > 0);
@@ -1463,16 +1530,18 @@ function Rings({ w, data }: WidgetProps) {
 				rings.slice(0, plan.shown).map((r) => {
 					const v = r.level === undefined || r.level === null ? null : Math.round(Math.min(100, Math.max(0, r.level)));
 					const label = `${r.name}, ${v === null ? "…" : t("hub.n", { n: v })}`;
+					const [before, after] = t("hub.n", { n: "|" }).split("|");
 					const value = (
 						<>
+							{v !== null && before && <small>{before}</small>}
 							{v ?? "…"}
-							{v !== null && <small>%</small>}
+							{v !== null && after && <small>{after}</small>}
 						</>
 					);
 					const arc = (path: string, cls: string) => (
 						<svg class={cls} viewBox={card ? "0 0 100 100" : "0 0 100 94"} aria-hidden="true">
 							<path d={path} pathLength="100" />
-							{!!v && <path class="ring-fill" d={path} pathLength="100" stroke-dasharray={`${v} 100`} />}
+							{!!v && <RingFill path={path} v={v} />}
 						</svg>
 					);
 					return card ? (
@@ -1543,20 +1612,27 @@ export function Empty({ icon, title, hint }: { icon: string; title: string; hint
 
 type FeedItem = { id: string; icon: string; title: string; body?: string; time: number };
 
+function FeedRow({ item }: { item: FeedItem }) {
+	const lang = locale();
+	const hour = useMemo(() => new Date(item.time * 1000).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }), [item.time, lang]);
+	return (
+		<li class="feed-item">
+			<span class="feed-icon">
+				<Icon name={item.icon} size={18} />
+			</span>
+			<span class="feed-title">{item.title}</span>
+			<span class="feed-time">{hour}</span>
+			{item.body && <span class="feed-body">{item.body}</span>}
+		</li>
+	);
+}
+
 export function Feed({ items, empty }: { items?: FeedItem[]; empty: { icon: string; title: string; hint?: string } }) {
 	if (!items?.length) return <Empty {...empty} />;
-	const hour = (time: number) => new Date(time * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 	return (
 		<ul class="feed">
 			{[...items].reverse().map((item) => (
-				<li class="feed-item" key={item.id}>
-					<span class="feed-icon">
-						<Icon name={item.icon} size={18} />
-					</span>
-					<span class="feed-title">{item.title}</span>
-					<span class="feed-time">{hour(item.time)}</span>
-					{item.body && <span class="feed-body">{item.body}</span>}
-				</li>
+				<FeedRow key={item.id} item={item} />
 			))}
 		</ul>
 	);

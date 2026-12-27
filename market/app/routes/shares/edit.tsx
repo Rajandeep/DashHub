@@ -1,18 +1,22 @@
 import { and, count, eq, gt } from "drizzle-orm";
 import { useMemo, useState } from "react";
-import { Form, Link, data, redirect, useNavigation } from "react-router";
+import { data, useNavigation } from "react-router";
 import { log } from "../../../server/audit";
 import { canModerate, requireUser } from "../../../server/auth";
+import { limitedKey } from "../../../server/cache";
 import { db, shares } from "../../../server/db";
 import { importSvgs, keepUploads, localSvg, purgeUploads } from "../../../server/imgur";
 import { imageAllowed, rawImage } from "../../../server/markdown";
 import { forgetShares, freeShareSlug } from "../../../server/share-store";
-import { KINDS, type Kind, MAX_CHANGES, MAX_DESCRIPTION, nextRevision, previewOf, readChanges, readDescription, readShare } from "../../../server/shares";
+import { announceShareReview, later } from "../../../server/webhooks";
+import { KINDS, type Kind, MAX_CHANGES, MAX_DESCRIPTION, firstCode, placeCode, previewOf, readChanges, readDescription, readShare } from "../../../server/shares";
 import { Icon } from "../../components/Icon";
 import { ImageField } from "../../components/ImageField";
 import { useRequired } from "../../components/required";
 import { LiveWidget, ThemeThumb } from "../../components/SharePreview";
 import type { Route } from "./+types/edit";
+import { bare, rich, t } from "../../i18n";
+import { Form, Link, redirect } from "../../link";
 
 const kindOf = (v: unknown): Kind => (v === "widget" ? "widget" : "theme");
 
@@ -20,14 +24,25 @@ async function load(params: { slug?: string }, request: Request) {
 	const user = await requireUser(request);
 	if (!params.slug) return { user, share: null };
 	const share = await db.query.shares.findFirst({ where: eq(shares.slug, params.slug) });
-	if (!share || share.authorId !== user.id || !new URL(request.url).pathname.startsWith(KINDS[share.kind].path)) throw new Response("Not found", { status: 404 });
+	if (!share || share.authorId !== user.id || !bare(new URL(request.url).pathname).startsWith(KINDS[share.kind].path)) throw new Response("Not found", { status: 404 });
 	return { user, share };
 }
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-	const { share } = await load(params, request);
+	const { user, share } = await load(params, request);
 	return {
-		share: share && { slug: share.slug, kind: share.kind, title: share.title, summary: share.summary, description: share.description ?? "", tags: share.tags, images: share.images, code: JSON.stringify(share.data, null, 2) },
+		staff: canModerate(user),
+		share: share && {
+			slug: share.slug,
+			kind: share.kind,
+			title: share.title,
+			summary: share.summary,
+			description: share.description ?? "",
+			tags: share.tags,
+			images: share.images,
+			code: JSON.stringify(share.draft?.data ?? share.data, null, 2),
+			refused: share.review === "refused" ? (share.reviewNote ?? "") : null,
+		},
 		kind: share?.kind ?? kindOf(new URL(request.url).searchParams.get("kind")),
 	};
 }
@@ -40,7 +55,7 @@ export async function action({ params, request }: Route.ActionArgs) {
 	const s = (k: string) => String(f.get(k) ?? "").trim();
 
 	if (share && f.get("intent") === "delete") {
-		if (s("confirm") !== share.slug) return data({ remove: `Type ${share.slug} to confirm.` }, { status: 400 });
+		if (s("confirm") !== share.slug) return data({ remove: t("store.type_to_confirm", share.slug) }, { status: 400 });
 		await purgeUploads({ shareIds: [share.id] });
 		await db.delete(shares).where(eq(shares.id, share.id));
 		await log(user.id, "delete", { type: "share", id: share.id, label: share.slug }, "Deleted by the author.");
@@ -67,53 +82,60 @@ export async function action({ params, request }: Route.ActionArgs) {
 	const changes = readChanges(share ? f.get("changes") : null);
 
 	if (typeof read === "string") errors.code = read;
-	if (title.length < 2 || title.length > 60) errors.title = "A title is 2 to 60 characters.";
-	if (summary.length < 10 || summary.length > 200) errors.summary = "Write one sentence of 10 to 200 characters.";
+	if (title.length < 2 || title.length > 60) errors.title = t("store.a_title_is_2_to_60");
+	if (summary.length < 10 || summary.length > 200) errors.summary = t("store.write_one_sentence_of_10_to");
 	if ("error" in description) errors.description = description.error;
 	if ("error" in changes) errors.changes = changes.error;
-	if (tags.length > 8 || tags.some((t) => t.length > 24)) errors.tags = "Up to 8 tags of 24 characters at most.";
-	if (images.length > 6) errors.images = "Up to 6 pictures.";
-	else if (images.some((i) => !imageAllowed(i) && !localSvg(i))) errors.images = "Each picture must be an https link from GitHub, GitLab, Imgur or Discord.";
+	if (tags.length > 8 || tags.some((t) => t.length > 24)) errors.tags = t("store.up_to_8_tags_of_24");
+	if (images.length > 6) errors.images = t("store.up_to_6_pictures");
+	else if (images.some((i) => !imageAllowed(i) && !localSvg(i))) errors.images = t("store.each_picture_must_be_an_https");
 
-	// A share goes public with no review, so one account adds a few a day.
+	// Most shares go public with no review, so one account adds a few a day.
 	if (!share && !canModerate(user) && !Object.keys(errors).length) {
 		const [{ today }] = await db
 			.select({ today: count() })
 			.from(shares)
 			.where(and(eq(shares.authorId, user.id), gt(shares.createdAt, new Date(Date.now() - 24 * 60 * 60_000))));
-		if (today >= 10) errors.code = "You shared 10 themes and widgets in the last day. Come back tomorrow for the next ones.";
+		if (today >= 10) errors.code = t("store.you_shared_10_themes_and_widgets");
 	}
 	if (!Object.keys(errors).length) images = await importSvgs(images, user.id).catch((e: Error) => ((errors.images = e.message), images));
 	if (Object.keys(errors).length || typeof read === "string" || "error" in description || "error" in changes) return data({ errors }, { status: 400 });
 
-	const values = { title, summary, description: description.value, tags, images, data: read.data, flags: read.flags, preview: previewOf(kind, read.data), updatedAt: new Date() };
+	const values = { title, summary, description: description.value, tags, images };
+	const sent = { data: read.data, flags: read.flags, preview: previewOf(kind, read.data), changes: changes.value };
 	let saved;
+	let before: typeof share = null;
 	if (share) {
-		const revision = nextRevision(share.data, read.data, share.revision);
-		const bumped = revision !== share.revision;
-		[saved] = await db
-			.update(shares)
-			.set({ ...values, revision, ...(bumped && { changes: changes.value }) })
-			.where(eq(shares.id, share.id))
-			.returning();
+		/* The listing may have been reviewed or edited since the request began, and what is public is decided on its state now. */
+		[before, saved] = await db.transaction(async (tx) => {
+			const [now] = await tx.select().from(shares).where(eq(shares.id, share.id)).for("update");
+			if (!now) throw new Response("Not found", { status: 404 });
+			const [after] = await tx
+				.update(shares)
+				.set({ ...values, ...placeCode(now, sent, canModerate(user)), updatedAt: new Date() })
+				.where(eq(shares.id, share.id))
+				.returning();
+			return [now, after];
+		});
 		await log(user.id, "edit", { type: "share", id: share.id, label: share.slug });
 	} else {
 		[saved] = await db
 			.insert(shares)
-			.values({ ...values, kind, slug: await freeShareSlug(title, kind), authorId: user.id })
+			.values({ ...values, ...firstCode(sent, canModerate(user)), kind, slug: await freeShareSlug(title, kind), authorId: user.id })
 			.returning();
 		await log(user.id, "submit", { type: "share", id: saved.id, label: saved.slug });
 	}
 	await keepUploads({ shareId: saved.id }, images, user.id);
 	forgetShares();
+	if (saved.review === "waiting" && before?.review !== "waiting" && !limitedKey(`review:${saved.id}`, 3, 60 * 60_000)) later(announceShareReview(saved.id));
 	return redirect(`${KINDS[kind].path}/${saved.slug}`);
 }
 
 export function meta({ loaderData: d }: Route.MetaArgs) {
-	return [{ title: d?.share ? `Edit ${d.share.title}` : "Share a theme or a widget" }, { name: "robots", content: "noindex" }];
+	return [{ title: d?.share ? t("store.edit_name", d.share.title) : t("store.share_a_theme_or_a_widget") }, { name: "robots", content: "noindex" }];
 }
 
-function Check({ kind, code }: { kind: Kind; code: string }) {
+function Check({ kind, code, staff }: { kind: Kind; code: string; staff: boolean }) {
 	const read = useMemo(() => (code.trim() ? readShare(kind, code) : null), [kind, code]);
 	if (!read) return null;
 	if (typeof read === "string")
@@ -133,11 +155,9 @@ function Check({ kind, code }: { kind: Kind; code: string }) {
 				</div>
 			)}
 			<div role="status">
-				<strong>
-					{kind === "theme" ? "Theme" : "Widget"} "{read.data.name}" looks right.
-				</strong>
-				{read.flags?.html && <p className="hint">It runs its own HTML code. The page will say so.</p>}
-				{!!read.flags?.runs.length && <p className="hint">It can run {read.flags.runs.join(", ")}. The page lists these for visitors.</p>}
+				<strong>{t(kind === "theme" ? "store.theme_looks_right" : "store.widget_looks_right", read.data.name)}</strong>
+				{read.flags?.html && <p className="hint">{t(staff ? "store.it_runs_html_code_the_page_says_so" : "store.it_runs_html_code_a_moderator_checks_it")}</p>}
+				{!!read.flags?.runs.length && <p className="hint">{t("store.it_can_run_the_page_lists", read.flags.runs.join(", "))}</p>}
 			</div>
 		</div>
 	);
@@ -170,23 +190,29 @@ export default function ShareEdit({ loaderData: d, actionData }: Route.Component
 
 	return (
 		<main id="main" className="page">
-			<h1>{share ? `Edit ${share.title}` : "Share a theme or a widget"}</h1>
-			<p className="lede">
-				{share
-					? "Changes show up right away, and people who already added it keep their copy."
-					: "It goes live right away, with no review. The site checks the code and lists what a widget runs, so people know before they add it."}
-			</p>
+			<h1>{share ? t("store.edit_name", share.title) : t("store.share_a_theme_or_a_widget")}</h1>
+			<p className="lede">{share ? t("store.changes_show_up_right_away_except") : t("store.it_goes_live_right_away_except")}</p>
+
+			{share?.refused != null && (
+				<div className="banner notice-danger" style={{ marginBottom: 16 }} role="note">
+					<Icon name="forbid" />
+					<div>
+						<strong>{t("store.a_moderator_refused_this_code")}</strong> {share.refused && <span className="pre">{share.refused} </span>}
+						{t("store.change_it_and_save_to_send")}
+					</div>
+				</div>
+			)}
 
 			<div className="split">
 				<Form method="post" className="form" noValidate onSubmit={onSubmit}>
 					{!share && (
 						<fieldset>
-							<legend>What are you sharing?</legend>
-							<div className="share-kind" role="radiogroup" aria-label="Kind">
+							<legend>{t("store.what_are_you_sharing")}</legend>
+							<div className="share-kind" role="radiogroup" aria-label={t("store.kind")}>
 								{(["theme", "widget"] as const).map((k) => (
 									<label key={k} className="btn">
 										<input type="radio" name="kind" value={k} checked={kind === k} onChange={() => setKind(k)} />
-										{k === "theme" ? "A theme" : "A widget"}
+										{k === "theme" ? t("store.a_theme") : t("store.a_widget")}
 									</label>
 								))}
 							</div>
@@ -194,149 +220,136 @@ export default function ShareEdit({ loaderData: d, actionData }: Route.Component
 					)}
 
 					<fieldset>
-						<legend>The code</legend>
+						<legend>{t("store.the_code")}</legend>
 						<label className="field share-code-field">
-							<span>Code</span>
+							<span>{t("store.code")}</span>
 							<textarea
 								{...field("code")}
 								required
 								spellCheck={false}
 								value={code}
 								onChange={(ev) => paste(ev.target.value)}
-								placeholder={kind === "theme" ? '{ "dashhub_theme": 1, "name": "…", "accent": "#6b1a22", … }' : '{ "dashhub_widget": 1, "name": "…", "widget": { "type": "button", … } }'}
+								placeholder={
+									kind === "theme"
+										? '{ "dashhub_theme": 1, "name": "…", "accent": "#86393f", … }'
+										: '{ "dashhub_widget": 1, "name": "…", "widget": { "type": "button", … } }'
+								}
 							/>
-							<small id="code-hint">
-								{kind === "theme"
-									? "In DashHub, open Settings, Appearance, right-click your theme and choose Export, then paste the code here or pick the file."
-									: "In the DashHub editor, right-click the widget and choose Copy widget code, then paste it here or pick a saved file."}
-							</small>
+							<small id="code-hint">{kind === "theme" ? t("store.in_dashhub_open_settings_appearance_right") : t("store.in_the_dashhub_editor_right_click")}</small>
 							<Err name="code" />
 						</label>
 						<label className="btn" style={{ justifySelf: "start" }}>
 							<Icon name="upload" size={18} />
-							Pick a .json file
-							<input
-								type="file"
-								accept=".json,application/json"
-								className="sr"
-								onChange={(ev) => ev.target.files?.[0]?.text().then(paste)}
-							/>
+							{t("store.pick_a_json_file")}
+							<input type="file" accept=".json,application/json" className="sr" onChange={(ev) => ev.target.files?.[0]?.text().then(paste)} />
 						</label>
-						<Check kind={kind} code={code} />
+						<Check kind={kind} code={code} staff={d.staff} />
 					</fieldset>
 
 					<fieldset>
-						<legend>The listing</legend>
+						<legend>{t("store.the_listing")}</legend>
+						<p className="hint">{t("store.write_the_listing_in_english")}</p>
 						<label className="field">
-							<span>Title</span>
+							<span>{t("store.title")}</span>
 							<input type="text" {...field("title")} required maxLength={60} value={title} onChange={(ev) => setTitle(ev.target.value)} />
-							<small id="title-hint">What people see in the list.</small>
+							<small id="title-hint">{t("store.what_people_see_in_the_list")}</small>
 							<Err name="title" />
 						</label>
 						<label className="field">
-							<span>One-line summary</span>
+							<span>{t("store.one_line_summary")}</span>
 							<input
 								type="text"
 								{...field("summary")}
 								required
 								maxLength={200}
 								defaultValue={share?.summary}
-								placeholder={kind === "theme" ? "Warm dark tones with rounded corners." : "A mic mute key that turns red while you're live."}
+								placeholder={kind === "theme" ? t("store.warm_dark_tones_with_rounded_corners") : t("store.a_mic_mute_key_that_turns")}
 							/>
-							<small id="summary-hint">Say what it's for in one sentence.</small>
+							<small id="summary-hint">{t("store.say_what_its_for_in_one")}</small>
 							<Err name="summary" />
 						</label>
 						<label className="field">
-							<span>Tags</span>
-							<input type="text" {...field("tags")} defaultValue={share?.tags.join(", ")} placeholder={kind === "theme" ? "dark, minimal" : "obs, streaming"} />
-							<small id="tags-hint">Comma separated. They help search.</small>
+							<span>{t("store.tags")}</span>
+							<input
+								type="text"
+								{...field("tags")}
+								defaultValue={share?.tags.join(", ")}
+								placeholder={kind === "theme" ? t("store.dark_minimal") : t("store.obs_streaming")}
+							/>
+							<small id="tags-hint">{t("store.comma_separated_they_help_search")}</small>
 							<Err name="tags" />
 						</label>
-							<label className="field">
-								<span>Description</span>
-								<textarea
-									{...field("description")}
-									rows={8}
-									maxLength={MAX_DESCRIPTION}
-									defaultValue={share?.description}
-									placeholder={"## Setup\n\n1. Add the action…\n2. Allow the address…"}
-								/>
-								<small id="description-hint">Optional. Markdown works: steps, lists, links. Say which actions to add, addresses to allow or settings to change.</small>
-								<Err name="description" />
-							</label>
-							{share && (
-								<label className="field">
-									<span>What changed</span>
-									<textarea {...field("changes")} rows={3} maxLength={MAX_CHANGES} placeholder="Fixed the button colour on light themes." />
-									<small id="changes-hint">Optional. A short plain note people see when an update is waiting. Kept only when the code changes.</small>
-									<Err name="changes" />
-								</label>
-							)}
-							<div className="field">
-								<span>Pictures</span>
-							<ImageField
-								name="images"
-								initial={share?.images ?? []}
-								max={6}
-								describedBy={e.images ? "images-error" : "images-hint"}
-								invalid={!!e.images}
+						<label className="field">
+							<span>{t("store.description")}</span>
+							<textarea
+								{...field("description")}
+								rows={8}
+								maxLength={MAX_DESCRIPTION}
+								defaultValue={share?.description}
+								placeholder={t("store.setup_1_add_the_action_2")}
 							/>
-							<small id="images-hint">
-								Optional. {kind === "theme" ? "The site draws a preview from the colors." : "A screenshot of the widget on a page helps. The first one is the cover."}
-							</small>
+							<small id="description-hint">{t("store.optional_markdown_works_steps_lists_links")}</small>
+							<Err name="description" />
+						</label>
+						{share && (
+							<label className="field">
+								<span>{t("store.what_changed")}</span>
+								<textarea {...field("changes")} rows={3} maxLength={MAX_CHANGES} placeholder={t("store.fixed_the_button_colour_on_light")} />
+								<small id="changes-hint">{t("store.optional_a_short_plain_note_people")}</small>
+								<Err name="changes" />
+							</label>
+						)}
+						<div className="field">
+							<span>{t("store.pictures")}</span>
+							<ImageField name="images" initial={share?.images ?? []} max={6} describedBy={e.images ? "images-error" : "images-hint"} invalid={!!e.images} />
+							<small id="images-hint">{t(kind === "theme" ? "store.optional_theme_pictures" : "store.optional_widget_pictures")}</small>
 							<Err name="images" />
 						</div>
 					</fieldset>
 
 					<div className="submit">
 						<button className="button primary" disabled={busy}>
-							{busy ? "Saving…" : share ? "Save changes" : "Share it"}
+							{busy ? t("store.saving") : share ? t("store.save_changes") : t("store.share_it")}
 						</button>
 						{share && (
 							<Link className="btn quiet" to={`${KINDS[share.kind].path}/${share.slug}`}>
-								Cancel
+								{t("store.cancel")}
 							</Link>
 						)}
 						{(missing || Object.keys(e).length > 0) && (
 							<span className="error-text" role="alert">
-								{missing || "Some fields need a look."}
+								{missing || t("store.some_fields_need_a_look")}
 							</span>
 						)}
 					</div>
 				</Form>
 
 				<aside className="panel">
-					<h2>Before you share it</h2>
+					<h2>{t("store.before_you_share_it")}</h2>
 					<ol className="steps-mini">
-						<li>
-							<strong>Check the text in it.</strong> A widget keeps its labels, links and HTML as you wrote them. Take out anything private.
-						</li>
-						<li>
-							<strong>Name the extensions it needs</strong> in the <code>needs</code> list, so people know what to install.
-						</li>
-						<li>
-							<strong>Keep it small.</strong> The code is 256 KB at most, so link big pictures instead of pasting them in.
-						</li>
+						<li>{rich("store.check_the_text_in_it_a", [<strong key={0} />])}</li>
+						<li>{rich("store.name_the_extensions_it_needs_in", [<strong key={0} />, <code key={1} />])}</li>
+						<li>{rich("store.keep_it_small_the_code_is", [<strong key={0} />])}</li>
 					</ol>
 					<p className="hint" style={{ marginTop: 14, display: "flex", gap: 8 }}>
 						<Icon name="info" size={16} />
-						You can edit or delete it at any time. The moderators can turn a listing off if it breaks the rules.
+						{t("store.you_can_edit_or_delete_it")}
 					</p>
 				</aside>
 			</div>
 
 			{share && (
 				<section className="danger-zone" style={{ marginTop: 48, maxWidth: 720 }} aria-labelledby="delete-title">
-					<h2 id="delete-title">Delete this listing</h2>
-					<p>This removes the listing and its uploaded pictures right away. People who already added it keep their copy.</p>
+					<h2 id="delete-title">{t("store.delete_this_listing")}</h2>
+					<p>{t("store.this_removes_the_listing_and_its")}</p>
 					<Form method="post">
 						<label className="sr" htmlFor="confirm">
-							Type the listing name to confirm
+							{t("store.type_the_listing_name_to_confirm")}
 						</label>
-						<input id="confirm" type="text" name="confirm" placeholder={`Type ${share.slug} to confirm`} autoComplete="off" aria-invalid={!!a?.remove} />
+						<input id="confirm" type="text" name="confirm" placeholder={t("store.type_to_confirm_2", share.slug)} autoComplete="off" aria-invalid={!!a?.remove} />
 						<button className="btn danger" name="intent" value="delete">
 							<Icon name="trash" size={18} />
-							Delete
+							{t("store.delete")}
 						</button>
 					</Form>
 					{a?.remove && (

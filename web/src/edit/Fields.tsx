@@ -1,21 +1,40 @@
 import { computed, signal } from "@preact/signals";
-import type { ComponentChildren } from "preact";
-import { useEffect, useId, useRef, useState } from "preact/hooks";
-import { locale, t } from "../core/i18n";
+import { createContext, Fragment, type ComponentChildren } from "preact";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { clockTime, locale, t } from "../core/i18n";
 import { Icon, ICONS } from "../core/icons";
 import { paths, resolve } from "../core/logic";
-import { actionMeta, api, controlMeta, deck, editingServer, paint, photoUrl, playSound, plugins, say, state, type Action, type Field } from "../core/store";
+import { actionMeta, api, appearance, controlMeta, deck, editingServer, enabledPlugins, paint, photoUrl, playSound, plugins, say, state, type Action, type Field } from "../core/store";
 import { keyLabels, LABEL_SPOTS, MAX_LABELS, storeLabels, type KeyLabel } from "../widgets/labels";
 import { editorPlugins } from "./catalog";
+import { alphabetical } from "./groups";
 import { CodeField } from "./Code";
 import { DevicesField } from "./DevicesField";
+import { GameEditField } from "./GameEditor";
 import { GameLibrariesField } from "./GameLibraries";
 import { HtmlActions, HtmlPaths, HtmlSettings } from "./HtmlWidget";
+import { InstallsField } from "./InstallsField";
+import { ManagerField } from "./ManagerField";
+import { AmbientField } from "./AmbientField";
+import { CorrectionField } from "./CorrectionField";
+import { LeadField } from "./LeadField";
+import { LevelsField } from "./LevelsField";
 import { ActionList, CondList, States, type Cond } from "./Logic";
 import { VideosField, VideoStatus } from "./VideoFields";
+import { SpotField } from "./Recorder";
+import { ScreensField } from "./ScreensField";
 import { fuzzy } from "./search";
 import { SoundManager } from "./SoundManager";
 import { ColorPop, Modal, Select, Switch, Track, type Option } from "./ui";
+
+/** Inside an automation or a sequence, where a value of the run can be used. */
+export const InMacro = createContext(false);
+const RUN = ["run.time", "run.minute", "run.seconds", "run.count", "run.last_time", "run.last_seconds", "run.name", "loop.times", "loop.seconds"];
+const runOptions = (): Option[] =>
+	RUN.map((path) => {
+		const { name } = groupOf(path.split(".")[0]);
+		return { value: path, label: varLabel(path), sub: path, group: name, icon: "bolt", full: `${varLabel(path)} · ${name}` };
+	});
 
 const varNames = computed(() => {
 	const out = new Map<string, string>();
@@ -137,7 +156,8 @@ export function VariableSelect({
 	placeholder?: string;
 	extra?: Option[];
 }) {
-	const vars = variableOptions();
+	const macro = useContext(InMacro);
+	const vars = [...(macro ? runOptions() : []), ...variableOptions()];
 	const options =
 		value && !vars.some((v) => v.value === value) && !extra.some((v) => v.value === value)
 			? [...extra, { value, label: varLabel(value), sub: value, group: t("logic.typed_variable") }, ...vars]
@@ -157,6 +177,7 @@ export function VariableSelect({
 }
 
 export function VarButton({ target, value, set }: { target: { current: HTMLInputElement | HTMLTextAreaElement | null }; value: string; set: (v: string) => void }) {
+	const macro = useContext(InMacro);
 	return (
 		<span class="var-insert">
 			<Select
@@ -164,7 +185,7 @@ export function VarButton({ target, value, set }: { target: { current: HTMLInput
 				adder
 				search
 				custom
-				{...useVarSearch(variableOptions())}
+				{...useVarSearch([...(macro ? runOptions() : []), ...variableOptions()])}
 				placeholder="{ }"
 				label={t("logic.insert_a_variable")}
 				onChange={(path) => {
@@ -180,15 +201,17 @@ export function VarButton({ target, value, set }: { target: { current: HTMLInput
 
 // "7", "7h30", "730" or "07:30" read as 07:30, in 24 h. Undefined when it is not a time.
 export function readTime(text: string): string | undefined {
-	const m = /^(\d{1,2})(?:\s*[:hH.]\s*|(?=\d{2}$))?(\d{2})?\s*$/.exec(text.trim());
-	if (!m || Number(m[1]) > 23 || Number(m[2] ?? 0) > 59) return undefined;
-	return `${m[1].padStart(2, "0")}:${m[2] ?? "00"}`;
+	const half = /\s*([ap])\.?(?:m\.?)?$/i.exec(text.trim());
+	const m = /^(\d{1,2})(?:\s*[:hH.]\s*|(?=\d{2}$))?(\d{2})?\s*$/.exec(text.trim().slice(0, half?.index));
+	if (!m || Number(m[1]) > (half ? 12 : 23) || (half && !Number(m[1])) || Number(m[2] ?? 0) > 59) return undefined;
+	const hour = half ? (Number(m[1]) % 12) + (half[1].toLowerCase() === "p" ? 12 : 0) : Number(m[1]);
+	return `${String(hour).padStart(2, "0")}:${m[2] ?? "00"}`;
 }
 
 const QUARTERS = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, "0")}:${String((i % 4) * 15).padStart(2, "0")}`);
 
 export function TimeSelect({ id, value, label, onChange }: { id?: string; value: string; label?: string; onChange: (time: string) => void }) {
-	const options = (QUARTERS.includes(value) || !value ? QUARTERS : [...QUARTERS, value].sort()).map((x) => ({ value: x, label: x }));
+	const options = (QUARTERS.includes(value) || !value ? QUARTERS : [...QUARTERS, value].sort()).map((x) => ({ value: x, label: clockTime(x) }));
 	return (
 		<Select
 			id={id}
@@ -205,7 +228,7 @@ export function TimeSelect({ id, value, label, onChange }: { id?: string; value:
 	);
 }
 
-const dayName = (d: number, style: "long" | "narrow") => new Date(2026, 0, 4 + d).toLocaleDateString(locale(), { weekday: style });
+export const dayName = (d: number, style: "long" | "short" | "narrow") => new Date(2026, 0, 4 + d).toLocaleDateString(locale(), { weekday: style });
 
 /** Days of the week, 1 Monday to 7 Sunday, none stored as every day. The last day on stays on. */
 export function DayChips({ days, onChange }: { days?: number[]; onChange: (days: number[]) => void }) {
@@ -300,21 +323,40 @@ const ON_COLORS: [string, string][] = [
 const defaultsOf = (fields: Field[]) => Object.fromEntries(fields.filter((f) => f.default !== undefined).map((f) => [f.key, f.default]));
 const toOptions = (choices: [any, string, string?][] = []): Option[] => choices.map(([value, label, group]) => ({ value: String(value), label, group }));
 
-export function Fields({ fields: all, values, onChange }: { fields: Field[]; values: Values; onChange: Change }) {
+export function visibleFields(all: Field[], values: Values) {
 	// A field with `when` only makes sense while the switch it names is on, or, written "key=a|b", while that field holds one of those values.
 	const shown = (when: string) => {
 		const [key, wanted] = when.split("=");
 		const value = values[key] ?? all.find((x) => x.key === key)?.default;
 		return wanted === undefined ? Boolean(value) : wanted.split("|").includes(String(value ?? ""));
 	};
-	const fields = all.filter((f) => f.kind !== "hidden" && (!f.when || shown(f.when)));
+	return all.filter((f) => f.kind !== "hidden" && (!f.when || shown(f.when)));
+}
+
+// A select with `sets` fills other fields, and becomes "custom" once one of them is changed by hand.
+export function withSets(fields: Field[], patch: Values): Values {
+	const out = { ...patch };
+	for (const f of fields) {
+		if (!f.sets) continue;
+		if (f.key in patch) Object.assign(out, f.sets[patch[f.key]]);
+		else if (Object.values(f.sets).some((set) => Object.keys(set).some((key) => key in patch))) out[f.key] = "custom";
+	}
+	return out;
+}
+
+export function Fields({ fields: all, values, onChange: send }: { fields: Field[]; values: Values; onChange: Change }) {
+	const fields = visibleFields(all, values);
+	const onChange: Change = (patch) => send(withSets(all, patch));
 	const advanced = fields.filter((f) => f.advanced);
 	return (
 		<div class="fields">
 			{fields
 				.filter((f) => !f.advanced)
 				.map((f) => (
-					<FieldRow key={f.key} field={f} values={values} onChange={onChange} />
+					<Fragment key={f.key}>
+						{f.section && <h5 class="fields-section">{f.section}</h5>}
+						<FieldRow field={f} values={values} onChange={onChange} />
+					</Fragment>
 				))}
 			{advanced.length > 0 && (
 				<details class="advanced">
@@ -392,6 +434,15 @@ function ButtonsField({ field: f, value, set }: { field: Field; value: Choice[];
 	);
 }
 
+export type Range = Field & { min?: number; max?: number; step?: number; plus?: string; minus?: string; zero?: string; percent?: boolean };
+
+export function rangeText(x: Range, v: number) {
+	const digits = (x.step ?? 0.1) >= 1 ? 0 : 1;
+	if (x.percent) return v.toLocaleString(locale(), { style: "percent" });
+	if (v === 0 && x.zero) return x.zero;
+	return `${Math.abs(v).toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${v < 0 ? (x.minus ?? "") : (x.plus ?? "")}`;
+}
+
 function FieldRow({ field: f, values, onChange }: { field: Field; values: Values; onChange: Change }) {
 	const value = values[f.key] ?? f.default;
 	const set = (v: unknown) => onChange({ [f.key]: v });
@@ -432,6 +483,26 @@ function FieldRow({ field: f, values, onChange }: { field: Field; values: Values
 	if (f.kind === "control") return <ControlField value={value ?? ""} values={values} onChange={onChange} />;
 	if (f.kind === "videostatus") return <VideoStatus />;
 	if (f.kind === "gamelibs") return <GameLibrariesField field={f} value={Array.isArray(value) ? value : []} set={set} />;
+	if (f.kind === "gameedit") return <GameEditField field={f} />;
+	if (f.kind === "installs") return <InstallsField field={f} />;
+	if (f.kind === "manager") return <ManagerField field={f} />;
+	if (f.kind === "levels") return <LevelsField field={f} value={Array.isArray(value) ? value : []} values={values} set={set} />;
+	if (f.kind === "lead") return <LeadField field={f} value={value} set={set} />;
+	if (f.kind === "correction") return <CorrectionField field={f} value={value && typeof value === "object" ? value : {}} set={set} />;
+	if (f.kind === "ambient") return <AmbientField field={f} value={value && typeof value === "object" ? value : {}} values={values} set={set} />;
+	if (f.kind === "screens") return <ScreensField field={f} value={Array.isArray(value) ? value : []} values={values} set={set} />;
+	if (f.kind === "order") return <OrderField field={f} value={Array.isArray(value) ? value : []} set={set} />;
+	if (f.kind === "link") {
+		return (
+			<div class="field">
+				<a class="btn" href={f.url} target="_blank" rel="noopener">
+					<Icon name="external" size={16} />
+					{f.label}
+				</a>
+				{f.help && <span class="hint">{linked(f.help)}</span>}
+			</div>
+		);
+	}
 	if (f.kind === "devices") {
 		return (
 			<>
@@ -468,7 +539,7 @@ function FieldRow({ field: f, values, onChange }: { field: Field; values: Values
 					id={id}
 					type="password"
 					autocomplete="off"
-					placeholder={f.required ? undefined : t("editor.leave_empty_to_keep_the_current")}
+					placeholder={!f.required && f.saved ? t("editor.leave_empty_to_keep_the_current") : undefined}
 					value={value ?? ""}
 					onInput={(e) => set(e.currentTarget.value)}
 				/>
@@ -478,7 +549,7 @@ function FieldRow({ field: f, values, onChange }: { field: Field; values: Values
 			control = <Select id={id} value={String(value ?? "")} options={toOptions(f.choices)} onChange={set} custom={f.custom} />;
 			break;
 		case "variant":
-			control = <VariantField label={f.label} value={String(value ?? "")} choices={f.choices ?? []} set={set} />;
+			control = <VariantField label={f.label} value={String(value ?? "")} choices={f.choices ?? []} icons={f.icons} set={set} />;
 			break;
 		case "modes":
 			control = <ModesField field={f} value={String(value ?? "")} set={set} />;
@@ -539,21 +610,18 @@ function FieldRow({ field: f, values, onChange }: { field: Field; values: Values
 				<RemoteField id={id} field={f} value={value ?? ""} values={values} onChange={onChange} />
 			);
 			break;
+		case "spot":
+			control = <SpotField value={value} set={set} />;
+			break;
 		case "condition":
 			control = <ConditionField value={value} set={set} />;
 			break;
 		case "range": {
-			const x = f as Field & { min?: number; max?: number; step?: number; plus?: string; minus?: string; zero?: string; percent?: boolean };
+			const x = f as Range;
 			const v = Number(value) || 0;
-			const digits = (x.step ?? 0.1) >= 1 ? 0 : 1;
-			const text = x.percent
-				? v.toLocaleString(locale(), { style: "percent" })
-				: v === 0 && x.zero
-					? x.zero
-					: `${Math.abs(v).toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${v < 0 ? (x.minus ?? "") : (x.plus ?? "")}`;
 			control = (
 				<>
-					<span class="range-value">{text}</span>
+					<span class="range-value">{rangeText(x, v)}</span>
 					<Track
 						label={f.label}
 						value={v}
@@ -676,6 +744,25 @@ function FieldRow({ field: f, values, onChange }: { field: Field; values: Values
 			</div>
 		);
 	}
+	if (f.renew) {
+		control = (
+			<div class="renew">
+				{control}
+				<button
+					type="button"
+					class="btn"
+					disabled={!value}
+					onClick={() =>
+						api("POST", f.renew!)
+							.then(() => say(t("editor.permission_asked")))
+							.catch((e) => say(e.message))
+					}>
+					<Icon name="refresh" size={16} />
+					{t("editor.ask_permission_again")}
+				</button>
+			</div>
+		);
+	}
 	return (
 		<div class="field">
 			{f.kind === "variant" || f.kind === "modes" ? (
@@ -697,7 +784,7 @@ function FieldRow({ field: f, values, onChange }: { field: Field; values: Values
 	);
 }
 
-function TemplateInput({ value, label, set }: { value: string; label: string; set: (v: string) => void }) {
+export function TemplateInput({ value, label, set }: { value: string; label: string; set: (v: string) => void }) {
 	const box = useRef<HTMLInputElement>(null);
 	return (
 		<span class="var-field">
@@ -770,14 +857,16 @@ function LabelsField({ field: f, values, onChange }: { field: Field; values: Val
 }
 
 // A widget's look, as cards. A choice written "Name: what it does" shows the name with the rest below it.
-function VariantField({ label, value, choices, set }: { label: string; value: string; choices: [any, string, string?][]; set: (v: string) => void }) {
+function VariantField({ label, value, choices, icons, set }: { icons?: Record<string, string>; label: string; value: string; choices: [any, string, string?][]; set: (v: string) => void }) {
 	return (
 		<div class="variants" role="group" aria-label={label}>
 			{choices.map(([v, text]) => {
-				const [name, ...rest] = text.split(": ");
+				const [head, ...rest] = text.split(": ");
+				const name = head.trimEnd();
 				const on = String(v) === value;
 				return (
 					<button type="button" key={v} class={`variant${on ? " on" : ""}`} aria-pressed={on} onClick={() => set(String(v))}>
+						{icons?.[v] && <Icon name={icons[v]} size={18} />}
 						<span class="variant-name">{name}</span>
 						{rest.length > 0 && <span class="variant-sub">{rest.join(": ")}</span>}
 					</button>
@@ -803,7 +892,13 @@ function ColorField({ value, set, colors, label, auto }: { value: string; set: (
 					onClick={() => set(color)}
 				/>
 			))}
-			<ColorPop value={custom ? value : ""} onChange={set} active={Boolean(custom)} label={t("editor.other_color")} />
+			<ColorPop
+				value={custom ? value : ""}
+				onChange={set}
+				active={Boolean(custom)}
+				label={t("editor.other_color")}
+				none={auto ? undefined : { label: t("editor.color_transparent"), on: value === "transparent", pick: () => set("transparent") }}
+			/>
 		</span>
 	);
 }
@@ -853,7 +948,7 @@ function ModesField({ field: f, value, set }: { field: Field; value: string; set
 const SEARCH_DELAY = 300;
 const SEARCH_MIN = 2;
 
-function useRemote(field: Field, values: Values) {
+export function useRemote(field: Field, values: Values) {
 	const searching = (field.url ?? "").includes("{query}");
 	const min = field.min_chars ?? SEARCH_MIN;
 	const wait = field.debounce ?? SEARCH_DELAY;
@@ -862,8 +957,10 @@ function useRemote(field: Field, values: Values) {
 	const [options, setOptions] = useState<Option[] | null>(null);
 	const [error, setError] = useState("");
 	const q = typed.trim();
+	const owner = plugins.value.find((p) => field.url?.startsWith(`/p/${p.id}/`));
+	const off = owner && !enabledPlugins.value.has(owner.id) ? t("automate.ext_off", { name: owner.name }) : undefined;
 	const url =
-		searching && sent.length < min ? null : (field.url ?? "").replace(/\{(\w+)\}/g, (_, key) => encodeURIComponent(searching && key === "query" ? sent : (values[key] ?? "")));
+		off || (searching && sent.length < min) ? null : (field.url ?? "").replace(/\{(\w+)\}/g, (_, key) => encodeURIComponent(searching && key === "query" ? sent : (values[key] ?? "")));
 	useEffect(() => {
 		const timer = setTimeout(() => setSent(q), q ? wait : 0);
 		return () => clearTimeout(timer);
@@ -885,15 +982,15 @@ function useRemote(field: Field, values: Values) {
 	}, [url]);
 	const waiting = searching && q !== sent;
 	const short = searching && q.length < min;
-	const loading = !short && (waiting || options === null);
+	const loading = !off && !short && (waiting || options === null);
 	const blocked = [...(field.url ?? "").matchAll(/\{(\w+)\}/g)].some(([, key]) => key !== "query" && !values[key]);
 	return {
-		empty: !searching && !loading && !(options ?? []).length ? t(blocked ? "editor.choose_above_first" : "editor.nothing_to_choose_yet") : undefined,
+		empty: off ?? (!searching && !loading && !(options ?? []).length ? t(blocked ? "editor.choose_above_first" : "editor.nothing_to_choose_yet") : undefined),
 		options: waiting ? [] : (options ?? []),
 		loading,
 		searching,
 		error,
-		note: error || (short ? t("editor.type_to_search", { n: min }) : searching ? t("editor.nothing_matches_query", { query: q }) : undefined),
+		note: off || error || (short ? t("editor.type_to_search", { n: min }) : searching ? t("editor.nothing_matches_query", { query: q }) : undefined),
 		onQuery: searching ? setTyped : undefined,
 	};
 }
@@ -902,12 +999,13 @@ function RemoteField({ id, field, value, values, onChange }: { id: string; field
 	const [manager, setManager] = useState(false);
 	const [round, setRound] = useState(0);
 	const sounds = field.url === "/p/soundboard/sounds";
-	const remote = useRemote(sounds && round ? { ...field, url: `${field.url}?r=${round}` } : field, values);
+	const remote = useRemote(round ? { ...field, url: `${field.url}${field.url?.includes("?") ? "&" : "?"}again=${round}` } : field, values);
 	const labelKey = `${field.key}_label`;
 	const kept = typeof values[labelKey] === "string" && values[labelKey] ? { value, label: values[labelKey] as string } : undefined;
 	const pick = (v: string) => {
-		const label = remote.options.find((o) => o.value === v)?.label ?? (v === value ? kept?.label : undefined);
-		onChange({ [field.key]: v, ...(remote.searching ? { [labelKey]: label } : {}) });
+		const option = remote.options.find((o) => o.value === v);
+		const label = option?.label ?? (v === value ? kept?.label : undefined);
+		onChange({ [field.key]: v, ...option?.sets, ...(remote.searching ? { [labelKey]: label } : {}) });
 	};
 	return (
 		<>
@@ -922,9 +1020,15 @@ function RemoteField({ id, field, value, values, onChange }: { id: string; field
 				onQuery={remote.onQuery}
 				note={remote.note}
 				selected={kept}
-				placeholder={remote.empty ?? t("editor.choose")}
+				placeholder={(field.rescan && field.placeholder) || (remote.empty ?? t("editor.choose"))}
 			/>
 			{remote.error && <span class="hint">{remote.error}</span>}
+			{field.rescan && (
+				<button type="button" class="btn" disabled={remote.loading} onClick={() => setRound(round + 1)}>
+					<Icon name="refresh" size={16} />
+					{t(remote.loading ? "editor.devices_searching" : "settings.cast_search")}
+				</button>
+			)}
 			{sounds && (
 				<button type="button" class="btn" onClick={() => setManager(true)}>
 					<Icon name="music" size={16} />
@@ -943,7 +1047,7 @@ function RemoteField({ id, field, value, values, onChange }: { id: string; field
 	);
 }
 
-function RemoteList({ field, value, values, set }: { field: Field; value: Option[]; values: Values; set: (v: Option[]) => void }) {
+export function RemoteList({ field, value, values, set }: { field: Field; value: Option[]; values: Values; set: (v: Option[]) => void }) {
 	const remote = useRemote(field, values);
 	const free = remote.options.filter((o) => !value.some((v) => v.value === o.value));
 	return (
@@ -967,13 +1071,14 @@ function RemoteList({ field, value, values, set }: { field: Field; value: Option
 				value=""
 				adder
 				search
+				custom={field.custom}
 				options={free}
 				loading={remote.loading}
 				onQuery={remote.onQuery}
 				note={remote.note}
 				placeholder={remote.empty ?? t("editor.add")}
 				onChange={(id) => {
-					const o = free.find((x) => x.value === id);
+					const o = free.find((x) => x.value === id) ?? (field.custom && id && !value.some((v) => v.value === id) ? { value: id, label: id } : undefined);
 					if (o) set([...value, { value: o.value, label: o.label, ...(o.group ? { group: o.group } : {}) }]);
 				}}
 			/>
@@ -992,7 +1097,34 @@ function ConditionField({ value, set }: { value?: Cond; set: (v: unknown) => voi
 	);
 }
 
-function ListField({ value, options, set }: { value: string[]; options: Option[]; set: (v: string[]) => void }) {
+function OrderField({ field: f, value, set }: { field: Field; value: string[]; set: (v: string[]) => void }) {
+	const names = new Map((f.choices ?? []).map(([v, label]) => [String(v), label]));
+	const order = [...new Set([...value.filter((v) => names.has(v)), ...names.keys()])];
+	const swap = (i: number, to: number) => set(order.map((v, k) => (k === i ? order[to] : k === to ? order[i] : v)));
+	return (
+		<div class="field" role="group" aria-label={f.label}>
+			<span class="label">{f.label}</span>
+			<ol class="order-list">
+				{order.map((v, i) => (
+					<li key={v} class="state-head">
+						<span class="state-name">
+							{i + 1}. {names.get(v)}
+						</span>
+						<button type="button" class="mini" disabled={i === 0} aria-label={`${t("profiles.move_up")}: ${names.get(v)}`} title={t("profiles.move_up")} onClick={() => swap(i, i - 1)}>
+							<Icon name="chevron-up" size={14} />
+						</button>
+						<button type="button" class="mini" disabled={i === order.length - 1} aria-label={`${t("profiles.move_down")}: ${names.get(v)}`} title={t("profiles.move_down")} onClick={() => swap(i, i + 1)}>
+							<Icon name="chevron-down" size={14} />
+						</button>
+					</li>
+				))}
+			</ol>
+			{f.help && <span class="hint">{linked(f.help)}</span>}
+		</div>
+	);
+}
+
+export function ListField({ value, options, set }: { value: string[]; options: Option[]; set: (v: string[]) => void }) {
 	return (
 		<>
 			{value.length > 0 && (
@@ -1112,48 +1244,106 @@ const OTHER_KEYS = [
 ];
 const arrange = (keys: string[]) => [...new Set([...MODIFIERS.filter((m) => keys.includes(m)), ...keys.filter((k) => !MODIFIERS.includes(k))])].join("+");
 
-export function KeysField({ id, value, set }: { id: string; value: string; set: (v: string) => void }) {
-	const [listening, setListening] = useState(false);
+const BUTTONS = ["left", "right", "middle", "back", "forward"];
+// The order browsers number them in.
+const BY_BROWSER = ["left", "middle", "right", "back", "forward"];
+export const buttonName = (b: string) => (BUTTONS.includes(b) ? t(`automate.click_${b}`) : t("automate.click_button", { n: b.replace(/\D/g, "") }));
+const keyName = (k: string) => (k.startsWith("mouse:") ? buttonName(k.slice(6)) : k.charAt(0).toUpperCase() + k.slice(1));
+export const keysText = (value: string) => value.split("+").filter(Boolean).map(keyName).join(" + ");
+
+/** Keys that go down together, as "ctrl+a". With mouse, the buttons count too, as "ctrl+mouse:left". */
+export function KeysField({ id, value, set, mouse }: { id: string; value: string; set: (v: string) => void; mouse?: boolean }) {
+	const [down, setDown] = useState<string[] | null>(null);
+	const listening = !!down;
 	const mac = /Mac/.test(navigator.platform);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!listening) return;
-		const onKey = (e: KeyboardEvent) => {
+		let held: string[] = [];
+		let done = false;
+		const quiet = (e: Event) => {
 			e.preventDefault();
 			e.stopPropagation();
-			if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
+		};
+		const press = (e: KeyboardEvent | MouseEvent, main?: string) => {
 			const mods = [e.ctrlKey && "ctrl", e.shiftKey && "shift", e.altKey && "alt", e.metaKey && (mac ? "cmd" : "win")].filter(Boolean) as string[];
+			held = arrange([...held, ...mods, ...(main ? [main] : [])]).split("+");
+			setDown(held);
+		};
+		// The first release ends the recording, unless only Ctrl, Shift or Alt was down.
+		const release = () => {
+			if (done) return;
+			if (held.every((k) => MODIFIERS.includes(k))) {
+				held = [];
+				return setDown([]);
+			}
+			done = true;
+			set(held.join("+"));
+			// Later, so that a side button does not also go back a page.
+			setTimeout(() => setDown(null));
+		};
+		const onKey = (e: KeyboardEvent) => {
+			quiet(e);
+			if (e.repeat || done) return;
+			if (["Control", "Shift", "Alt", "Meta", "AltGraph"].includes(e.key)) return press(e);
 			// The digit row by position, except on a Mac: an AZERTY one types & there and e.key alone would record that.
 			const code = /^Numpad\d$/.test(e.code) ? `numpad${e.code.slice(-1)}` : !mac && /^Digit\d$/.test(e.code) ? e.code.slice(-1) : "";
-			set(arrange([...mods, code || KEY_NAMES[e.key] || e.key.toLowerCase()]));
-			setListening(false);
+			press(e, code || KEY_NAMES[e.key] || e.key.toLowerCase());
 		};
+		const onUp = (e: Event) => {
+			quiet(e);
+			release();
+		};
+		const cancels = (e: Event) => e.target instanceof Element && !!e.target.closest(".keys-record");
+		const onMouse = (e: MouseEvent) => {
+			if (cancels(e)) return;
+			quiet(e);
+			if (e.type === "mousedown" && BY_BROWSER[e.button]) press(e, `mouse:${BY_BROWSER[e.button]}`);
+			if (e.type === "mouseup" && held.length) release();
+		};
+		const clicks = mouse ? (["mousedown", "mouseup", "click", "auxclick", "contextmenu"] as const) : [];
 		window.addEventListener("keydown", onKey, true);
-		return () => window.removeEventListener("keydown", onKey, true);
+		window.addEventListener("keyup", onUp, true);
+		clicks.forEach((name) => window.addEventListener(name, onMouse, true));
+		return () => {
+			window.removeEventListener("keydown", onKey, true);
+			window.removeEventListener("keyup", onUp, true);
+			clicks.forEach((name) => window.removeEventListener(name, onMouse, true));
+		};
 	}, [listening]);
 	const keys = value
 		.split("+")
 		.map((k) => k.trim().toLowerCase())
 		.filter(Boolean);
-	const option = (key: string, group: string) => ({ value: key, label: key, group });
+	const option = (key: string, group: string) => ({ value: key, label: keyName(key), group });
+	const extra = appearance.value?.os === "Windows" ? [] : Array.from({ length: 11 }, (_, i) => `button${i + 6}`);
 	const options = [
 		...MODIFIERS.filter((m) => m !== (mac ? "win" : "cmd")).map((m) => option(m, t("editor.keys_modifiers"))),
+		...(mouse ? [...BUTTONS, ...extra].map((b) => option(`mouse:${b}`, t("automate.mouse"))) : []),
 		...OTHER_KEYS.map((k) => option(k, t("editor.keys_others"))),
 	].filter((o) => !keys.includes(o.value));
 	return (
 		<>
 			<div class={`keys${listening ? " listening" : ""}`}>
-				{listening ? (
-					<span class="keys-wait">{t("editor.press_the_shortcut")}</span>
+				{down ? (
+					down.length ? (
+						down.map((k) => (
+							<span key={k} class="keycap">
+								{keyName(k)}
+							</span>
+						))
+					) : (
+						<span class="keys-wait">{t(mouse ? "automate.press_keys_or_buttons" : "editor.press_the_shortcut")}</span>
+					)
 				) : keys.length ? (
 					keys.map((k) => (
 						<button
 							type="button"
 							key={k}
 							class="keycap"
-							aria-label={t("editor.remove_name", { name: k })}
-							title={t("editor.remove_name", { name: k })}
+							aria-label={t("editor.remove_name", { name: keyName(k) })}
+							title={t("editor.remove_name", { name: keyName(k) })}
 							onClick={() => set(arrange(keys.filter((x) => x !== k)))}>
-							{k}
+							{keyName(k)}
 							<Icon name="x" size={12} />
 						</button>
 					))
@@ -1162,12 +1352,12 @@ export function KeysField({ id, value, set }: { id: string; value: string; set: 
 				)}
 				<button
 					type="button"
-					class={`mini keys-record${listening ? " on" : ""}`}
+					class={`btn small keys-record${listening || keys.length ? "" : " primary"}`}
 					aria-pressed={listening}
-					aria-label={t("editor.record_the_shortcut")}
 					title={t("editor.record_the_shortcut")}
-					onClick={() => setListening(!listening)}>
-					<Icon name="keyboard" size={16} />
+					onClick={() => setDown(down ? null : [])}>
+					<Icon name={listening ? "x" : "keyboard"} size={14} />
+					{t(listening ? "profiles.cancel" : "automate.press_it")}
 				</button>
 			</div>
 			<Select
@@ -1182,6 +1372,35 @@ export function KeysField({ id, value, set }: { id: string; value: string; set: 
 			/>
 			{!mac && <span class="hint">{t("editor.keys_win_hint")}</span>}
 		</>
+	);
+}
+
+/** A length of time kept in seconds, typed in seconds or minutes. */
+export function Duration({ value, label, max = 86400, onChange }: { value: number; label: string; max?: number; onChange: (seconds: number) => void }) {
+	const [unit, setUnit] = useState(value >= 60 && value % 60 === 0 ? 60 : 1);
+	return (
+		<span class="act-inline">
+			<input
+				key={unit}
+				type="text"
+				inputMode="decimal"
+				defaultValue={(value / unit).toLocaleString(locale(), { maximumFractionDigits: 2, useGrouping: false })}
+				aria-label={label}
+				onInput={(e) => onChange(Math.min(max, Math.max(0, (Number(e.currentTarget.value.replace(",", ".")) || 0) * unit)))}
+			/>
+			<Select
+				value={String(unit)}
+				label={t("automate.unit")}
+				options={[
+					{ value: "1", label: t("automate.seconds") },
+					{ value: "60", label: t("automate.minutes") },
+				]}
+				onChange={(u) => {
+					onChange(Math.min(max, (value / unit) * Number(u)));
+					setUnit(Number(u));
+				}}
+			/>
+		</span>
 	);
 }
 
@@ -1314,7 +1533,7 @@ function AppField({ value, process, onChange }: { value: string; process: string
 	);
 }
 
-function ProcessField({ value, set }: { value: string; set: (v: string) => void }) {
+export function ProcessField({ value, set, title = t("editor.choose_a_process") }: { value: string; set: (v: string) => void; title?: string }) {
 	const [open, setOpen] = useState(false);
 	const [list, setList] = useState<{ name: string; count: number; exe?: string }[] | null>(null);
 	const [query, setQuery] = useState("");
@@ -1337,12 +1556,12 @@ function ProcessField({ value, set }: { value: string; set: (v: string) => void 
 					<Icon name="cpu" size={16} />
 				</span>
 				<span class="picker-text">
-					<span>{value || t("editor.choose_a_process")}</span>
+					<span>{value || title}</span>
 				</span>
 				<Icon name="chevron-right" size={14} />
 			</button>
 			{open && (
-				<Modal title={t("editor.choose_a_process")} onClose={() => setOpen(false)}>
+				<Modal title={title} onClose={() => setOpen(false)}>
 					<input
 						class="search"
 						autofocus
@@ -1392,7 +1611,8 @@ const iconName = (name: string) => {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-function IconField({ value, set }: { value: string; set: (v: string) => void }) {
+/** `bare` shows the icon alone, for a header where its name says nothing. */
+export function IconField({ value, set, bare }: { value: string; set: (v: string) => void; bare?: boolean }) {
 	const [picker, setPicker] = useState<"icons" | "apps" | null>(null);
 	const [query, setQuery] = useState("");
 	const [savingApp, setSavingApp] = useState(false);
@@ -1461,13 +1681,22 @@ function IconField({ value, set }: { value: string; set: (v: string) => void }) 
 		: Object.keys(ICONS);
 	return (
 		<>
-			<button type="button" class="picker" onClick={() => setPicker("icons")}>
-				<span class="app-badge">{value ? <Icon name={value} size={18} /> : null}</span>
-				<span class="picker-text">
-					<span>{value ? (value.startsWith("img:") ? value.slice(4) : iconName(value)) : t("editor.no_icon")}</span>
-				</span>
-				<Icon name="chevron-right" size={14} />
-			</button>
+			{bare ? (
+				<button type="button" class="icon-pick" aria-label={t("editor.choose_an_icon")} title={t("editor.choose_an_icon")} onClick={() => setPicker("icons")}>
+					<Icon name={value} size={26} />
+					<span>
+						<Icon name="edit" size={12} />
+					</span>
+				</button>
+			) : (
+				<button type="button" class="picker" onClick={() => setPicker("icons")}>
+					<span class="app-badge">{value ? <Icon name={value} size={18} /> : null}</span>
+					<span class="picker-text">
+						<span>{value ? (value.startsWith("img:") ? value.slice(4) : iconName(value)) : t("editor.no_icon")}</span>
+					</span>
+					<Icon name="chevron-right" size={14} />
+				</button>
+			)}
 			{picker === "apps" && (
 				<AppPicker
 					initialTab="installed"
@@ -1628,7 +1857,7 @@ function FoldersField({ id, label, value, set }: { id: string; label: string; va
 
 const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 
-function FolderDialog({ start, current, photos, onPick, onClose }: { start: string; current?: string; photos?: boolean; onPick: (path: string) => void; onClose: () => void }) {
+export function FolderDialog({ start, current, photos, onPick, onClose }: { start: string; current?: string; photos?: boolean; onPick: (path: string) => void; onClose: () => void }) {
 	const [here, setHere] = useState<Folders | null>(null);
 	const [typed, setTyped] = useState(start);
 	const [error, setError] = useState("");
@@ -1919,7 +2148,7 @@ function PhotosField({ id, value, set }: { id: string; value: string[]; set: (v:
 
 function ControlField({ value, values, onChange }: { value: string; values: Values; onChange: Change }) {
 	const meta = controlMeta.value.get(value);
-	const options = editorPlugins.value.flatMap((p) => p.controls.map((c) => ({ value: c.id, label: c.label, group: p.name, icon: c.icon ?? p.icon })));
+	const options = alphabetical(editorPlugins.value, locale()).flatMap((p) => p.controls.map((c) => ({ value: c.id, label: c.label, group: p.name, icon: c.icon ?? p.icon })));
 	return (
 		<>
 			<div class="field">

@@ -49,5 +49,16 @@
   "updates.feedback_waiting": "Menunggu balasan",
   "updates.feedback_available": "Sudah tersedia",
   "updates.feedback_image": "Gambar dari tim DashHub",
-  "updates.feedback_privacy": "Kamu bisa membaca balasan di Masukan saya pada instalasi ini tanpa akun. Tiket kedaluwarsa setelah 90 hari."
+  "updates.feedback_talk": "Lebih suka mengobrol? Mampir saja ke Discord atau Reddit.",
+  "updates.feedback_reply_label": "Balasanmu",
+  "updates.feedback_closed": "Ditutup",
+  "updates.feedback_closed_hint": "Percakapan ini sudah ditutup. Kalau masih ada yang ingin disampaikan, kirim masukan baru.",
+  "updates.feedback_closes": "Percakapan ini ditutup pada {date} jika kamu tidak membalas.",
+  "updates.feedback_number": "Masukan {number}",
+  "updates.feedback_yours": "Pesanmu",
+  "updates.feedback_privacy": "Kamu bisa membaca balasan di Masukan saya pada instalasi ini tanpa akun. Tiket kedaluwarsa setelah 90 hari.",
+  "updates.star_title": "Anda suka DashHub?",
+  "updates.report_send": "Kirim ke pengembang",
+  "updates.report_text": "Yang dikirim",
+  "updates.report_hint": "Mengirim teks di atas beserta versi DashHub, sistem, dan bahasamu."
 }

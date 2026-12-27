@@ -12,6 +12,7 @@ from dashhub.android import AndroidBridge
 from dashhub.automations import Automations
 from dashhub.companion import Companions, clean_state, clean_settings
 from dashhub.routes.base import guard
+from dashhub.phones import Phones
 from dashhub.routes.companion import routes
 
 
@@ -30,6 +31,7 @@ async def run(path):
     now = [1_000.0]
     host = Host()
     service = Companions(path, clock=lambda: now[0])
+    host.phones = Phones(service)
     bridge = AndroidBridge()
     settings = {"pc_ip": "127.0.0.1", "clients": [], "casts": [], "others": "none",
                 "_companion_screen": service.screen_for}
@@ -70,7 +72,7 @@ async def run(path):
                 assert res.status == 403
             async with client.post(normal + "/api/admin/companion/pair") as res:
                 data = await res.json()
-            assert data["expires"] == 1120
+            assert data["expires"] == 1120 and data["left"] == 120
             key = data["url"].split("companion_pair=")[1]
             async with client.get(normal + "/api/admin/companion/qr") as res:
                 assert res.status == 200 and "<svg" in await res.text()
@@ -86,7 +88,8 @@ async def run(path):
             async with client.post(url, headers=lan, json=payload) as res:
                 assert res.status == 403, "the used pairing ticket must not work twice"
             async with client.get(normal + "/api/test", headers=lan) as res:
-                assert await res.json() == {"role": "view", "commands": True}
+                assert await res.json() == {"role": "control", "commands": True}, "a phone paired with a code controls the PC from the start"
+            service.patch(paired["id"], None, {"can": "view"})
             for endpoint in ("/api/test", "/api/admin/companion/pair"):
                 async with client.post(normal + endpoint, headers=lan) as res:
                     assert res.status == 403
@@ -104,6 +107,10 @@ async def run(path):
                 assert res.status == 400, "a companion can never be given the PC's own rights"
             async with client.patch(edit, json={"screen": {"can": "control", "show": "pages:home,music", "side": "top"}}) as res:
                 assert res.status == 200 and (await res.json())["revision"] == 1, "screen rights do not resend native settings"
+            for bar, kept in (("swipe", "swipe"), ("", None)):
+                async with client.patch(edit, json={"screen": {"bar": bar}}) as res:
+                    screen = (await res.json())["screen"]
+                    assert res.status == 200 and screen.get("bar") == kept and screen["side"] == "top", "a screen goes back to the automatic bar"
             async with client.get(normal + "/api/test", headers=lan) as res:
                 assert await res.json() == {"role": "control", "commands": True}
             async with client.patch(edit, json={"batteryFloor": 30}) as res:
@@ -125,6 +132,17 @@ async def run(path):
                 assert res.status == 200
             async with await asyncio.wait_for(held, 3) as res:
                 assert (await res.json())["settings"]["activeBrightness"] == 50, "a held sync never brings back the settings it carried"
+            hardware = normal + "/api/companion/hardware"
+            async with client.post(hardware, headers=lan, json={"ir": True}) as res:
+                assert res.status == 401, "only a paired phone lends its hardware"
+            asked = asyncio.ensure_future(client.post(hardware, headers=auth, json={"ir": True, "wait": 20}))
+            await asyncio.sleep(0.2)
+            assert not asked.done() and host.phones.all()[uid]["ir"], "the phone is known while its request waits"
+            host.phones.push(uid, {"do": "keys", "keys": "a"})
+            async with await asyncio.wait_for(asked, 3) as res:
+                assert await res.json() == {"commands": [{"do": "keys", "keys": "a"}]}
+            async with client.post(hardware, headers=auth, json={"bye": True}) as res:
+                assert await res.json() == {"commands": []} and not host.phones.all(), "a phone that stops says so"
             sensors = normal + "/api/companion/sensors"
             async with client.post(sensors, headers=lan, json={"near": True}) as res:
                 assert res.status == 401
