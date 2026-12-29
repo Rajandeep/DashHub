@@ -37,6 +37,11 @@ class NorwegianTests(unittest.TestCase):
                    + list(ROOT.glob("plugins/*/locales/en.json")))
         for source in sources:
             target = source.parents[1] / "nb" / source.name if source.parent.name == "en" else source.with_name("nb.json")
+            # Standalone plugins can fall back to English.
+            if (source.is_relative_to(ROOT / "plugins")
+                    and (source.parents[1] / "dashhub.json").is_file()
+                    and not target.exists()):
+                continue
             with self.subTest(file=str(target.relative_to(ROOT))):
                 english = json.loads(source.read_text(encoding="utf-8"))
                 norwegian = json.loads(target.read_text(encoding="utf-8"))
